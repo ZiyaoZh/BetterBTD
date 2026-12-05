@@ -62,7 +62,7 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
     }
 
     [Fact]
-    public async Task HandleAsync_TowerUpgrade_PollsUntilPanelVisibleThenUpgradesToTargetLevelAndClosesPanel()
+    public async Task HandleAsync_TowerUpgrade_RetriesUnreadableLevelsBeforeAndAfterSingleUpgrade()
     {
         var input = new RecordingScriptInputService();
         var runtimeServices = new ScriptExecutionRuntimeServices
@@ -72,6 +72,7 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
             GameStageState = new QueueGameStageStateService(
             [
                 new GameStageStateSnapshot(),
+                new GameStageStateSnapshot { RightUpgradePanel = new GameStageUpgradePanelState { IsVisible = true } },
                 new GameStageStateSnapshot
                 {
                     RightUpgradePanel = new GameStageUpgradePanelState
@@ -82,6 +83,7 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
                         BottomPathLevel = 0
                     }
                 },
+                new GameStageStateSnapshot { RightUpgradePanel = new GameStageUpgradePanelState { IsVisible = true } },
                 new GameStageStateSnapshot
                 {
                     RightUpgradePanel = new GameStageUpgradePanelState
@@ -129,7 +131,7 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
         Assert.Single(input.PressedHotkeys);
         Assert.Equal(KeyId.Comma, input.PressedHotkeys[0].Key);
         Assert.Equal([KeyId.Escape], input.PressedKeys);
-        Assert.Equal(3, ((QueueGameStageStateService)runtimeServices.GameStageState).CaptureSnapshotCallCount);
+        Assert.Equal(5, ((QueueGameStageStateService)runtimeServices.GameStageState).CaptureSnapshotCallCount);
     }
 
     [Fact]

@@ -199,7 +199,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                 "Failed to detect the upgrade panel for the selected monkey.",
                 messageKey: "Editor.Runtime.Error.UpgradePanelNotDetected");
 
-        var currentLevel = GetRequiredUpgradeLevel(context, instruction, panelSnapshot, upgradePath);
+        var currentLevel = await ReadUpgradeLevelAsync(context, instruction, panelSnapshot, upgradePath, cancellationToken).ConfigureAwait(false);
         if (currentLevel >= targetLevel)
         {
             await ScriptExecutionOperations.CheckpointAsync(
@@ -243,7 +243,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                     cancellationToken).ConfigureAwait(false);
             }
 
-            currentLevel = GetRequiredUpgradeLevel(context, instruction, panelSnapshot, upgradePath);
+            currentLevel = await ReadUpgradeLevelAsync(context, instruction, panelSnapshot, upgradePath, cancellationToken).ConfigureAwait(false);
         }
 
         await ScriptExecutionOperations.CheckpointAsync(
@@ -254,36 +254,48 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
         monkeyState.SetExpectedUpgradeLevel(upgradePath, targetLevel);
     }
 
-    private static int GetRequiredUpgradeLevel(
+    private static async Task<int> ReadUpgradeLevelAsync(
         ScriptInstructionExecutionContext context,
         ScriptInstructionDocument instruction,
         GameStageStateSnapshot? panelSnapshot,
-        UpgradePathType upgradePath)
+        UpgradePathType upgradePath,
+        CancellationToken cancellationToken)
     {
-        var panelSide = ScriptInstructionHandlerSupport.ResolveVisibleUpgradePanelSide(panelSnapshot);
-        if (!panelSide.HasValue || panelSnapshot is null)
-        {
-            throw ScriptInstructionHandlerSupport.CreateExecutionException(
-                context,
-                "UpgradeMonkeyPanel",
-                "Failed to detect the upgrade panel for the selected monkey.",
-                messageKey: "Editor.Runtime.Error.UpgradePanelNotDetected");
-        }
+        const int maxRetries = 10;
+        const int retryIntervalMilliseconds = 100;
 
-        var level = ScriptInstructionHandlerSupport.GetUpgradeLevel(
-            panelSnapshot,
-            panelSide.Value,
-            upgradePath);
-        if (!level.HasValue)
+        for (var attempt = 0; ; attempt++)
         {
-            throw ScriptInstructionHandlerSupport.CreateExecutionException(
-                context,
-                "UpgradeMonkeyPanel",
-                $"Failed to read the current '{instruction.UpgradePath}' path level.",
-                messageKey: "Editor.Runtime.Error.UpgradeLevelUnreadable",
-                messageArguments: [instruction.UpgradePath]);
-        }
+            var panelSide = ScriptInstructionHandlerSupport.ResolveVisibleUpgradePanelSide(panelSnapshot);
+            if (panelSnapshot is not null && panelSide.HasValue &&
+                ScriptInstructionHandlerSupport.GetUpgradeLevel(panelSnapshot, panelSide.Value, upgradePath) is int level)
+            {
+                return level;
+            }
 
-        return level.Value;
+            if (attempt == maxRetries)
+            {
+                if (!panelSide.HasValue)
+                {
+                    throw ScriptInstructionHandlerSupport.CreateExecutionException(
+                        context,
+                        "UpgradeMonkeyPanel",
+                        "Failed to detect the upgrade panel for the selected monkey.",
+                        messageKey: "Editor.Runtime.Error.UpgradePanelNotDetected");
+                }
+
+                throw ScriptInstructionHandlerSupport.CreateExecutionException(
+                    context,
+                    "UpgradeMonkeyPanel",
+                    $"Failed to read the current '{instruction.UpgradePath}' path level.",
+                    messageKey: "Editor.Runtime.Error.UpgradeLevelUnreadable",
+                    messageArguments: [instruction.UpgradePath]);
+            }
+
+            await ScriptExecutionOperations.DelayAsync(
+                context, retryIntervalMilliseconds, "UpgradeMonkeyLevelReadRetry", cancellationToken).ConfigureAwait(false);
+            panelSnapshot = await context.RuntimeServices.GameStageState
+                .CaptureSnapshotAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 }
