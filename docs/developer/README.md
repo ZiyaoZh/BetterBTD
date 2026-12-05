@@ -12,18 +12,11 @@
 - [脚本文件格式](script-file-format.md)
 - [机器人控制 HTTP 协议](robot-control-http-api.md)
 - [BetterBTD Test API](test-api.md)
-- [独立 BTD6 Game Driver](game-driver.md)
-- [游戏界面总览](game-pages.md)
-- [页面功能文档](game-page-functions.md)
-- [页面导航目录](page-navigation.md)
-- [脚本测试场景协议](script-test-scenario.md)
 - [新增地图维护流程](map-update-workflow.md)
 - [导航与脚本职责改造阶段提示](navigation-script-refactor-stages.md)
 
 ## Agent Skills
 
-- [`btd6-game-driver`](../../.agents/skills/btd6-game-driver/SKILL.md)：独立观察和操控真实 BTD6，只在 Arrange/Recover 取得输入。
-- [`betterbtd-script-test`](../../.agents/skills/betterbtd-script-test/SKILL.md)：按场景协议编排 Test API 与 Game Driver，生成黑盒证据报告。
 - [`betterbtd-source-index`](../../.agents/skills/betterbtd-source-index/SKILL.md)：按项目结构和文件级索引快速定位 BetterBTD 源文件。
 
 ## 内部参考

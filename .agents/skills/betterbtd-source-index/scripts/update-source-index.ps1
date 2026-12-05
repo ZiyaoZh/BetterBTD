@@ -30,7 +30,7 @@ $sourceExtensions = @(
 )
 $excludedDirectoryNames = @(
     'bin', 'obj', '.vs', '.venv', '__pycache__', 'artifacts',
-    'visual-baselines', 'templates', 'samples'
+    'templates', 'samples'
 )
 
 $roots = @(
@@ -38,9 +38,7 @@ $roots = @(
     [pscustomobject]@{ Name = 'BetterBTD.Tests'; RelativePath = 'BetterBTD.Tests'; Kind = 'tests' },
     [pscustomobject]@{ Name = 'Fischless.GameCapture'; RelativePath = 'Fischless.GameCapture'; Kind = 'platform' },
     [pscustomobject]@{ Name = 'Fischless.HotkeyCapture'; RelativePath = 'Fischless.HotkeyCapture'; Kind = 'platform' },
-    [pscustomobject]@{ Name = 'Fischless.WindowsInput'; RelativePath = 'Fischless.WindowsInput'; Kind = 'platform' },
-    [pscustomobject]@{ Name = 'GameDriver tooling'; RelativePath = 'tools\BetterBTD.GameDriver'; Kind = 'tooling' },
-    [pscustomobject]@{ Name = 'ScriptTest tooling'; RelativePath = 'tools\BetterBTD.ScriptTest'; Kind = 'tooling' }
+    [pscustomobject]@{ Name = 'Fischless.WindowsInput'; RelativePath = 'Fischless.WindowsInput'; Kind = 'platform' }
 )
 
 function Test-IncludedFile {
@@ -83,14 +81,6 @@ function Get-RoleDescription {
     if ($RootKind -eq 'tests') {
         return 'xUnit behavior, regression, protocol, or test-double code'
     }
-    if ($RootKind -eq 'tooling') {
-        if ($Extension -eq '.py') { return 'External black-box tool implementation or test' }
-        if ($Extension -eq '.ps1') { return 'External tool entry point, setup, or test script' }
-        if ($Extension -eq '.json') { return 'External tool scenario, schema, catalog, or test data' }
-        if ($Extension -eq '.md') { return 'External tool developer documentation' }
-        return 'External tool configuration or runtime input'
-    }
-
     $roles = [ordered]@{
         '/Core/AutoTasks/Strategies/' = 'Concrete automatic-task strategy'
         '/Core/AutoTasks/' = 'Automatic-task coordination, sessions, and registry'
@@ -249,8 +239,6 @@ function Get-DocumentKey {
     if ($Entry.Root -eq 'Repository') { return 'repository' }
     if ($Entry.Root -eq 'BetterBTD.Tests') { return 'betterbtd-tests' }
     if ($Entry.Root -like 'Fischless.*') { return 'fischless-libraries' }
-    if ($Entry.Root -eq 'GameDriver tooling') { return 'game-driver-tooling' }
-    if ($Entry.Root -eq 'ScriptTest tooling') { return 'script-test-tooling' }
 
     if ($Entry.Root -eq 'BetterBTD') {
         if ($Entry.Path -match '^BetterBTD/Core/' -or $Entry.Path -match '^BetterBTD/Helpers/') {
@@ -316,18 +304,6 @@ $documentDefinitions = [ordered]@{
         Summary = 'Windows game capture, global hot-key, and input simulation libraries.'
         RelatedKeys = @('betterbtd-application', 'betterbtd-core')
     }
-    'game-driver-tooling' = [pscustomobject]@{
-        Title = 'BetterBTD Game Driver Tooling'
-        FileName = 'game-driver-tooling.md'
-        Summary = 'Independent Python and PowerShell tooling for observing and controlling a real BTD6 client.'
-        RelatedKeys = @('script-test-tooling', 'betterbtd-tests')
-    }
-    'script-test-tooling' = [pscustomobject]@{
-        Title = 'BetterBTD Script Test Tooling'
-        FileName = 'script-test-tooling.md'
-        Summary = 'Scenario validation and black-box orchestration around the Test API and Game Driver.'
-        RelatedKeys = @('game-driver-tooling', 'betterbtd-tests')
-    }
 }
 
 foreach ($documentKey in $documentDefinitions.Keys) {
@@ -390,9 +366,8 @@ $mainLines.Add('| Application startup and shell | [Application](source-index/bet
 $mainLines.Add('| Target-window capture | [Services](source-index/betterbtd-services.md) | [Models](source-index/betterbtd-models.md), `BetterBTD/Services/Tasks/CaptureAnalysis/` |')
 $mainLines.Add('| Script editing and execution | [Services](source-index/betterbtd-services.md), [Core](source-index/betterbtd-core.md) | [Models](source-index/betterbtd-models.md), [Tests](source-index/betterbtd-tests.md) |')
 $mainLines.Add('| Automatic tasks and input ownership | [Core](source-index/betterbtd-core.md), [Services](source-index/betterbtd-services.md) | [Models](source-index/betterbtd-models.md), [Fischless libraries](source-index/fischless-libraries.md) |')
-$mainLines.Add('| Robot or Test API | [Core](source-index/betterbtd-core.md), [Services](source-index/betterbtd-services.md) | [Tests](source-index/betterbtd-tests.md), [Script Test tooling](source-index/script-test-tooling.md) |')
+$mainLines.Add('| Robot or Test API | [Core](source-index/betterbtd-core.md), [Services](source-index/betterbtd-services.md) | [Tests](source-index/betterbtd-tests.md) |')
 $mainLines.Add('| WPF pages and controls | [Presentation](source-index/betterbtd-presentation.md) | [Application](source-index/betterbtd-application.md), [Services](source-index/betterbtd-services.md) |')
-$mainLines.Add('| External black-box testing | [Game Driver tooling](source-index/game-driver-tooling.md), [Script Test tooling](source-index/script-test-tooling.md) | `docs/developer/game-driver.md`, `docs/developer/script-test-scenario.md` |')
 $mainLines.Add('| Unit and regression tests | [Tests](source-index/betterbtd-tests.md) | Match the test directory to the production boundary |')
 $mainLines.Add('')
 $mainLines.Add('## Layer Map')
@@ -431,13 +406,6 @@ foreach ($definition in $documentDefinitions.Values) {
     foreach ($relatedKey in $definition.RelatedKeys) {
         $related = $documentDefinitions[$relatedKey]
         $lines.Add(('- [{0}](./{1})' -f $related.Title, $related.FileName))
-    }
-    if ($definition.Key -eq 'game-driver-tooling') {
-        $lines.Add('- [Game Driver developer protocol](../../../../../docs/developer/game-driver.md)')
-    }
-    if ($definition.Key -eq 'script-test-tooling') {
-        $lines.Add('- [Script Test scenario protocol](../../../../../docs/developer/script-test-scenario.md)')
-        $lines.Add('- [Test API protocol](../../../../../docs/developer/test-api.md)')
     }
     $lines.Add('')
     $lines.Add('## Directory Summary')

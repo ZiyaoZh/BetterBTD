@@ -67,15 +67,9 @@ Windows 与游戏窗口
 
 桌面分身使用 Windows Child Session 隔离 BetterBTD 与 BTD6。主实例通过本机 RDP ActiveX 连接 Child Session，并使用临时计划任务在目标 Session 启动子实例；子实例继续使用现有 WGC、识别、脚本和标准 `SendInput`。子实例就绪后，主实例禁止游戏控制和共享数据写入。窗口关闭只隐藏连接，注销操作才调用 `WTSLogoffSession`。详细生命周期、要求和限制见 [桌面分身](child-session.md)。
 
-## 外部黑盒测试工具
+## Test API
 
-`tools/BetterBTD.GameDriver` 位于 BetterBTD 单进程运行时之外，直接观察真实 BTD6 窗口。它不引用 BetterBTD、`Fischless.GameCapture`、OCR 模板或运行时状态。BetterBTD 内部识别只能作为诊断信息；黑盒可见行为以 Game Driver 保存的真实游戏截图及其独立解释为准。
-
-测试编排必须维护游戏输入所有权：前置和恢复阶段可由 Game Driver 控制游戏，脚本执行阶段只能由 BetterBTD 输入，Game Driver 只读观察。详细协议见 [独立 BTD6 Game Driver](game-driver.md)。
-
-`/api/test/v1` 是默认关闭的回环控制面，用临时 Bearer Token 启动捕获、校验/执行脚本并查询 operation。所有 BetterBTD 内部识别、进度、结果和日志都标记为 `nonOracleDiagnostics`；只有 operation 终态且输入控制已释放时，编排层才能让 Game Driver 进入 Recover。详细协议见 [BetterBTD Test API](test-api.md)。
-
-`tools/BetterBTD.ScriptTest` 位于两者之上的独立编排边界。当前提供版本化 [脚本测试场景协议](script-test-scenario.md)、严格校验器和示例；场景强制 Arrange/Act/Assert/Recover 输入所有权、至少一个正向外部断言及失败证据最小集合。它不引用 BetterBTD 程序集，也不实现 Game Driver 的底层捕获或输入。
+`/api/test/v1` 是默认关闭的回环控制面，用临时 Bearer Token 启动捕获、校验和执行脚本并查询 operation。客户端应在 operation 进入终态且输入控制已释放后再接管游戏输入。详细协议见 [BetterBTD Test API](test-api.md)。
 
 ## 扩展入口
 
@@ -84,7 +78,6 @@ Windows 与游戏窗口
 - 新地图：遵循 [新增地图维护流程](map-update-workflow.md)。
 - 新机器人动作：注册动作元数据和处理器，并同步 [HTTP 协议](robot-control-http-api.md)。
 - 新测试控制接口：保持 `/api/test/v1` 向后兼容，并同步 [Test API 协议](test-api.md) 与契约测试。
-- 新脚本测试断言：保持场景 schema 向后兼容，并同步 [场景协议](script-test-scenario.md)、Game Driver capability 和协议测试。
 - 新识别规则：优先加入结构化配置或模板仓库，并补充可复现截图测试。
 
 返回 [开发者文档](README.md) · [开发指南](development.md)

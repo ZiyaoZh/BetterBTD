@@ -232,8 +232,6 @@ public sealed class TestApiOperationSnapshot
 
     public bool InputControlReleased { get; init; }
 
-    public bool CanGameDriverRecover { get; init; }
-
     public required TestApiOperationDiagnostics NonOracleDiagnostics { get; init; }
 }
 

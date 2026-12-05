@@ -29,7 +29,6 @@ Do not hand-edit the generated file. Review the generated diff and keep the inde
 - `BetterBTD\Models` owns persisted configuration, script documents, game-element catalogs, task DTOs, and runtime contracts.
 - `Fischless.*` projects are reusable Windows platform libraries. Change them only when the behavior belongs below the BetterBTD application layer.
 - `BetterBTD.Tests` mirrors the core/service boundaries and is the first place to look for regression coverage.
-- `tools\BetterBTD.GameDriver` and `tools\BetterBTD.ScriptTest` are external Python/PowerShell black-box tooling. They must remain independent from BetterBTD runtime assemblies and preserve the input-ownership and external-Oracle rules in their developer documentation.
 
 ## Follow Common Flows
 
@@ -43,7 +42,7 @@ When a request touches capture, input, automatic tasks, scripts, or the Test API
 
 ## Keep The Index Fresh
 
-The inventory is generated from tracked source-like files and excludes build output, IDE state, virtual environments, visual baseline fixtures, and other generated artifacts. Run the updater after structural changes, then run the skill validator:
+The inventory is generated from tracked source-like files and excludes build output, IDE state, virtual environments, and other generated artifacts. Run the updater after structural changes, then run the skill validator:
 
 ```powershell
 python C:\Users\95889\.codex\skills\.system\skill-creator\scripts\quick_validate.py .agents\skills\betterbtd-source-index

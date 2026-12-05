@@ -848,7 +848,6 @@ internal sealed class TestApiCoordinator : ITestApiController
             CompletedAt = operation.CompletedAt,
             InputOwner = inputControlReleased ? "None" : "BetterBTD",
             InputControlReleased = inputControlReleased,
-            CanGameDriverRecover = inputControlReleased,
             NonOracleDiagnostics = new TestApiOperationDiagnostics
             {
                 ScriptPath = operation.ScriptPath,

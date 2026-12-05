@@ -130,7 +130,7 @@ public sealed class TestApiCoordinatorTests
             var running = coordinator.GetOperationStatus(accepted.OperationId);
             Assert.Equal(TestApiOperationStatus.Running, running.Status);
             Assert.Equal("BetterBTD", running.InputOwner);
-            Assert.False(running.CanGameDriverRecover);
+            Assert.False(running.InputControlReleased);
 
             var pause = coordinator.Pause(new TestApiOperationControlRequest
             {
@@ -167,10 +167,9 @@ public sealed class TestApiCoordinatorTests
             });
             Assert.Equal(TestApiOperationStatus.Cancelling, cancel.Status);
 
-            var terminal = await WaitForRecoverableAsync(coordinator, accepted.OperationId);
+            var terminal = await WaitForInputReleaseAsync(coordinator, accepted.OperationId);
             Assert.Equal(TestApiOperationStatus.Cancelled, terminal.Status);
             Assert.True(terminal.InputControlReleased);
-            Assert.True(terminal.CanGameDriverRecover);
             Assert.Equal("None", terminal.InputOwner);
             Assert.True(runtime.ReleaseAllKeysCallCount >= 2);
         }
@@ -201,7 +200,7 @@ public sealed class TestApiCoordinatorTests
 
             Assert.Equal(TestApiOperationStatus.Cancelling, cancel.Status);
             Assert.NotEqual(TestApiOperationStatus.Running, afterCancel.Status);
-            var terminal = await WaitForRecoverableAsync(coordinator, accepted.OperationId);
+            var terminal = await WaitForInputReleaseAsync(coordinator, accepted.OperationId);
             Assert.Equal(TestApiOperationStatus.Cancelled, terminal.Status);
         }
         finally
@@ -231,7 +230,7 @@ public sealed class TestApiCoordinatorTests
             {
                 OperationId = accepted.OperationId
             });
-            var terminal = await WaitForRecoverableAsync(coordinator, accepted.OperationId);
+            var terminal = await WaitForInputReleaseAsync(coordinator, accepted.OperationId);
 
             Assert.Equal(TestApiOperationStatus.Cancelled, terminal.Status);
             Assert.Equal(
@@ -274,7 +273,7 @@ public sealed class TestApiCoordinatorTests
             {
                 OperationId = accepted.OperationId
             });
-            await WaitForRecoverableAsync(coordinator, accepted.OperationId);
+            await WaitForInputReleaseAsync(coordinator, accepted.OperationId);
             Assert.False(leaseCoordinator.HasActiveLease);
         }
         finally
@@ -304,10 +303,10 @@ public sealed class TestApiCoordinatorTests
             });
             var terminal = await WaitForTerminalAsync(coordinator, accepted.OperationId);
 
-            Assert.False(terminal.CanGameDriverRecover);
+            Assert.False(terminal.InputControlReleased);
             Assert.Equal("BetterBTD", terminal.InputOwner);
             runtime.IsAutoTaskRunning = false;
-            Assert.True(coordinator.GetOperationStatus(accepted.OperationId).CanGameDriverRecover);
+            Assert.True(coordinator.GetOperationStatus(accepted.OperationId).InputControlReleased);
         }
         finally
         {
@@ -336,7 +335,7 @@ public sealed class TestApiCoordinatorTests
             {
                 OperationId = accepted.OperationId
             });
-            var terminal = await WaitForRecoverableAsync(coordinator, accepted.OperationId);
+            var terminal = await WaitForInputReleaseAsync(coordinator, accepted.OperationId);
 
             Assert.Equal(TestApiOperationStatus.Cancelled, terminal.Status);
             Assert.True(terminal.InputControlReleased);
@@ -375,7 +374,6 @@ public sealed class TestApiCoordinatorTests
 
             Assert.Equal(TestApiOperationStatus.Failed, terminal.Status);
             Assert.False(terminal.InputControlReleased);
-            Assert.False(terminal.CanGameDriverRecover);
             Assert.Contains("release failure", terminal.NonOracleDiagnostics.InputReleaseFailure);
             Assert.Contains(
                 "Failed to release game input control",
@@ -501,7 +499,7 @@ public sealed class TestApiCoordinatorTests
         return path;
     }
 
-    private static async Task<TestApiOperationSnapshot> WaitForRecoverableAsync(
+    private static async Task<TestApiOperationSnapshot> WaitForInputReleaseAsync(
         TestApiCoordinator coordinator,
         string operationId)
     {
@@ -509,7 +507,7 @@ public sealed class TestApiCoordinatorTests
         while (true)
         {
             var snapshot = coordinator.GetOperationStatus(operationId);
-            if (snapshot.CanGameDriverRecover)
+            if (snapshot.InputControlReleased)
             {
                 return snapshot;
             }

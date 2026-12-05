@@ -146,7 +146,6 @@ rg -n "GameMapType|GameElementCatalog\.Maps|MapDifficultyTier|CreateGoldBalloonS
 - `GameElementCascadingItems` 的地图选择项来自 `GameElementCatalog.Maps`。
 - `IconTemplateRepository.LoadMapTemplates` 按 `GameMapType` 和模板文件名自动加载。
 - 测试中没有写死旧的地图数量。
-- `tools/BetterBTD.ScriptTest/game-state-catalog.json` 的地图列表同步新增稳定枚举名。
 
 如果新地图是专家图，还要确认收集任务候选和订阅槽位是否符合预期。
 

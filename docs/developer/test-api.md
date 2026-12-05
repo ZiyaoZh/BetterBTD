@@ -6,7 +6,7 @@ BetterBTD Test API 是测试编排 Agent 控制 BetterBTD 脚本执行器的本�
 
 Test API 返回的捕获状态、步骤、检查点、重试、日志和脚本结果都位于 `nonOracleDiagnostics`。这些字段用于定位 BetterBTD 行为，不能证明真实游戏结果通过。
 
-黑盒断言仍以独立 Game Driver 保存的真实 BTD6 客户区截图及其独立识别结果为准。`Completed` 只表示 BetterBTD 脚本执行器完成，不表示测试 `passed`。
+`Completed` 表示 BetterBTD 脚本执行器已完成。
 
 ## 启用和认证
 
@@ -134,19 +134,18 @@ Cancelled
 TimedOut
 ```
 
-步骤、检查点、尝试次数和脚本结果位于 `nonOracleDiagnostics`。只有同时满足以下字段时，Game Driver 才能进入 Recover 并重新发送游戏输入：
+步骤、检查点、尝试次数和脚本结果位于 `nonOracleDiagnostics`。operation 进入终态且以下字段表明输入已释放后，客户端才可接管游戏输入：
 
 ```json
 {
   "inputOwner": "None",
-  "inputControlReleased": true,
-  "canGameDriverRecover": true
+  "inputControlReleased": true
 }
 ```
 
 收到 cancel 的 `202` 响应并不代表脚本已经停止；编排层必须继续轮询到终态和上述恢复门槛。
 
-恢复门槛还要求 Test API operation 的进程级游戏控制租约已经释放，且脚本执行器、自动任务和 Robot 均未运行。如果最终按键释放失败，operation 转为 `Failed`，`nonOracleDiagnostics.inputReleaseFailure` 保留原因，`canGameDriverRecover` 保持 `false`；此时必须重启 BetterBTD 后才能再次交还游戏输入。
+恢复门槛还要求 Test API operation 的进程级游戏控制租约已经释放，且脚本执行器、自动任务和 Robot 均未运行。如果最终按键释放失败，operation 转为 `Failed`，`nonOracleDiagnostics.inputReleaseFailure` 保留原因，`inputControlReleased` 保持 `false`；此时必须重启 BetterBTD 后才能再次交还游戏输入。
 
 ### 暂停、恢复和取消
 
@@ -170,13 +169,6 @@ GET /api/test/v1/operations/logs?operationId=test-...&afterSequence=0&limit=200
 
 ## 输入所有权
 
-| 阶段 | 输入方 | Test API 约束 |
-| --- | --- | --- |
-| Arrange | Game Driver | 尚未创建脚本 operation。 |
-| Act | BetterBTD | execute 后 Game Driver 只观察，禁止输入。 |
-| Assert | 无或 BetterBTD | Game Driver 用独立截图判断可见结果。 |
-| Recover | Game Driver | operation 终态且 `canGameDriverRecover=true`。 |
-
 测试运行期间不得从 BetterBTD UI 手工启动脚本、自动任务或 Robot 控制。Test API operation、直接脚本、自动任务和 Robot 通过同一个进程级游戏控制租约原子互斥；自动任务内嵌脚本使用引用计数加入同一租约，捕获器设置变更也与这些控制器串行执行。
 
 每个输入 owner 都必须在释放最后一个租约引用前等待其后台动作退出并成功执行按键释放。释放失败会 poison 全局输入控制并阻止新的 owner；同一 owner 只有在仍持有租约时成功重试按键释放，才能清除 poison。应用退出也会先取消自动任务和直接/嵌入脚本，停止 Test API 与 Robot，等待租约空闲，再关闭捕获和输入服务。
@@ -192,4 +184,4 @@ GET /api/test/v1/operations/logs?operationId=test-...&afterSequence=0&limit=200
 
 常用状态码：`400` 请求或脚本无效，`401` Token 无效，`404` 路由或 operation 不存在，`409` 共享资源忙或状态转换无效，`500` 未预期服务错误。
 
-返回 [开发者文档](README.md) · [独立 BTD6 Game Driver](game-driver.md) · [脚本测试场景协议](script-test-scenario.md) · [脚本执行引擎](reference/script-engine.md)
+返回 [开发者文档](README.md) · [脚本执行引擎](reference/script-engine.md)
