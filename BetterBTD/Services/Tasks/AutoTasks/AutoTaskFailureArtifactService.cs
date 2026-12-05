@@ -6,8 +6,6 @@ using BetterBTD.Helpers;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Services.ChildSession;
 using BetterBTD.Services.Diagnostics;
-using BetterBTD.Services.Start.Capture;
-using OpenCvSharp;
 
 namespace BetterBTD.Services.Tasks.AutoTasks;
 
@@ -19,14 +17,12 @@ public sealed class AutoTaskFailureArtifactService : IAutoTaskFailureArtifactWri
 
     private readonly string? _userRootDirectory;
     private readonly TimeProvider _timeProvider;
-    private readonly Func<Mat?> _captureFrame;
     private readonly Func<string> _sessionDirectoryNameProvider;
 
     private AutoTaskFailureArtifactService()
         : this(
             null,
             TimeProvider.System,
-            CaptureCurrentFrame,
             () => ChildSessionRuntimeState.LogSessionDirectoryName)
     {
     }
@@ -34,12 +30,10 @@ public sealed class AutoTaskFailureArtifactService : IAutoTaskFailureArtifactWri
     internal AutoTaskFailureArtifactService(
         string? userRootDirectory,
         TimeProvider timeProvider,
-        Func<Mat?> captureFrame,
         Func<string>? sessionDirectoryNameProvider = null)
     {
         _userRootDirectory = userRootDirectory;
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
-        _captureFrame = captureFrame ?? throw new ArgumentNullException(nameof(captureFrame));
         _sessionDirectoryNameProvider = sessionDirectoryNameProvider ?? (() => "Test-Session");
     }
 
@@ -64,12 +58,10 @@ public sealed class AutoTaskFailureArtifactService : IAutoTaskFailureArtifactWri
         var artifactDirectory = scriptDirectory ?? CreateUniqueArtifactDirectory(
             ResolveDateDirectory(occurredAt),
             $"{occurredAt:yyyyMMdd_HHmmss_fff}_{SanitizeFileName(taskKey)}");
-        var screenshotPath = Path.Combine(artifactDirectory, "game.png");
-        var screenshotStatus = SaveScreenshot(screenshotPath);
         var observation = scriptDirectory is null
             ? ExecutionObservationScope.Current?.WriteTo(artifactDirectory)
             : "Script observation details: script.log";
-        var log = BuildLog(result, occurredAt, screenshotPath, screenshotStatus, observation);
+        var log = BuildLog(result, occurredAt, observation);
 
         await File.WriteAllTextAsync(
                 Path.Combine(artifactDirectory, "task.log"),
@@ -115,31 +107,9 @@ public sealed class AutoTaskFailureArtifactService : IAutoTaskFailureArtifactWri
         }
     }
 
-    private string SaveScreenshot(string screenshotPath)
-    {
-        try
-        {
-            using var frame = _captureFrame();
-            if (frame is null || frame.Empty())
-            {
-                return "Failed: no current game frame was available.";
-            }
-
-            return Cv2.ImWrite(screenshotPath, frame)
-                ? "Saved"
-                : "Failed: OpenCV did not write the image.";
-        }
-        catch (Exception ex)
-        {
-            return $"Failed: {ex.Message}";
-        }
-    }
-
     private static string BuildLog(
         AutoTaskExecutionResult result,
         DateTimeOffset occurredAt,
-        string screenshotPath,
-        string screenshotStatus,
         string? observation)
     {
         var progress = result.FinalProgress;
@@ -168,9 +138,6 @@ public sealed class AutoTaskFailureArtifactService : IAutoTaskFailureArtifactWri
         Append(builder, "ScriptCheckpoint", progress.ActiveScriptProgress?.CurrentCheckpoint ?? string.Empty);
         Append(builder, "Message", failure?.Message ?? progress.Message);
         Append(builder, "LastUiSummary", progress.LastUiSnapshot?.Summary ?? string.Empty);
-        Append(builder, "Screenshot", screenshotPath);
-        Append(builder, "ScreenshotStatus", screenshotStatus);
-        Append(builder, "ScreenshotTiming", "Latest capture at failure archive time");
         if (observation is not null)
             builder.AppendLine(observation);
 
@@ -199,10 +166,5 @@ public sealed class AutoTaskFailureArtifactService : IAutoTaskFailureArtifactWri
         }
 
         return string.IsNullOrWhiteSpace(builder.ToString()) ? "task" : builder.ToString();
-    }
-
-    private static Mat? CaptureCurrentFrame()
-    {
-        return GameCaptureService.Instance.TryCaptureFrame(out var frame) ? frame : null;
     }
 }

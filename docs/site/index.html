@@ -261,7 +261,7 @@
   <p>恢复会按顺序点击全部配置坐标，再继续导航；点击完成本身不验证已经回到正确页面。清空坐标列表表示检测到卡死就失败；加载界面超时也直接失败。设置在下一次任务启动时生效。只配置你确认能在相应页面安全使用的点击。</p>
   <h3 id="backup">日志与备份</h3>
   <p>默认用户数据在安装目录的 <code>User\</code>；安装目录不可写时使用 <code>%LocalAppData%\BetterBTD\User\</code>。迁移后持续使用备用目录，原文件保留，已有备用数据不会被旧文件覆盖。</p>
-  <ul><li>应用配置：<code>%LocalAppData%\BetterBTD\appsettings.json</code>。</li><li>脚本与绑定：实际用户目录下的 <code>MyScripts\</code>；自动任务规则：<code>AutoTasks\</code>。</li><li>自动任务异常：<code>Logs\AutoTasks\Errors\</code> 每次失败的日期时间目录内有 <code>task.log</code> 与最后可用截图 <code>game.png</code>；没有画面时日志会说明原因。主动停止不会创建此错误目录。</li></ul>
+  <ul><li>应用配置：<code>%LocalAppData%\BetterBTD\appsettings.json</code>。</li><li>脚本与绑定：实际用户目录下的 <code>MyScripts\</code>；自动任务规则：<code>AutoTasks\</code>。</li><li>自动任务异常：从运行窗口打开现场目录，查看 <code>task.log</code>。开启调试模式且失败步骤有有效观察时，目录中还会保存识别帧 <code>observation.png</code>。主动停止不会创建此错误目录。</li></ul>
   <p>退出程序后备份整个实际 <code>User</code> 目录及应用配置。反馈问题时附程序版本、BTD6 版本、语言、分辨率、捕获模式、复现步骤与日志，前往 <a href="https://github.com/ZiyaoZh/BetterBTD/issues">GitHub Issues</a>。</p>
 </section>
 <section id="sources">

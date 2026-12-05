@@ -10,14 +10,13 @@ namespace BetterBTD.Tests.AutoTasks;
 public sealed class AutoTaskFailureArtifactServiceTests
 {
     [Fact]
-    public async Task WriteAsync_CreatesTimestampedLogAndGameScreenshot()
+    public async Task WriteAsync_CreatesOnlyTimestampedLogWhenDebugModeIsOff()
     {
         var userRoot = CreateTemporaryDirectory();
         var occurredAt = new DateTimeOffset(2026, 9, 2, 14, 35, 12, 345, TimeSpan.FromHours(8));
         var service = new AutoTaskFailureArtifactService(
             userRoot,
             new FixedTimeProvider(occurredAt),
-            CreateTestFrame,
             () => "Primary-Session-42");
 
         try
@@ -28,21 +27,14 @@ public sealed class AutoTaskFailureArtifactServiceTests
                 Path.Combine(userRoot, "Logs", "AutoTasks", "Errors", "Primary-Session-42", "20260902")));
             Assert.Equal("20260902_143512_345_collection", Path.GetFileName(artifactDirectory));
 
-            var screenshotPath = Path.Combine(artifactDirectory, "game.png");
-            var logPath = Path.Combine(artifactDirectory, "task.log");
-            Assert.True(File.Exists(screenshotPath));
-            using var screenshot = Cv2.ImRead(screenshotPath);
-            Assert.False(screenshot.Empty());
-            Assert.Equal(4, screenshot.Width);
-            Assert.Equal(3, screenshot.Height);
-
+            var logPath = Assert.Single(Directory.GetFiles(artifactDirectory));
+            Assert.Equal("task.log", Path.GetFileName(logPath));
             var log = await File.ReadAllTextAsync(logPath);
             Assert.Contains("OccurredAtLocal: 2026-09-02 14:35:12.345 +08:00", log);
             Assert.Contains("TaskKind: Collection", log);
             Assert.Contains("Checkpoint: StuckUiRecovery", log);
             Assert.Contains("UiState: Loading", log);
             Assert.Contains("Message: Game UI did not change.", log);
-            Assert.Contains("ScreenshotStatus: Saved", log);
             Assert.Contains("System.InvalidOperationException: recovery failed", log);
         }
         finally
@@ -55,11 +47,13 @@ public sealed class AutoTaskFailureArtifactServiceTests
     public async Task WriteAsync_SavesRecognitionPixelsEvenWhenCaptureHasAdvanced()
     {
         var userRoot = CreateTemporaryDirectory();
-        var service = new AutoTaskFailureArtifactService(userRoot, TimeProvider.System, CreateTestFrame);
+        var service = new AutoTaskFailureArtifactService(userRoot, TimeProvider.System);
         using var observation = ExecutionObservationScope.Begin(true);
         Assert.NotNull(observation);
         using var recognized = new Mat(4, 5, MatType.CV_8UC3, new Scalar(31, 42, 53));
         observation.Capture(recognized, 41, DateTimeOffset.UtcNow);
+        using var expected = recognized.Clone();
+        recognized.SetTo(Scalar.Black);
         var result = CreateFailedResult();
         try
         {
@@ -68,9 +62,8 @@ public sealed class AutoTaskFailureArtifactServiceTests
             var directory = Assert.IsType<string>(result.FailureArtifactDirectory);
             using var saved = Cv2.ImRead(Path.Combine(directory, "observation.png"));
             Assert.Equal(recognized.Size(), saved.Size());
-            Assert.Equal(0d, Cv2.Norm(recognized, saved, NormTypes.INF));
-            using var latest = Cv2.ImRead(Path.Combine(directory, "game.png"));
-            Assert.NotEqual(latest.Size(), saved.Size());
+            Assert.Equal(0d, Cv2.Norm(expected, saved, NormTypes.INF));
+            Assert.Equal("observation.png", Path.GetFileName(Assert.Single(Directory.GetFiles(directory, "*.png"))));
             Assert.Contains("SourceFrameSequence=41", await File.ReadAllTextAsync(Path.Combine(directory, "task.log")));
         }
         finally
@@ -84,7 +77,7 @@ public sealed class AutoTaskFailureArtifactServiceTests
     {
         var userRoot = CreateTemporaryDirectory();
         var directory = Directory.CreateDirectory(Path.Combine(userRoot, "script")).FullName;
-        var service = new AutoTaskFailureArtifactService(userRoot, TimeProvider.System, CreateTestFrame);
+        var service = new AutoTaskFailureArtifactService(userRoot, TimeProvider.System);
         var result = CreateFailedResult(new ScriptExecutionResult
         {
             Status = ScriptExecutionStatus.Failed,
@@ -117,8 +110,10 @@ public sealed class AutoTaskFailureArtifactServiceTests
         var userRoot = CreateTemporaryDirectory();
         var service = new AutoTaskFailureArtifactService(
             userRoot,
-            new FixedTimeProvider(DateTimeOffset.UtcNow),
-            () => null);
+            TimeProvider.System);
+        using var observation = ExecutionObservationScope.Begin(true);
+        Assert.NotNull(observation);
+        observation.FrameUnavailable();
 
         try
         {
@@ -126,7 +121,7 @@ public sealed class AutoTaskFailureArtifactServiceTests
 
             var logPath = Assert.Single(Directory.GetFiles(userRoot, "task.log", SearchOption.AllDirectories));
             var log = await File.ReadAllTextAsync(logPath);
-            Assert.Contains("ScreenshotStatus: Failed: no current game frame was available.", log);
+            Assert.Contains("ObservationResult=Frame acquisition failed", log);
             Assert.Empty(Directory.GetFiles(userRoot, "*.png", SearchOption.AllDirectories));
         }
         finally
