@@ -93,3 +93,9 @@ Capture / StageState / Input / Delay / Log
 6. 验证旧脚本缺少新字段时仍使用安全默认值。
 
 返回 [开发者文档](../README.md) · [项目架构](../architecture.md)
+
+## 战场画面观测
+
+脚本从共享捕获会话读取游戏帧，由 AutoVision 提供当前页、弹窗和控件。现金来自 `cash`，回合读取 `round.current`。塔面板以当帧出售、塔信息或升级控件的位置区分左右，三路等级来自 `topPath`、`middlePath` 和 `bottomPath`。未确认的读数维持为空，脚本按自己的超时和取消条件等待。
+
+放置英雄时发送英雄快捷键，等待读到 `battle.cancelPlacement` 后点击指定位置，再以普通暂停按钮重新出现确认退出摆放。用户脚本指定的坐标颜色等待继续按 1920 × 1080 坐标采样当前帧。

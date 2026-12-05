@@ -232,6 +232,9 @@ public sealed class NavigationObservationService : INavigationObservationService
     {
         lock (_syncRoot)
         {
+            if (snapshot.SourceFrameSequence > 0 && _latestObservation?.Snapshot.SourceFrameSequence == snapshot.SourceFrameSequence)
+                return;
+
             var sequence = ++_nextObservationSequence;
             var observation = new NavigationObservation(sequence, snapshot.CapturedAt, snapshot);
             _latestObservation = observation;
@@ -294,6 +297,8 @@ public sealed class NavigationObservationService : INavigationObservationService
         return new GameUiSnapshot
         {
             CapturedAt = snapshot.CapturedAt == default ? fallbackCapturedAt : snapshot.CapturedAt,
+            SourceFrameSequence = snapshot.SourceFrameSequence,
+            Vision = snapshot.Vision,
             State = snapshot.State,
             Confidence = snapshot.Confidence,
             VisualFingerprint = snapshot.VisualFingerprint,
@@ -318,9 +323,7 @@ public sealed class NavigationObservationService : INavigationObservationService
             Round = snapshot.Round,
             RightUpgradePanel = CloneUpgradePanel(snapshot.RightUpgradePanel),
             LeftUpgradePanel = CloneUpgradePanel(snapshot.LeftUpgradePanel),
-            IsPlacingMonkey = snapshot.IsPlacingMonkey,
-            CanPlaceHero = snapshot.CanPlaceHero,
-            StageTarget = snapshot.StageTarget
+            IsPlacingMonkey = snapshot.IsPlacingMonkey
         };
     }
 

@@ -32,6 +32,7 @@ internal sealed class AutoTaskStuckUiTracker
             snapshot.State,
             phase,
             completedStageCount,
+            GetObservedControlsHash(snapshot),
             snapshot.VisualFingerprint,
             snapshot.CapturedAt);
 
@@ -45,6 +46,23 @@ internal sealed class AutoTaskStuckUiTracker
         return current.CapturedAt - _baseline.Value.CapturedAt >= _timeout;
     }
 
+    private static int? GetObservedControlsHash(GameUiSnapshot snapshot)
+    {
+        if (snapshot.Vision is not { } vision) return null;
+
+        var hash = new HashCode();
+        hash.Add(vision.PageId);
+        hash.Add(vision.PopupId);
+        foreach (var control in vision.Controls)
+        {
+            hash.Add(control.Id);
+            hash.Add(control.InstanceId);
+            hash.Add(control.Availability);
+            hash.Add(control.Value.ToString());
+        }
+        return hash.ToHashCode();
+    }
+
     public void Reset()
     {
         _baseline = null;
@@ -55,6 +73,7 @@ internal sealed class AutoTaskStuckUiTracker
         return baseline.State == current.State &&
                baseline.Phase == current.Phase &&
                baseline.CompletedStageCount == current.CompletedStageCount &&
+               baseline.ObservedControlsHash == current.ObservedControlsHash &&
                AreVisualFingerprintsEquivalent(
                    baseline.VisualFingerprint,
                    current.VisualFingerprint,
@@ -71,6 +90,7 @@ internal sealed class AutoTaskStuckUiTracker
         GameUiStateId State,
         AutoTaskPhase Phase,
         int CompletedStageCount,
+        int? ObservedControlsHash,
         ulong? VisualFingerprint,
         DateTimeOffset CapturedAt);
 }

@@ -57,7 +57,6 @@ internal sealed class TestApiRuntimeEnvironment : ITestApiRuntimeEnvironment
             TargetWindowTitle = configuration.MaskWindowTargetTitle,
             CaptureModeName = configuration.CaptureModeName,
             CaptureIntervalMs = configuration.CaptureIntervalMs,
-            GameLanguageCode = configuration.GameLanguageCode,
             KeyboardMouseSimulationModeName = configuration.KeyboardMouseSimulationModeName
         };
     }

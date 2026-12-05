@@ -198,11 +198,8 @@ public sealed class TaskRuntimeWindowViewModelTests
             CapturedAt = capturedAt,
             State = GameUiStateId.MapSearch,
             Summary = "debug candidate score 99%",
-            Facts = new Dictionary<string, object?>
-            {
-                [MapSearchFlowState.CollectionMapFact] = GameMapType.MonkeyMeadow,
-                [MapSearchFlowState.CollectionMapMatchesFact] = "debug candidates"
-            }
+            Vision = new Btd6.AutoVision.VisionSnapshot("recognized", "maps", null,
+                [new Btd6.AutoVision.VisionControl("map", "Monkey Meadow", default, "available", true, default)])
         };
 
         viewModel.ApplyNavigationObservation(new NavigationObservation(1, capturedAt, snapshot));

@@ -61,6 +61,7 @@ public sealed partial class LocalizationService
         ["GameElements.Hero.Psi"] = "灵机",
         ["GameElements.Hero.Geraldo"] = "杰拉尔多",
         ["GameElements.Hero.Corvus"] = "科沃斯",
+        ["GameElements.Hero.Dan"] = "丹·迪蒙克",
         ["GameElements.Hero.Silas"] = "西拉斯",
 
         ["GameElements.Map.MonkeyMeadow"] = "猴子草甸",
@@ -72,6 +73,7 @@ public sealed partial class LocalizationService
         ["GameElements.Map.TreeStump"] = "树桩",
         ["GameElements.Map.TownCenter"] = "市中心",
         ["GameElements.Map.OneTwoTree"] = "一二杉",
+        ["GameElements.Map.ScrapyardDerby"] = "废料场竞速",
         ["GameElements.Map.ScrapYard"] = "废料场",
         ["GameElements.Map.TheCabin"] = "小木屋",
         ["GameElements.Map.Resort"] = "度假胜地",
@@ -255,6 +257,7 @@ public sealed partial class LocalizationService
         ["GameElements.Hero.Psi"] = "Psi",
         ["GameElements.Hero.Geraldo"] = "Geraldo",
         ["GameElements.Hero.Corvus"] = "Corvus",
+        ["GameElements.Hero.Dan"] = "Dan",
         ["GameElements.Hero.Silas"] = "Silas",
 
         ["GameElements.Map.MonkeyMeadow"] = "Monkey Meadow",
@@ -266,6 +269,7 @@ public sealed partial class LocalizationService
         ["GameElements.Map.TreeStump"] = "Tree Stump",
         ["GameElements.Map.TownCenter"] = "Town Center",
         ["GameElements.Map.OneTwoTree"] = "One Two Tree",
+        ["GameElements.Map.ScrapyardDerby"] = "Scrapyard Derby",
         ["GameElements.Map.ScrapYard"] = "Scrap Yard",
         ["GameElements.Map.TheCabin"] = "The Cabin",
         ["GameElements.Map.Resort"] = "Resort",

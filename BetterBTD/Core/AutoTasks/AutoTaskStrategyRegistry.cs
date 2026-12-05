@@ -14,12 +14,9 @@ public sealed class AutoTaskStrategyRegistry : IAutoTaskStrategyRegistry
         : this(
             [
                 new CustomAutoTaskStrategy(),
-                new CollectionAutoTaskStrategy(),
                 new GoldBalloonAutoTaskStrategy(),
                 new BlackBorderAutoTaskStrategy(),
                 new LoopStageAutoTaskStrategy(),
-                new OdysseyAutoTaskStrategy(),
-                new RaceAutoTaskStrategy()
             ])
     {
     }

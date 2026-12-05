@@ -18,5 +18,6 @@ public enum HeroType
     Psi,
     Geraldo,
     Corvus,
-    Silas
+    Silas,
+    Dan
 }

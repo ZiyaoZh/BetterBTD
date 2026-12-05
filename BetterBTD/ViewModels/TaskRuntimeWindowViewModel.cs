@@ -831,20 +831,8 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
         };
     }
 
-    private string ResolveRecognizedMapText(GameUiSnapshot snapshot)
-    {
-        if (snapshot.Facts.TryGetValue(MapSearchFlowState.CollectionMapFact, out var rawMap) && rawMap is GameMapType map)
-        {
-            return GameElementCatalog.GetMapDisplayName(map);
-        }
-
-        if (snapshot.Facts.TryGetValue(MapSearchFlowState.GoldBalloonMapFact, out rawMap) && rawMap is GameMapType goldBalloonMap)
-        {
-            return GameElementCatalog.GetMapDisplayName(goldBalloonMap);
-        }
-
-        return string.Empty;
-    }
+    private static string ResolveRecognizedMapText(GameUiSnapshot snapshot) =>
+        snapshot.SingleVisibleMap is { } map ? GameElementCatalog.GetMapDisplayName(map) : string.Empty;
 
     private void AppendUpgradePanel(
         StringBuilder builder,

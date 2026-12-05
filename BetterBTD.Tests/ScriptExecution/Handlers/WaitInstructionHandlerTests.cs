@@ -84,8 +84,6 @@ internal sealed class RecordingCoordinateColorGameStageStateService : IGameStage
 
     public Task<bool?> GetIsPlacingMonkeyAsync(CancellationToken cancellationToken = default) => Task.FromResult<bool?>(false);
 
-    public Task<bool?> GetCanPlaceHeroAsync(CancellationToken cancellationToken = default) => Task.FromResult<bool?>(false);
-
     public Task<bool> IsCoordinateColorMatchAsync(
         WpfPoint scriptCoordinate,
         int expectedR,
@@ -102,8 +100,6 @@ internal sealed class RecordingCoordinateColorGameStageStateService : IGameStage
         LastTolerance = tolerance;
         return Task.FromResult(true);
     }
-
-    public Task<string> GetStageTargetAsync(CancellationToken cancellationToken = default) => Task.FromResult(string.Empty);
 
     public Task<GameStageStateSnapshot?> CaptureSnapshotAsync(CancellationToken cancellationToken = default)
         => Task.FromResult<GameStageStateSnapshot?>(new GameStageStateSnapshot());

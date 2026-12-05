@@ -1,0 +1,52 @@
+internal sealed class BattlePage() : GamePage("battle")
+{
+    public override IReadOnlyList<GamePopup> Popups => GamePopups.Battle;
+
+    public Button Pause { get; } = new("pause", "暂停");
+    public StateButton ReturnToTowers { get; } = new("returnToTowers", "返回猴子栏");
+    public Button CancelPlacement { get; } = new("cancelPlacement", "取消摆放");
+    public RoundButton RoundControl { get; } = new();
+    protected override IReadOnlyList<GameControl> DefineControls() =>
+        [Pause, ReturnToTowers, CancelPlacement, RoundControl,
+            new Button("instaPanel", "瞬发猴面板入口"), new Button("instaCard", "瞬发猴卡"),
+            new Button("towerCard", "猴子卡"), new Button("placedTower", "已放置的猴子"),
+            new Button("obstacle", "地图机关"), new Button("placeTower", "放置位置"),
+            new Counter("lives", BattleNumbers.Lives), new Counter("cash", BattleNumbers.Cash), new RoundCounter(),
+            new Button("powers", "力量"), new Button("upgrade", "升级"), new Button("balloonPanel", "气球面板"),
+            new Button("regularTowers", "常规猴子栏"), new Button("sell", "出售"),
+            new Button("targeting", "攻击优先级"), new Button("towerInfo", "塔信息"),
+            new UpgradeButton("topPath", "上路升级"), new UpgradeButton("middlePath", "中路升级"),
+            new UpgradeButton("bottomPath", "下路升级"), new Counter("heroLevel", BattleNumbers.HeroLevel)];
+
+    public Detection? Read(Bitmap bitmap, Detection? template, ProfileDefinition? profile = null)
+    {
+        if ((template is null || profile?.Key == "placement") &&
+            BattleHud.RecognizePlacement(bitmap) is { } placement)
+        {
+            if (template is not null)
+                placement = placement with
+                {
+                    Controls = [.. placement.Controls, .. template.Controls.Where(c => c.Label == "已选塔位")]
+                };
+            return BattleHud.AddDetails(bitmap, placement);
+        }
+        if (profile?.Key == "placement")
+            return template;
+
+        Detection? battle;
+        if (template is null)
+            battle = BattleHud.Recognize(bitmap);
+        else if (profile?.Key is "tower" or "tower_left" && BattleHud.Recognize(bitmap) is { } hud &&
+            hud.Controls.Any(c => c.Label == "力量"))
+            battle = hud with { Controls = [.. hud.Controls, .. template.Controls.Where(IsSinglePlayerPanelControl)] };
+        else
+            battle = BattleHud.AddPanelControls(bitmap, template,
+                profile?.Controls.FirstOrDefault(ReturnToTowers.Matches)?.State);
+        return battle is null ? null : BattleHud.AddDetails(bitmap, battle);
+    }
+
+    private static bool IsSinglePlayerPanelControl(VisualControl control) =>
+        control.Label != "暂停" &&
+        (control.Bounds.X < Area.ReferenceWidth / 2 ||
+            control.Label is not ("塔信息" or "攻击优先级" or "出售"));
+}

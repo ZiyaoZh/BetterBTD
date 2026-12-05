@@ -41,8 +41,7 @@ public sealed class GoldBalloonAutoTaskStrategy : IAutoTaskStrategy
 
         if (snapshot.State is not (GameUiStateId.Unknown or GameUiStateId.MapSearch))
         {
-            state.RemoveProperty(GoldBalloonAutoTaskStateKeys.MapSearchPixelBaseline);
-            state.RemoveProperty(GoldBalloonAutoTaskStateKeys.MapSearchConfirmed);
+            state.RemoveProperty(GoldBalloonAutoTaskStateKeys.FilterAttempt);
             state.RemoveProperty(GoldBalloonAutoTaskStateKeys.RecognizedMap);
         }
 
@@ -53,9 +52,10 @@ public sealed class GoldBalloonAutoTaskStrategy : IAutoTaskStrategy
             return DecideAfterScriptExecution(state, snapshot);
         }
 
-        if (snapshot.State == GameUiStateId.MapSearch && IsMapSearchResultReady(state, snapshot))
+        if (state.TryGetProperty<GoldBalloonFilterAttempt>(GoldBalloonAutoTaskStateKeys.FilterAttempt, out var filter) &&
+            filter.TryGetResult(snapshot, out var map))
         {
-            var preloadDecision = await TryPreloadScriptContextAsync(state, snapshot, cancellationToken).ConfigureAwait(false);
+            var preloadDecision = await TryPreloadScriptContextAsync(state, map, cancellationToken).ConfigureAwait(false);
             if (preloadDecision is not null)
             {
                 return preloadDecision;
@@ -115,18 +115,9 @@ public sealed class GoldBalloonAutoTaskStrategy : IAutoTaskStrategy
 
     private async Task<AutoTaskDecision?> TryPreloadScriptContextAsync(
         AutoTaskRuntimeState state,
-        GameUiSnapshot snapshot,
+        GameMapType map,
         CancellationToken cancellationToken)
     {
-        if (!state.TryGetProperty<GameMapType>(GoldBalloonAutoTaskStateKeys.RecognizedMap, out var map) &&
-            !TryGetRecognizedGoldBalloonMap(snapshot, out map))
-        {
-            return AutoTaskDecision.Wait(
-                "Waiting for gold balloon map OCR to recognize the active beginner map.",
-                DefaultWaitDelayMs,
-                AutoTaskPhase.NavigatingToStage);
-        }
-
         state.SetProperty(GoldBalloonAutoTaskStateKeys.RecognizedMap, map);
 
         if (state.TryGetProperty<GoldBalloonAutoTaskScriptContext>(GoldBalloonAutoTaskStateKeys.ResolvedScriptContext, out var existingContext) &&
@@ -197,27 +188,6 @@ public sealed class GoldBalloonAutoTaskStrategy : IAutoTaskStrategy
             RequiredTags = ["gold-balloon"],
             Description = "Resolve a gold-balloon-farming script for the recognized beginner map."
         };
-    }
-
-    private static bool TryGetRecognizedGoldBalloonMap(GameUiSnapshot snapshot, out GameMapType map)
-    {
-        if (snapshot.Facts.TryGetValue(MapSearchFlowState.GoldBalloonMapFact, out var rawMap) && rawMap is GameMapType typedMap)
-        {
-            map = typedMap;
-            return true;
-        }
-
-        map = default;
-        return false;
-    }
-
-    private static bool IsMapSearchResultReady(AutoTaskRuntimeState state, GameUiSnapshot snapshot)
-    {
-        return MapSearchFlowState.IsResultReady(
-            state,
-            snapshot,
-            GoldBalloonAutoTaskStateKeys.MapSearchPixelBaseline,
-            GoldBalloonAutoTaskStateKeys.MapSearchConfirmed);
     }
 
     private static TEnum ParseEnum<TEnum>(string? value, TEnum fallback)

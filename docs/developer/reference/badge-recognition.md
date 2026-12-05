@@ -1,49 +1,7 @@
-# 地图徽章识别参考
+# 地图徽章识别
 
-> [!NOTE]
-> 坐标和颜色基于 `1920 × 1080`。修改 `BlackBorderBadgeDetection` 时，应使用真实截图重新验证容差和地图区域偏移。
+AutoVision 在 `maps` 页面定位重复的 `map` 控件。每张卡片通过英文地图名 `InstanceId` 区分，`Bounds` 指向该卡片在当前帧中的范围。`Value` 包含地图分组 `tier`、边框 `border` 和已获得奖章 `medals`。锁定卡片的可点击性由控件自身描述。[地图卡识别](../../../Btd6.AutoVision/src/Recognition/MapSelection.cs)
 
-## 地图区域 ID
+黑框任务按 `VisionGameElements` 将目标地图、难度和玩法与卡片奖章对应。标准玩法分别检查 Easy、Medium 和 Hard。CHIMPS 的重试通关与无重试通关是两枚不同的识别结果，黑框只接受无重试通关。完整金边或黑边还可用于推断其中已包含的基础奖章。[身份与奖章映射](../../../BetterBTD/Models/GameElements/VisionGameElements.cs)
 
-| ID | 位置范围 |
-|---|---|
-| 0 | `120 < Y < 430` 且 `X < 740` |
-| 1 | `120 < Y < 430` 且 `740 <= X < 1170` |
-| 2 | `120 < Y < 430` 且 `1170 <= X < 1600` |
-| 3 | `430 < Y < 750` 且 `X < 740` |
-| 4 | `430 < Y < 750` 且 `740 <= X < 1170` |
-| 5 | `430 < Y < 750` 且 `1170 <= X < 1600` |
-
-## 徽章坐标与颜色
-
-| 模式 | 坐标 | 颜色数组 |
-|---|---:|---|
-| Standard Easy | `(406,366)` | `0xA88859` |
-| Standard Medium | `(492,366)` | `0xA88859, 0xC37503` |
-| Standard Hard | `(580,366)` | `0xA88859, 0xA9B9C4, 0xBE7813` |
-| Primary Only | `(382,398)` | `0xB08959` |
-| Military Only | `(468,399)` | `0xB08959, 0xC37503` |
-| Magic Monkeys Only | `(543,377)` | `0xB08959, 0xA9BCCA, 0xC37503` |
-| Deflation | `(436,398)` | `0xB08959` |
-| Apopalypse | `(495,398)` | `0xB08959, 0xC37503` |
-| Reverse | `(520,398)` | `0xB08959, 0xC37503` |
-| Half Cash | `(607,398)` | `0xB08959, 0xA9BCCA, 0xC37503` |
-| Double HP MOABs | `(550,398)` | `0xB08959, 0xA9BCCA, 0xC37503` |
-| Alternate Bloons Rounds | `(615,377)` | `0xB08959, 0xA9BCCA, 0xC37503` |
-| Impoppable | `(666,366)` | `0xA88859, 0xA9B9C4, 0xBE7813` |
-| CHIMPS | `(693,398)` | `0xB08959, 0xA9BCCA, 0xC37503` |
-
-注意这里的颜色指的是**徽章未获得时的颜色**，而不是徽章本身的颜色。及若数组中的颜色都不匹配，则说明该徽章已获得。
-
-## 坐标偏移公式
-
-- `deltaX = (mapEreaId % 3) * 423`
-- `deltaY = (mapEreaId / 3) * 313`
-
-所以实际取点都是：
-
-> `实际坐标 = 基础坐标 + (deltaX, deltaY)`
-
----
-
-返回 [开发者文档](../README.md) · [自动任务架构](auto-task-architecture.md)
+新增或调整识别时，保留可复现的真实选图截图，在上游验证边框类型、缺少中间奖章的卡片、两种 CHIMPS 奖章、锁定卡及搜索状态下的卡片位置。更新 BetterBTD 版本后，再验证任务挑选缺失奖章的地图和玩法。[新增地图工作流](../map-update-workflow.md)

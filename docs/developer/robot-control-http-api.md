@@ -29,6 +29,8 @@ GET /api/robot-task/status
 
 返回机器人任务运行状态、监听地址、当前操作、最后一次操作结果和最近一次游戏 UI 状态摘要。
 
+游戏状态摘要的 `sourceFrameSequence` 和 `capturedAt` 标识源帧。`visionStatus`、`pageId`、`popupId` 分别表示 AutoVision 识别状态、背景页和当前弹窗；弹窗覆盖战场时也会同时返回背景页 ID。没有观测时这四个新增字段为空。`uiState` 表示 BetterBTD 对当前观测的导航分类。
+
 ### 查询动作列表
 
 ```http

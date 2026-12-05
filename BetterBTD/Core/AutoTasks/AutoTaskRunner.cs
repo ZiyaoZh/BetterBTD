@@ -195,13 +195,13 @@ public sealed class AutoTaskRunner
 
                 if (stuckUiTracker?.Observe(snapshot, state.Phase, state.CompletedStageCount) == true)
                 {
-                    if (snapshot.State == GameUiStateId.Loading)
+                    if (snapshot.Vision is not null || snapshot.State is GameUiStateId.Unknown or GameUiStateId.Loading)
                     {
                         return BuildFailedResult(
                             session,
                             state,
                             "StuckUiRecovery",
-                            $"UI state '{snapshot.State}' did not change for {options.StuckUiTimeout.TotalSeconds:F1} seconds. Recovery clicks are disabled while loading.");
+                            $"UI state '{snapshot.State}' did not change for {options.StuckUiTimeout.TotalSeconds:F1} seconds. No verified navigation target became available.");
                     }
 
                     var recoveryFailure = await TryRecoverStuckUiAsync(
@@ -294,6 +294,14 @@ public sealed class AutoTaskRunner
                         break;
 
                     case AutoTaskDecisionKind.StartScriptExecution:
+                        if (snapshot.Vision is not null &&
+                            request.Kind is (AutoTaskKind.LoopStage or AutoTaskKind.BlackBorder or AutoTaskKind.GoldBalloon) &&
+                            !GameUiActionExecutor.HasExpectedStage(state))
+                        {
+                            return BuildFailedResult(session, state, "StageEntry",
+                                "The current battle could not be linked to the requested map and mode. Start from the map picker.");
+                        }
+
                         if (decision.ScriptQuery is null)
                         {
                             return BuildFailedResult(
@@ -371,7 +379,7 @@ public sealed class AutoTaskRunner
                                 var controllerResult = await ExecuteScriptViaNavigationControllerAsync(
                                         navigationObservation,
                                         scriptWorker,
-                                        runtimeServices.StuckRecoveryExecutor,
+                                        snapshot.Vision is null ? runtimeServices.StuckRecoveryExecutor : null,
                                         scriptResolution.FilePath,
                                         scriptExecutionOptions,
                                         options,
@@ -657,7 +665,7 @@ public sealed class AutoTaskRunner
         return current.State switch
         {
             GameUiStateId.InLevel => HasDisplayableStageStateChanged(previous.StageState, current.StageState),
-            GameUiStateId.MapSearch => !Equals(ResolveRecognizedMap(previous), ResolveRecognizedMap(current)),
+            GameUiStateId.MapSearch => previous.SingleVisibleMap != current.SingleVisibleMap,
             _ => false
         };
     }
@@ -687,20 +695,6 @@ public sealed class AutoTaskRunner
                (previous?.TopPathLevel != current?.TopPathLevel ||
                 previous?.MiddlePathLevel != current?.MiddlePathLevel ||
                 previous?.BottomPathLevel != current?.BottomPathLevel);
-    }
-
-    private static GameMapType? ResolveRecognizedMap(GameUiSnapshot snapshot)
-    {
-        if (snapshot.Facts.TryGetValue(MapSearchFlowState.CollectionMapFact, out var map) &&
-            map is GameMapType collectionMap)
-        {
-            return collectionMap;
-        }
-
-        return snapshot.Facts.TryGetValue(MapSearchFlowState.GoldBalloonMapFact, out map) &&
-               map is GameMapType goldBalloonMap
-            ? goldBalloonMap
-            : null;
     }
 
     private static void ObserveFreeplayTargetRound(

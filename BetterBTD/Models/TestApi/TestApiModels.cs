@@ -67,8 +67,6 @@ public sealed class TestApiConfigurationSnapshot
 
     public int CaptureIntervalMs { get; init; }
 
-    public string GameLanguageCode { get; init; } = string.Empty;
-
     public string KeyboardMouseSimulationModeName { get; init; } = string.Empty;
 }
 

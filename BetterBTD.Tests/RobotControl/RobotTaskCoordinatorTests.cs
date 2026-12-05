@@ -8,6 +8,24 @@ namespace BetterBTD.Tests.RobotControl;
 public sealed class RobotTaskCoordinatorTests
 {
     [Fact]
+    public void StatusSummarizesSourceFrameAndPopupWithoutExportingRecognizerInternals()
+    {
+        var state = RobotGameStateSnapshot.From(new GameUiSnapshot
+        {
+            SourceFrameSequence = 42,
+            Vision = new("recognized", "battle", "freeplay_intro", []),
+            State = GameUiStateId.FreeplayPrompt
+        });
+        var json = System.Text.Json.JsonSerializer.SerializeToElement(state, System.Text.Json.JsonSerializerOptions.Web);
+        Assert.Equal(42, json.GetProperty("sourceFrameSequence").GetInt64());
+        Assert.Equal("recognized", json.GetProperty("visionStatus").GetString());
+        Assert.Equal("battle", json.GetProperty("pageId").GetString());
+        Assert.Equal("freeplay_intro", json.GetProperty("popupId").GetString());
+        Assert.False(json.TryGetProperty("vision", out _));
+        Assert.Null(RobotGameStateSnapshot.From(null).SourceFrameSequence);
+    }
+
+    [Fact]
     public void DefaultRegistry_ContainsExpectedRobotActions()
     {
         var actions = RobotActionRegistry.Instance.GetMetadata();

@@ -176,6 +176,10 @@ public sealed class AutoTaskRequest
 
 public sealed class GameUiSnapshot
 {
+    public long SourceFrameSequence { get; init; }
+
+    public Btd6.AutoVision.VisionSnapshot? Vision { get; init; }
+
     public DateTimeOffset CapturedAt { get; init; } = DateTimeOffset.UtcNow;
 
     public GameUiStateId State { get; init; } = GameUiStateId.Unknown;
@@ -190,128 +194,17 @@ public sealed class GameUiSnapshot
     public IReadOnlyDictionary<string, object?> Facts { get; init; } =
         new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
 
+    [JsonIgnore]
+    public GameMapType? SingleVisibleMap
+    {
+        get
+        {
+            var cards = Vision?.Controls.Where(control => control.Id == "map").Take(2).ToArray();
+            return cards is [var card] && VisionGameElements.TryGetMap(card.InstanceId, out var map) ? map : null;
+        }
+    }
+
     public string Summary { get; init; } = string.Empty;
-}
-
-public readonly record struct GameUiPixelSample(int Red, int Green, int Blue, int Tolerance)
-{
-    public bool HasChangedFrom(GameUiPixelSample baseline)
-    {
-        var tolerance = Math.Max(Tolerance, baseline.Tolerance);
-        return Math.Abs(Red - baseline.Red) > tolerance ||
-               Math.Abs(Green - baseline.Green) > tolerance ||
-               Math.Abs(Blue - baseline.Blue) > tolerance;
-    }
-}
-
-public static class MapSearchFlowState
-{
-    private const int LegacyResultPixelRed = 0x40;
-    private const int LegacyResultPixelGreen = 0x9F;
-    private const int LegacyResultPixelBlue = 0xFF;
-
-    public const string PixelSampleFact = "mapSearchPixelSample";
-    public const string CollectionMapFact = "collectionMap";
-    public const string CollectionMapMatchesFact = "collectionMapMatches";
-    public const string GoldBalloonMapFact = "goldBalloonMap";
-    public const string GoldBalloonMapMatchesFact = "goldBalloonMapMatches";
-
-    public static bool TryGetPixelSample(GameUiSnapshot snapshot, out GameUiPixelSample sample)
-    {
-        ArgumentNullException.ThrowIfNull(snapshot);
-
-        if (snapshot.Facts.TryGetValue(PixelSampleFact, out var rawSample) &&
-            rawSample is GameUiPixelSample typedSample)
-        {
-            sample = typedSample;
-            return true;
-        }
-
-        sample = default;
-        return false;
-    }
-
-    public static void CapturePixelBaseline(
-        AutoTaskRuntimeState state,
-        GameUiSnapshot snapshot,
-        string baselineStateKey)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        ArgumentNullException.ThrowIfNull(snapshot);
-        ArgumentException.ThrowIfNullOrWhiteSpace(baselineStateKey);
-
-        if (!state.TryGetProperty<GameUiPixelSample>(baselineStateKey, out _) &&
-            TryGetPixelSample(snapshot, out var sample))
-        {
-            state.SetProperty(baselineStateKey, sample);
-        }
-    }
-
-    public static bool HasPixelChanged(
-        AutoTaskRuntimeState state,
-        GameUiSnapshot snapshot,
-        string baselineStateKey)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        ArgumentNullException.ThrowIfNull(snapshot);
-        ArgumentException.ThrowIfNullOrWhiteSpace(baselineStateKey);
-
-        return state.TryGetProperty<GameUiPixelSample>(baselineStateKey, out var baseline) &&
-               TryGetPixelSample(snapshot, out var current) &&
-               current.HasChangedFrom(baseline);
-    }
-
-    public static bool IsResultReady(
-        AutoTaskRuntimeState state,
-        GameUiSnapshot snapshot,
-        string baselineStateKey,
-        string confirmedStateKey)
-    {
-        ArgumentNullException.ThrowIfNull(state);
-        ArgumentNullException.ThrowIfNull(snapshot);
-        ArgumentException.ThrowIfNullOrWhiteSpace(baselineStateKey);
-        ArgumentException.ThrowIfNullOrWhiteSpace(confirmedStateKey);
-
-        if (snapshot.State != GameUiStateId.MapSearch)
-        {
-            return false;
-        }
-
-        if (state.TryGetProperty<bool>(confirmedStateKey, out var confirmed) && confirmed)
-        {
-            return true;
-        }
-
-        var modeSelected = state.TryGetProperty<GameUiPixelSample>(baselineStateKey, out _)
-            ? HasPixelChanged(state, snapshot, baselineStateKey)
-            : IsLegacyResultPixel(snapshot);
-        if (modeSelected)
-        {
-            // This pixel acknowledges the mode-button click; it is not a map stability check.
-            state.SetProperty(confirmedStateKey, true);
-        }
-
-        return modeSelected;
-    }
-
-    private static bool IsLegacyResultPixel(GameUiSnapshot snapshot)
-    {
-        if (!TryGetPixelSample(snapshot, out var sample))
-        {
-            return false;
-        }
-
-        return Math.Abs(sample.Red - LegacyResultPixelRed) <= sample.Tolerance &&
-               Math.Abs(sample.Green - LegacyResultPixelGreen) <= sample.Tolerance &&
-               Math.Abs(sample.Blue - LegacyResultPixelBlue) <= sample.Tolerance;
-    }
-
-    public static bool HasRecognizedMap(GameUiSnapshot snapshot)
-    {
-        ArgumentNullException.ThrowIfNull(snapshot);
-        return snapshot.Facts.ContainsKey(CollectionMapFact) ||
-               snapshot.Facts.ContainsKey(GoldBalloonMapFact);
-    }
 }
 
 public sealed class GameUiNavigationStep

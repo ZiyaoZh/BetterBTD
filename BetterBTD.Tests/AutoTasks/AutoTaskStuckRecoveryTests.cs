@@ -324,64 +324,16 @@ public sealed class AutoTaskStuckRecoveryTests
         Assert.False(tracker.Observe(CreateSnapshot(GameUiStateId.Unknown, startedAt.AddSeconds(30), 1), AutoTaskPhase.PreparingStage, 0));
     }
 
-    [Fact]
-    public async Task Runner_ClicksEntireRecoverySequenceWithoutObservingBetweenClicks()
+    [Theory]
+    [InlineData(GameUiStateId.Unknown)]
+    [InlineData(GameUiStateId.Loading)]
+    public async Task Runner_FailsUnobservablePageWithoutRecoveryClicks(GameUiStateId page)
     {
         var startedAt = DateTimeOffset.UtcNow;
         var uiState = new QueueUiStateService(
         [
-            CreateSnapshot(GameUiStateId.Unknown, startedAt, 0),
-            CreateSnapshot(GameUiStateId.Unknown, startedAt.AddSeconds(10), 0),
-            CreateSnapshot(GameUiStateId.MainMenu, startedAt.AddSeconds(11), ulong.MaxValue)
-        ]);
-        var recovery = new RecordingRecoveryExecutor(() => uiState.CaptureCount);
-        var artifactWriter = new RecordingFailureArtifactWriter(throwOnWrite: false);
-        var runner = CreateRunner(uiState, recovery, artifactWriter);
-
-        var result = await runner.ExecuteAsync(
-            CreateRequest(),
-            CreateOptions(CreateRuntimeServices(uiState, recovery, artifactWriter)));
-
-        Assert.Equal(AutoTaskExecutionStatus.Completed, result.Status);
-        Assert.Equal(
-            [new GameUiRecoveryPoint(100, 200), new GameUiRecoveryPoint(300, 400)],
-            recovery.ClickedPoints);
-        Assert.Equal([2, 2], recovery.CaptureCountsAtClick);
-        Assert.Equal(3, uiState.CaptureCount);
-        Assert.Equal(0, artifactWriter.WriteCount);
-    }
-
-    [Fact]
-    public async Task Runner_ContinuesNavigationAfterRecoveryWhenVisualFingerprintRemainsUnchanged()
-    {
-        var startedAt = DateTimeOffset.UtcNow;
-        var uiState = new QueueUiStateService(
-        [
-            CreateSnapshot(GameUiStateId.Unknown, startedAt, 1),
-            CreateSnapshot(GameUiStateId.Unknown, startedAt.AddSeconds(10), 1),
-            CreateSnapshot(GameUiStateId.MainMenu, startedAt.AddSeconds(11), 1)
-        ]);
-        var recovery = new RecordingRecoveryExecutor();
-        var runner = CreateRunner(uiState, recovery);
-
-        var result = await runner.ExecuteAsync(
-            CreateRequest(),
-            CreateOptions(CreateRuntimeServices(uiState, recovery)));
-
-        Assert.Equal(AutoTaskExecutionStatus.Completed, result.Status);
-        Assert.Equal(
-            [new GameUiRecoveryPoint(100, 200), new GameUiRecoveryPoint(300, 400)],
-            recovery.ClickedPoints);
-    }
-
-    [Fact]
-    public async Task Runner_FailsLoadingWithoutRecoveryClicks()
-    {
-        var startedAt = DateTimeOffset.UtcNow;
-        var uiState = new QueueUiStateService(
-        [
-            CreateSnapshot(GameUiStateId.Loading, startedAt, 1),
-            CreateSnapshot(GameUiStateId.Loading, startedAt.AddSeconds(10), 1)
+            CreateSnapshot(page, startedAt, 1),
+            CreateSnapshot(page, startedAt.AddSeconds(10), 1)
         ]);
         var recovery = new RecordingRecoveryExecutor();
         var artifactWriter = new RecordingFailureArtifactWriter(throwOnWrite: true);

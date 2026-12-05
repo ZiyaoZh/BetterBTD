@@ -39,6 +39,7 @@ CI 使用相同的 Release/x64 构建路径，工作流定义在 `.github/workfl
 | --- | --- |
 | `BetterBTD` | WPF 主程序、业务模型、自动化运行时和资源 |
 | `BetterBTD.Tests` | xUnit 单元与回归测试 |
+| `Btd6.AutoVision` | 固定上游版本的进程内视觉类库，包含页面、导航图和配套模型 |
 | `Fischless.GameCapture` | 游戏窗口捕获抽象与实现 |
 | `Fischless.HotkeyCapture` | 全局热键支持 |
 | `Fischless.WindowsInput` | Windows 输入模拟基础库 |
@@ -51,7 +52,7 @@ CI 使用相同的 Release/x64 构建路径，工作流定义在 `.github/workfl
 - UI 使用 WPF、WPF UI 和 CommunityToolkit.Mvvm；业务逻辑应放在 ViewModel、Service 或 Core 中。
 - 用户可见文字需要同时维护中文和英文资源。
 - 游戏元素使用稳定枚举或键值持久化，不使用本地化显示文本作为配置 ID。
-- OCR 图标放在 `BetterBTD/Assets/OcrIcons/`，文件名应与代码中的稳定标识一致。
+- 视觉页面、控件和模型在上游维护。按固定提交同步源码和 `data/`，并通过中英文真实截图验证集成。[类库同步说明](../../Btd6.AutoVision/README.md)
 - 坐标规则默认基于 `1920 × 1080`，修改后需要验证缩放和非 16:9 警告路径。
 - 不提交 `bin/`、`obj/`、本地配置、用户脚本或诊断日志。
 

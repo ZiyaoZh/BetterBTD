@@ -293,11 +293,6 @@ internal sealed class ClickAwareGameStageStateService : IGameStageStateService
         return Task.FromResult(_lastSnapshot?.IsPlacingMonkey);
     }
 
-    public Task<bool?> GetCanPlaceHeroAsync(CancellationToken cancellationToken = default)
-    {
-        return Task.FromResult(_lastSnapshot?.CanPlaceHero);
-    }
-
     public Task<bool> IsCoordinateColorMatchAsync(
         WpfPoint scriptCoordinate,
         int expectedR,
@@ -307,11 +302,6 @@ internal sealed class ClickAwareGameStageStateService : IGameStageStateService
         CancellationToken cancellationToken = default)
     {
         return Task.FromResult(false);
-    }
-
-    public Task<string> GetStageTargetAsync(CancellationToken cancellationToken = default)
-    {
-        return Task.FromResult(_lastSnapshot?.StageTarget ?? string.Empty);
     }
 
     public Task<GameStageStateSnapshot?> CaptureSnapshotAsync(CancellationToken cancellationToken = default)

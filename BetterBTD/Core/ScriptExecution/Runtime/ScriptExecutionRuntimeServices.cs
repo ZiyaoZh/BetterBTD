@@ -69,8 +69,6 @@ public interface IGameStageStateService
 
     Task<bool?> GetIsPlacingMonkeyAsync(CancellationToken cancellationToken = default);
 
-    Task<bool?> GetCanPlaceHeroAsync(CancellationToken cancellationToken = default);
-
     Task<bool> IsCoordinateColorMatchAsync(
         WpfPoint scriptCoordinate,
         int expectedR,
@@ -78,8 +76,6 @@ public interface IGameStageStateService
         int expectedB,
         int tolerance,
         CancellationToken cancellationToken = default);
-
-    Task<string> GetStageTargetAsync(CancellationToken cancellationToken = default);
 
     Task<GameStageStateSnapshot?> CaptureSnapshotAsync(CancellationToken cancellationToken = default);
 }

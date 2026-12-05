@@ -1,121 +1,238 @@
+using System.Text.Json;
+using Btd6.AutoVision;
 using BetterBTD.Core.AutoTasks.Runtime;
 using BetterBTD.Models.AutoTasks;
-using BetterBTD.Services.Start.Capture;
-using BetterBTD.Services.Tasks.CaptureAnalysis;
+using BetterBTD.Models.GameElements;
 using BetterBTD.Services.Tasks.Input;
-using WpfPoint = System.Windows.Point;
+using Point = System.Windows.Point;
 
 namespace BetterBTD.Services.Tasks.AutoTasks;
 
 public sealed class GameUiActionExecutor : IGameUiActionExecutor
 {
-    private static readonly Lazy<GameUiActionExecutor> InstanceHolder = new(() => new GameUiActionExecutor());
+    private readonly ScriptInputSimulationService _input;
+    private const string LastInputKey = "Vision.LastInput";
+    private const string RouteKey = "Vision.BattleRoute";
+    private const string HeroScrollKey = "Vision.HeroScroll";
 
-    private readonly ScriptInputSimulationService _inputSimulationService;
-    private readonly IGameUiElementLocator _elementLocator;
-    private readonly IReadOnlyDictionary<AutoTaskKind, IGameUiTaskActionHandler> _taskHandlers;
+    private sealed record LastInput(long Sequence, DateTimeOffset At, string Screen, string State, string Target, int Attempts);
+    private sealed record BattleRoute(GameMapType Map, StageDifficulty Difficulty, StageMode Mode, VisionNavigator Planner);
+    private sealed record Target(GameMapType Map, StageDifficulty Difficulty, StageMode Mode, HeroType Hero, string HeroKey);
 
-    private GameUiActionExecutor()
-        : this(
-            ScriptInputSimulationService.Instance,
-            UnimplementedGameUiElementLocator.Instance,
-            GameCaptureService.Instance,
-            GameUiNavigationOcrService.Instance)
+    internal GameUiActionExecutor(ScriptInputSimulationService input) => _input = input;
+
+    public static GameUiActionExecutor Instance { get; } = new(ScriptInputSimulationService.Instance);
+
+    public Task<GameUiActionExecutionResult> ExecuteAsync(GameUiNavigationStep step, AutoTaskRuntimeState state,
+        GameUiSnapshot snapshot, CancellationToken cancellationToken = default)
     {
-    }
-
-    internal GameUiActionExecutor(
-        ScriptInputSimulationService inputSimulationService,
-        IGameUiElementLocator elementLocator,
-        GameCaptureService gameCaptureService,
-        GameUiNavigationOcrService navigationOcrService)
-    {
-        _inputSimulationService = inputSimulationService ?? throw new ArgumentNullException(nameof(inputSimulationService));
-        _elementLocator = elementLocator ?? throw new ArgumentNullException(nameof(elementLocator));
-
-        var collectionHandler = new CollectionGameUiActionHandler(inputSimulationService, gameCaptureService, navigationOcrService);
-        var goldBalloonHandler = new GoldBalloonGameUiActionHandler(inputSimulationService, gameCaptureService, navigationOcrService);
-        var blackBorderHandler = new BlackBorderGameUiActionHandler(inputSimulationService, gameCaptureService, navigationOcrService);
-        var loopStageHandler = new LoopStageGameUiActionHandler(inputSimulationService, gameCaptureService, navigationOcrService);
-        var odysseyHandler = new OdysseyGameUiActionHandler(inputSimulationService, gameCaptureService, navigationOcrService);
-        var raceHandler = new RaceGameUiActionHandler(inputSimulationService, gameCaptureService, navigationOcrService);
-        _taskHandlers = new Dictionary<AutoTaskKind, IGameUiTaskActionHandler>
-        {
-            [AutoTaskKind.Collection] = collectionHandler,
-            [AutoTaskKind.GoldBalloon] = goldBalloonHandler,
-            [AutoTaskKind.BlackBorder] = blackBorderHandler,
-            [AutoTaskKind.LoopStage] = loopStageHandler,
-            [AutoTaskKind.Odyssey] = odysseyHandler,
-            [AutoTaskKind.Race] = raceHandler
-        };
-    }
-
-    public static GameUiActionExecutor Instance => InstanceHolder.Value;
-
-    public async Task<GameUiActionExecutionResult> ExecuteAsync(
-        GameUiNavigationStep step,
-        AutoTaskRuntimeState state,
-        GameUiSnapshot snapshot,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(step);
-        ArgumentNullException.ThrowIfNull(state);
-        ArgumentNullException.ThrowIfNull(snapshot);
-
         cancellationToken.ThrowIfCancellationRequested();
-
-        if (snapshot.State == GameUiStateId.NetworkUnavailableDialog && state.Request.Kind != AutoTaskKind.Race)
-        {
-            _inputSimulationService.PrepareTargetWindowForInput();
-            _inputSimulationService.ClickMouseAtScriptCoordinate(new WpfPoint(780, 730));
-            return new GameUiActionExecutionResult
-            {
-                Succeeded = true,
-                Message = "Dismissed the network unavailable dialog.",
-                RecommendedDelayMs = step.PostActionDelayMs
-            };
-        }
-
-        if (_taskHandlers.TryGetValue(state.Request.Kind, out var handler))
-        {
-            return await handler.ExecuteAsync(step, state, snapshot, cancellationToken).ConfigureAwait(false);
-        }
-
-        if (step.ActionKind is GameUiActionKind.None or GameUiActionKind.Wait)
-        {
-            return new GameUiActionExecutionResult
-            {
-                Succeeded = true,
-                Message = step.Description,
-                RecommendedDelayMs = step.PostActionDelayMs
-            };
-        }
-
-        if (!_elementLocator.TryLocateScriptPoint(
-                step.ActionKind,
-                state.Request.StageTarget,
-                snapshot,
-                out var scriptPoint,
-                out var failureMessage))
-        {
-            return new GameUiActionExecutionResult
-            {
-                Succeeded = false,
-                Message = string.IsNullOrWhiteSpace(failureMessage)
-                    ? $"No locator is available for action '{step.ActionKind}'."
-                    : failureMessage,
-                RecommendedDelayMs = step.PostActionDelayMs
-            };
-        }
-
-        _inputSimulationService.PrepareTargetWindowForInput();
-        _inputSimulationService.ClickMouseAtScriptCoordinate(scriptPoint);
-
-        return new GameUiActionExecutionResult
-        {
-            Succeeded = true,
-            Message = step.Description,
-            RecommendedDelayMs = step.PostActionDelayMs
-        };
+        return Task.FromResult(Execute(state, snapshot));
     }
+
+    private GameUiActionExecutionResult Execute(AutoTaskRuntimeState state, GameUiSnapshot snapshot)
+    {
+        if (snapshot.State is GameUiStateId.Unknown or GameUiStateId.Loading || snapshot.Vision is not { } vision)
+            return Wait("Waiting for a stable AutoVision page.");
+
+        var screen = $"{vision.PageId}/{vision.PopupId}";
+        if (state.TryGetProperty<LastInput>(LastInputKey, out var last) &&
+            (snapshot.SourceFrameSequence <= last.Sequence || snapshot.CapturedAt <= last.At))
+            return Wait("Waiting for a game frame captured after input.");
+
+        if (state.Request.Kind is not (AutoTaskKind.LoopStage or AutoTaskKind.BlackBorder or AutoTaskKind.GoldBalloon))
+            return Fail($"AutoVision navigation is unavailable for {state.Request.Kind}.");
+
+        VisionControl? Find(string id) => vision.Controls.FirstOrDefault(c => c.Id == id);
+        var signature = vision.PageId switch
+        {
+            "maps" => GoldBalloonFilterAttempt.CardSignature(vision) + "/" + snapshot.State,
+            "heroes" => string.Join("|", vision.Controls.Select(c => $"{c.Id}.{c.InstanceId}.{c.Value}.{c.Bounds.Y}")),
+            _ => screen
+        };
+
+        GameUiActionExecutionResult Apply(VisionControl? control, string id, Action? applied = null, int scroll = 0)
+        {
+            if (control is null) return Wait($"Waiting for {screen} control {id}.");
+            if (control.Availability == "locked") return Fail($"{screen} control {id} is locked.");
+            if ((scroll == 0 && !control.CanClick) || control.Bounds.Width <= 0 || control.Bounds.Height <= 0)
+                return Wait($"Waiting for available {screen} control {id}.");
+            if (last is not null && last.Screen == screen && last.Target == id && last.State == signature)
+            {
+                if (snapshot.CapturedAt - last.At < TimeSpan.FromSeconds(2))
+                    return Wait($"Waiting for the result of {screen} action {id}.");
+                if (last.Attempts >= 3)
+                    return Fail($"{screen} did not respond to {id} after three attempts.");
+            }
+            int attempts = last?.Screen == screen && last.Target == id && last.State == signature
+                ? last.Attempts + 1 : 1;
+
+            var bounds = control.Bounds;
+            var point = new Point(bounds.X + bounds.Width / 2d, bounds.Y + bounds.Height / 2d);
+            _input.PrepareTargetWindowForInput();
+            if (scroll == 0) _input.ClickMouseAtScriptCoordinate(point);
+            else
+            {
+                _input.MoveMouseToScriptCoordinate(point);
+                _input.ScrollMouseWheelVertical(scroll);
+            }
+
+            state.SetProperty(LastInputKey, new LastInput(snapshot.SourceFrameSequence, DateTimeOffset.UtcNow, screen, signature, id, attempts));
+            applied?.Invoke();
+            return Wait($"Applied {screen} action {id}. Waiting for confirmation.");
+        }
+
+        GameUiActionExecutionResult Click(string id, Action? applied = null) => Apply(Find(id), id, applied);
+
+        if (vision.PopupId is { } popup)
+        {
+            if (vision.PageId is null) return Wait($"Waiting for the host page of {popup}.");
+            return popup switch
+            {
+                "freeplay_intro" => Click("dismiss", () => state.SetProperty(LoopStageAutoTaskStateKeys.FreeplayPromptConfirmed, true)),
+                "golden_bloon_intro" or "deflation_intro" or "impoppable_intro" or "half_cash_intro" or "chimps_intro" or "sandbox_intro" => Click("dismiss"),
+                "apopalypse_intro" => Click("start"),
+                "player_level_up" => Click("advance"),
+                "monkey_unlock" => Click("unlock"),
+                "exit_game_confirm" => Click("cancel"),
+                "overwrite_save" => Fail("The map has an existing save. Resolve the overwrite dialog in the game to continue."),
+                _ => Fail($"AutoVision navigation requires player input for {popup}.")
+            };
+        }
+
+        if (snapshot.State == GameUiStateId.MainMenu)
+        {
+            state.RemoveProperty(RouteKey);
+            state.RemoveProperty("Vision.SelectedMap");
+            state.RemoveProperty("Vision.StartedMode");
+            return Click("play");
+        }
+        if (snapshot.State == GameUiStateId.InLevel)
+        {
+            if (state.TryGetProperty<LoopStageScriptRunState>(LoopStageAutoTaskStateKeys.ScriptRunState, out var run) &&
+                run is LoopStageScriptRunState.WaitingForExit or LoopStageScriptRunState.FinishedCurrentStage)
+                return Click("pause");
+            return Wait("The stage is running.");
+        }
+        if (snapshot.State == GameUiStateId.StageSettings) return Click("home");
+        if (vision.PageId is "victory_stats" or "freeplay_stats") return Click("next");
+        if (vision.PageId == "victory") return Click(state.Request.LoopStageRunMode == LoopStageRunMode.FreeplayUntilRound ? "freeplay" : "home");
+        if (vision.PageId == "defeat") return Click("home");
+        if (vision.PageId == "reward") return Click(Find("ok")?.CanClick == true ? "ok" : Find("skip_all")?.CanClick == true ? "skip_all" : "dismiss");
+        if (vision.PageId == "welcome") return Click("start");
+        if (vision.PageId == "mail") return Click("back");
+        if (vision.PageId == "bloons_tube") return Click("close");
+        if (vision.PageId == "review") return Click("returnToResult");
+
+        if (vision.PageId == "maps" && state.Request.Kind == AutoTaskKind.GoldBalloon)
+        {
+            if (snapshot.State != GameUiStateId.MapSearch) return Click("search");
+            if (!state.TryGetProperty<GoldBalloonFilterAttempt>(GoldBalloonAutoTaskStateKeys.FilterAttempt, out var filter))
+            {
+                if (!vision.Controls.Any(c => c.Id == "map"))
+                    return Wait("Waiting for the initial map cards before applying the golden bloon filter.");
+                return Click("goldenBloonFilter", () => state.SetProperty(GoldBalloonAutoTaskStateKeys.FilterAttempt,
+                    new GoldBalloonFilterAttempt(snapshot.SourceFrameSequence, DateTimeOffset.UtcNow, GoldBalloonFilterAttempt.CardSignature(vision))));
+            }
+            if (!filter.TryGetResult(snapshot, out var found) ||
+                !state.TryGetProperty<GoldBalloonAutoTaskScriptContext>(GoldBalloonAutoTaskStateKeys.ResolvedScriptContext, out var gold) || gold.Map != found)
+                return Wait("Waiting for a changed filter result with one beginner map and its script.");
+            var card = vision.Controls.FirstOrDefault(c => c.Id == "map" && VisionGameElements.TryGetMap(c.InstanceId, out var map) && map == found);
+            return Apply(card, $"map.{found}", () => state.SetProperty("Vision.SelectedMap", found));
+        }
+
+        var target = ResolveTarget(state);
+        if (target is null) return Fail("The active task has no resolved stage metadata.");
+        bool correctMap = state.TryGetProperty<GameMapType>("Vision.SelectedMap", out var selectedMap) && selectedMap == target.Map;
+        if ((vision.PageId is "difficulty" or "easy" or "medium" or "hard") && !correctMap)
+            return Click("back");
+
+        if (vision.PageId == "heroes")
+        {
+            var heroId = VisionGameElements.HeroId(target.Hero);
+            var card = vision.Controls.FirstOrDefault(c => c.Id == "heroCard" && c.InstanceId == heroId);
+            if (card is null)
+            {
+                var scrollArea = Find("heroList");
+                var direction = state.TryGetProperty<int>(HeroScrollKey, out var previousDirection) ? previousDirection : -1;
+                if (last?.Target == $"scroll.{direction}" && last.State == signature) direction = -direction;
+                return Apply(scrollArea, $"scroll.{direction}", () => state.SetProperty(HeroScrollKey, direction), direction * 3);
+            }
+            if (card.Value.ValueKind != JsonValueKind.Object || !card.Value.TryGetProperty("previewed", out var previewed))
+                return Wait($"Waiting for the preview status of {heroId}.");
+            if (card.Value.TryGetProperty("locked", out var locked) && locked.ValueKind == JsonValueKind.True)
+                return Fail($"Hero {heroId} is locked.");
+            if (previewed.ValueKind != JsonValueKind.True) return Apply(card, $"heroCard.{heroId}");
+            var select = Find("selectHero");
+            if (select?.Value.ValueKind == JsonValueKind.String && select.Value.ValueEquals("selected"))
+                return Click("back", () => state.SetProperty(target.HeroKey, true));
+            return Click("selectHero");
+        }
+
+        if (vision.PageId is "easy" or "medium" or "hard")
+        {
+            if (!string.Equals(vision.PageId, target.Difficulty.ToString(), StringComparison.OrdinalIgnoreCase))
+                return Click("back");
+            if (!state.TryGetProperty<bool>(target.HeroKey, out var selected) || !selected)
+                return Click("changeHero");
+            return Click(VisionGameElements.ModeId(target.Mode), () => state.SetProperty("Vision.StartedMode", target));
+        }
+
+        if (vision.PageId == "difficulty") return Click(target.Difficulty.ToString().ToLowerInvariant());
+
+        if (vision.PageId == "maps")
+        {
+            if (!state.TryGetProperty<BattleRoute>(RouteKey, out var route) || route.Map != target.Map ||
+                route.Difficulty != target.Difficulty || route.Mode != target.Mode)
+            {
+                var tier = GameElementCatalog.Maps.Single(m => m.Type == target.Map).Tier.ToString();
+                route = new(target.Map, target.Difficulty, target.Mode, VisionNavigator.ToBattle(
+                    VisionGameElements.MapName(target.Map), tier, target.Difficulty.ToString().ToLowerInvariant(), VisionGameElements.ModeId(target.Mode)));
+                state.SetProperty(RouteKey, route);
+            }
+            try
+            {
+                var decision = route.Planner.Next(vision, Environment.TickCount64);
+                if (decision.Target is not { } control)
+                    return decision.WaitForPlayer ? Fail(decision.Waiting ?? "Player input required.") : Wait(decision.Waiting ?? "Waiting for map selection.");
+                if (control.Id == "map" && state.Request.Kind == AutoTaskKind.BlackBorder)
+                {
+                    if (control.Value.ValueKind != JsonValueKind.Object || !control.Value.TryGetProperty("medals", out _))
+                        return Wait("Waiting for map medal details.");
+                    if (VisionGameElements.HasMedal(control, target.Difficulty, target.Mode))
+                    {
+                        state.SetProperty(BlackBorderAutoTaskStateKeys.SkipCurrentTaskRequested, true);
+                        return Wait($"The {target.Difficulty}/{target.Mode} medal is already earned.");
+                    }
+                }
+                return Apply(control, $"{control.Id}.{control.InstanceId}", () =>
+                {
+                    route.Planner.Applied();
+                    if (control.Id == "map") state.SetProperty("Vision.SelectedMap", target.Map);
+                });
+            }
+            catch (InvalidOperationException exception)
+            {
+                return Fail(exception.Message);
+            }
+        }
+        return Fail($"Unsupported AutoVision page {screen}.");
+    }
+
+    internal static bool HasExpectedStage(AutoTaskRuntimeState state) =>
+        state.TryGetProperty<Target>("Vision.StartedMode", out var started) && started == ResolveTarget(state);
+
+    private static Target? ResolveTarget(AutoTaskRuntimeState state)
+    {
+        if (state.TryGetProperty<LoopStageAutoTaskScriptContext>(LoopStageAutoTaskStateKeys.ResolvedScriptContext, out var loop))
+            return new(loop.Target.Map, loop.Target.Difficulty, loop.Target.Mode, loop.Hero, LoopStageAutoTaskStateKeys.HeroSelected);
+        if (state.TryGetProperty<BlackBorderAutoTaskScriptContext>(BlackBorderAutoTaskStateKeys.ResolvedScriptContext, out var black))
+            return new(black.Target.Map, black.Target.Difficulty, black.Target.Mode, black.Hero, BlackBorderAutoTaskStateKeys.HeroSelected);
+        if (state.TryGetProperty<GoldBalloonAutoTaskScriptContext>(GoldBalloonAutoTaskStateKeys.ResolvedScriptContext, out var gold))
+            return new(gold.Map, gold.Difficulty, gold.Mode, gold.Hero, GoldBalloonAutoTaskStateKeys.HeroSelected);
+        return null;
+    }
+
+    private static GameUiActionExecutionResult Wait(string message) => new() { Succeeded = true, Message = message, RecommendedDelayMs = 300 };
+    private static GameUiActionExecutionResult Fail(string message) => new() { Succeeded = false, Message = message };
 }

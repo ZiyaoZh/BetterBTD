@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <EnableDefaultItems>false</EnableDefaultItems>
+    <!-- Standalone source distributions place src and data beside this project. -->
+    <VisionRoot Condition="Exists('src/Recognition/Recognizer.cs')">.</VisionRoot>
+    <VisionRoot Condition="'$(VisionRoot)' == ''">..</VisionRoot>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+    <Using Include="System.Drawing" />
+    <Compile Include="VisionReader.cs;VisionNavigator.cs" />
+    <Compile Include="$(VisionRoot)/src/Pages/*.cs;$(VisionRoot)/src/Recognition/*.cs;$(VisionRoot)/src/Navigation/*.cs" />
+    <None Include="$(VisionRoot)/data/*" Link="data/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="Btd6.AutoVision" />
+    <InternalsVisibleTo Include="NavigationChecks" />
+  </ItemGroup>
+</Project>

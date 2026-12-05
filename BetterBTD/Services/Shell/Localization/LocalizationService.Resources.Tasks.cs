@@ -8,6 +8,7 @@ public sealed partial class LocalizationService
     private static Dictionary<string, string> BuildZhCnTasksResources() => new(StringComparer.OrdinalIgnoreCase)
     {
         ["Tasks.PageTitle"] = "自动任务",
+        ["Tasks.VisionUnavailable"] = "AutoVision 尚未适配此活动。",
         ["Tasks.PageDescription"] = "每个任务独立配置读取间隔和操作间隔。",
         ["Tasks.OperationInterval"] = "操作间隔",
         ["Tasks.OperationIntervalDesc"] = "执行按键和点击动作的间隔（毫秒）",
@@ -219,6 +220,7 @@ public sealed partial class LocalizationService
     private static Dictionary<string, string> BuildEnUsTasksResources() => new(StringComparer.OrdinalIgnoreCase)
     {
         ["Tasks.PageTitle"] = "Auto Tasks",
+        ["Tasks.VisionUnavailable"] = "AutoVision does not yet support this event.",
         ["Tasks.PageDescription"] = "Each task has independent read/action interval settings.",
         ["Tasks.OperationInterval"] = "Action interval",
         ["Tasks.OperationIntervalDesc"] = "Interval between key/mouse actions (ms)",

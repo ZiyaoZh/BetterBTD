@@ -178,6 +178,14 @@ public sealed class RobotGameStateSnapshot
 {
     public DateTimeOffset CapturedAt { get; init; } = DateTimeOffset.UtcNow;
 
+    public long? SourceFrameSequence { get; init; }
+
+    public string? VisionStatus { get; init; }
+
+    public string? PageId { get; init; }
+
+    public string? PopupId { get; init; }
+
     public GameUiStateId UiState { get; init; } = GameUiStateId.Unknown;
 
     public double Confidence { get; init; }
@@ -199,6 +207,10 @@ public sealed class RobotGameStateSnapshot
         return new RobotGameStateSnapshot
         {
             CapturedAt = snapshot.CapturedAt,
+            SourceFrameSequence = snapshot.SourceFrameSequence > 0 ? snapshot.SourceFrameSequence : null,
+            VisionStatus = snapshot.Vision?.Status,
+            PageId = snapshot.Vision?.PageId,
+            PopupId = snapshot.Vision?.PopupId,
             UiState = snapshot.State,
             Confidence = snapshot.Confidence,
             Summary = snapshot.Summary

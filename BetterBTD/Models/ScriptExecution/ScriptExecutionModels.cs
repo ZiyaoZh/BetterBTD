@@ -238,10 +238,6 @@ public sealed class GameStageStateSnapshot
     public GameStageUpgradePanelState LeftUpgradePanel { get; init; } = GameStageUpgradePanelState.Empty;
 
     public bool? IsPlacingMonkey { get; init; }
-
-    public bool? CanPlaceHero { get; init; }
-
-    public string StageTarget { get; init; } = string.Empty;
 }
 
 public sealed class ScriptExecutionResult

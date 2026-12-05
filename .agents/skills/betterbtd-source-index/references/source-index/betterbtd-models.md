@@ -14,9 +14,9 @@ Configuration, game elements, scripts, task contracts, and runtime DTOs.
 
 | Directory | Files |
 | --- | ---: |
-| `BetterBTD/Models` | 18 |
-| `BetterBTD/Models/AutoTasks` | 9 |
-| `BetterBTD/Models/GameElements` | 6 |
+| `BetterBTD/Models` | 14 |
+| `BetterBTD/Models/AutoTasks` | 7 |
+| `BetterBTD/Models/GameElements` | 7 |
 | `BetterBTD/Models/MyScripts` | 5 |
 | `BetterBTD/Models/RobotControl` | 1 |
 | `BetterBTD/Models/Rounds` | 1 |
@@ -35,7 +35,6 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | --- | --- |
 | [AppConfiguration.cs](../../../../../BetterBTD/Models/AppConfiguration.cs) | Application, task, input, and tool data models; primary symbols: AppConfiguration |
 | [AutoTaskConfig.cs](../../../../../BetterBTD/Models/AutoTaskConfig.cs) | Application, task, input, and tool data models; primary symbols: AutoTaskConfig |
-| [CaptureTestOverlayLayout.cs](../../../../../BetterBTD/Models/CaptureTestOverlayLayout.cs) | Application, task, input, and tool data models; primary symbols: CaptureTestOverlayLayout, CaptureTestOverlayPointGroup |
 | [CaptureTestStageStateDisplayModel.cs](../../../../../BetterBTD/Models/CaptureTestStageStateDisplayModel.cs) | Application, task, input, and tool data models; primary symbols: CaptureTestStageStateDisplayModel |
 | [DeviceDisplayInfo.cs](../../../../../BetterBTD/Models/DeviceDisplayInfo.cs) | Application, task, input, and tool data models; primary symbols: struct |
 | [GameCaptureOptions.cs](../../../../../BetterBTD/Models/GameCaptureOptions.cs) | Application, task, input, and tool data models; primary symbols: class |
@@ -45,11 +44,8 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [KeyBindingSettingItem.cs](../../../../../BetterBTD/Models/KeyBindingSettingItem.cs) | Application, task, input, and tool data models; primary symbols: KeyBindingSettingItem |
 | [KeyboardMouseSimulationMode.cs](../../../../../BetterBTD/Models/KeyboardMouseSimulationMode.cs) | Application, task, input, and tool data models; primary symbols: KeyboardMouseSimulationMode, KeyboardMouseSimulationModeExtensions |
 | [LanguageOption.cs](../../../../../BetterBTD/Models/LanguageOption.cs) | Application, task, input, and tool data models; primary symbols: LanguageOption |
-| [MapTemplateMatchResult.cs](../../../../../BetterBTD/Models/MapTemplateMatchResult.cs) | Application, task, input, and tool data models; primary symbols: MapTemplateMatchResult |
 | [NavigationItem.cs](../../../../../BetterBTD/Models/NavigationItem.cs) | Application, task, input, and tool data models; primary symbols: NavigationItem |
 | [TaskModule.cs](../../../../../BetterBTD/Models/TaskModule.cs) | Application, task, input, and tool data models; primary symbols: TaskModule |
-| [TemplateMatchInfo.cs](../../../../../BetterBTD/Models/TemplateMatchInfo.cs) | Application, task, input, and tool data models; primary symbols: struct |
-| [TemplateMatchOptions.cs](../../../../../BetterBTD/Models/TemplateMatchOptions.cs) | Application, task, input, and tool data models; primary symbols: struct |
 | [ThemeOption.cs](../../../../../BetterBTD/Models/ThemeOption.cs) | Application, task, input, and tool data models; primary symbols: ThemeOption |
 
 ### `BetterBTD/Models/AutoTasks`
@@ -58,8 +54,6 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | --- | --- |
 | [AutoTaskExecutionModels.cs](../../../../../BetterBTD/Models/AutoTasks/AutoTaskExecutionModels.cs) | Automatic-task configuration and runtime models; primary symbols: AutoTaskKind, LoopStageRunMode, AutoTaskRunState, AutoTaskPhase, AutoTaskActivityKind |
 | [BlackBorderAutoTaskModels.cs](../../../../../BetterBTD/Models/AutoTasks/BlackBorderAutoTaskModels.cs) | Automatic-task configuration and runtime models; primary symbols: BlackBorderAutoTaskScriptRunState, BlackBorderAutoTaskStageTask, BlackBorderAutoTaskScriptContext, BlackBorderAutoTaskStateKeys |
-| [CollectionAutoTaskModels.cs](../../../../../BetterBTD/Models/AutoTasks/CollectionAutoTaskModels.cs) | Automatic-task configuration and runtime models; primary symbols: CollectionAutoTaskScriptRunState, CollectionAutoTaskScriptContext, CollectionAutoTaskStateKeys |
-| [GameUiDetectionModels.cs](../../../../../BetterBTD/Models/AutoTasks/GameUiDetectionModels.cs) | Automatic-task configuration and runtime models; primary symbols: GameUiColorComparisonOperator, GameUiDetectionConfig, GameUiDetectionRule, GameUiColorCondition |
 | [GoldBalloonAutoTaskModels.cs](../../../../../BetterBTD/Models/AutoTasks/GoldBalloonAutoTaskModels.cs) | Automatic-task configuration and runtime models; primary symbols: GoldBalloonAutoTaskScriptRunState, GoldBalloonAutoTaskScriptContext, GoldBalloonAutoTaskStateKeys |
 | [LoopStageAutoTaskModels.cs](../../../../../BetterBTD/Models/AutoTasks/LoopStageAutoTaskModels.cs) | Automatic-task configuration and runtime models; primary symbols: LoopStageScriptRunState, LoopStageAutoTaskScriptContext, LoopStageAutoTaskStateKeys, LoopStageRoundProgressTracker |
 | [NavigationCoordinationModels.cs](../../../../../BetterBTD/Models/AutoTasks/NavigationCoordinationModels.cs) | Automatic-task configuration and runtime models; primary symbols: StageChallengeState, NavigationObservation, NavigationObservationDiagnostics, StageChallengeStateTransition |
@@ -76,6 +70,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [Inventory.cs](../../../../../BetterBTD/Models/GameElements/Inventory.cs) | Stable game-element, map, hero, and tower identifiers; primary symbols: InventoryType |
 | [MapDefinitions.cs](../../../../../BetterBTD/Models/GameElements/MapDefinitions.cs) | Stable game-element, map, hero, and tower identifiers; primary symbols: MapDifficultyTier, GameMapType, StageDifficulty, StageMode |
 | [MonkeyTowerType.cs](../../../../../BetterBTD/Models/GameElements/MonkeyTowerType.cs) | Stable game-element, map, hero, and tower identifiers; primary symbols: MonkeyTowerCategory, MonkeyTowerType |
+| [VisionGameElements.cs](../../../../../BetterBTD/Models/GameElements/VisionGameElements.cs) | Stable game-element, map, hero, and tower identifiers; primary symbols: VisionGameElements |
 
 ### `BetterBTD/Models/MyScripts`
 

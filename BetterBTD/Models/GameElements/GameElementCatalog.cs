@@ -67,6 +67,7 @@ public static class GameElementCatalog
         new(HeroType.Psi, "GameElements.Hero.Psi"),
         new(HeroType.Geraldo, "GameElements.Hero.Geraldo"),
         new(HeroType.Corvus, "GameElements.Hero.Corvus"),
+        new(HeroType.Dan, "GameElements.Hero.Dan"),
         new(HeroType.Silas, "GameElements.Hero.Silas")
     ];
 
@@ -235,6 +236,7 @@ public static class GameElementCatalog
         new(GameMapType.SkullTweak, MapDifficultyTier.Beginner, "GameElements.Map.SkullTweak"),
 
         // Intermediate
+        new(GameMapType.ScrapyardDerby, MapDifficultyTier.Intermediate, "GameElements.Map.ScrapyardDerby"),
         new(GameMapType.SulfurSprings, MapDifficultyTier.Intermediate, "GameElements.Map.SulfurSprings"),
         new(GameMapType.WaterPark, MapDifficultyTier.Intermediate, "GameElements.Map.WaterPark"),
         new(GameMapType.Polyphemus, MapDifficultyTier.Intermediate, "GameElements.Map.Polyphemus"),

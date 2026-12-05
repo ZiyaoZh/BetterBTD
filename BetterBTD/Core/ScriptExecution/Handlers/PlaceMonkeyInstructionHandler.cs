@@ -114,23 +114,6 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
 
         ScriptExecutionOperations.MoveMouseToScriptCoordinate(context, requestedCoordinate, cancellationToken);
 
-        await ScriptExecutionOperations.WaitUntilAsync(
-            context,
-            new ScriptWaitOptions
-            {
-                TimeoutMilliseconds = PlacementModeActivationTimeoutMilliseconds,
-                PollIntervalMilliseconds = placementAttemptIntervalMilliseconds,
-                Description = "hero placement available"
-            },
-            async innerToken =>
-            {
-                var canPlaceHero = await context.RuntimeServices.GameStageState
-                    .GetCanPlaceHeroAsync(innerToken)
-                    .ConfigureAwait(false);
-                return canPlaceHero == true;
-            },
-            cancellationToken).ConfigureAwait(false);
-
         await WaitForHeroPlacementModeActiveAsync(
             context,
             placementHotkey,

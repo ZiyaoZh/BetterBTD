@@ -202,7 +202,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [Btd6SaveViewerWindow.xaml](../../../../../BetterBTD/Views/Windows/Btd6SaveViewerWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.Btd6SaveViewerWindow, FluentWindow |
 | [Btd6SaveViewerWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/Btd6SaveViewerWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: Btd6SaveViewerWindow |
 | [CaptureTestWindow.xaml](../../../../../BetterBTD/Views/Windows/CaptureTestWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.CaptureTestWindow, FluentWindow |
-| [CaptureTestWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/CaptureTestWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: CaptureTestWindow, PointGroupOverlayVisual, MapBadgeOverlayVisual |
+| [CaptureTestWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/CaptureTestWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: CaptureTestWindow |
 | [ChildSessionWindow.xaml](../../../../../BetterBTD/Views/Windows/ChildSessionWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.ChildSessionWindow, Window |
 | [ChildSessionWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/ChildSessionWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: ChildSessionWindow |
 | [CollectionScriptBindingWindow.xaml](../../../../../BetterBTD/Views/Windows/CollectionScriptBindingWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.CollectionScriptBindingWindow, FluentWindow |

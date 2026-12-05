@@ -1395,22 +1395,6 @@ public sealed class ManagedScriptLibraryServiceTests
             StageMode.Standard));
     }
 
-    [Fact]
-    public void MapTemplates_AllSuppliedTemplatesAre50PixelsAndIncludeShipCapture()
-    {
-        var templateRoot = Path.Combine(AppContext.BaseDirectory, "Assets", "OcrIcons", "Maps", "1080p");
-        Assert.True(File.Exists(Path.Combine(templateRoot, "ShipCapture.png")));
-        foreach (var path in Directory.EnumerateFiles(templateRoot, "*.png"))
-        {
-            Assert.True(Enum.TryParse<GameMapType>(Path.GetFileNameWithoutExtension(path), out var map));
-            Assert.Single(GameElementCatalog.Maps, entry => entry.Type == map);
-            using var image = OpenCvSharp.Cv2.ImRead(path, OpenCvSharp.ImreadModes.Unchanged);
-            Assert.False(image.Empty());
-            Assert.Equal(50, image.Width);
-            Assert.Equal(50, image.Height);
-        }
-    }
-
     private static ScriptDocument CreateDocument(
         GameMapType map,
         StageDifficulty difficulty,

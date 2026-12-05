@@ -19,9 +19,9 @@
 | 协调 | `AutoTaskCoordinator` | 拒绝并发任务，管理当前运行实例 |
 | 生命周期 | `AutoTaskRunner`、`AutoTaskExecutionSession` | 驱动主循环、阶段、暂停、取消和进度 |
 | 策略 | `IAutoTaskStrategy`、`AutoTaskStrategyRegistry` | 根据任务类型和当前快照决定等待、导航、执行脚本、完成或失败 |
-| 识别 | `GameUiStateService`、`GameUiDetectionRuleEvaluator` | 截图并生成 `GameUiSnapshot` |
+| 识别 | `GameUiStateService`、`AutoVisionFrames` | 截图并生成 `GameUiSnapshot` |
 | 导航 | `GameUiNavigator` | 将目标关卡和当前 UI 状态转换为下一导航步骤 |
-| 动作 | `GameUiActionExecutor`、各任务 ActionHandler | 执行点击、返回、领奖和任务特有动作 |
+| 动作 | `GameUiActionExecutor` | 执行点击、返回、领奖和任务特有动作 |
 | 脚本 | `IAutoTaskScriptResolver`、`IAutoTaskScriptExecutor` | 解析脚本槽位并复用脚本执行器 |
 
 ## 主循环
@@ -62,29 +62,15 @@ PreparingStage
 - `Facts`：地图、英雄或任务处理器需要的附加事实。
 - `Summary`：运行窗口和日志使用的摘要。
 
-识别规则默认存放在 `User\AutoTasks\game_ui_detection_rules.json`。规则升级由 `GameUiDetectionConfigService` 归一化，内置模板和代码探测处理不适合纯坐标规则的场景。
+导航快照的 `Vision` 包含 AutoVision 页面、弹窗和活动控件。`SourceFrameSequence` 与 `CapturedAt` 标识源帧。动作完成后依赖更新的观察判断是否继续。[页面与控件观测](ui-state-rules.md)
 
-`GameUiNavigator` 只负责通用页面转移。收集、金气球、黑框、竞速和奥德赛的特殊页面由对应 `IGameUiTaskActionHandler` 扩展。
+## 任务覆盖
 
-收集和金气球的地图搜索模式按钮由用户配置位置，不进行按钮识别或重试换位。`AutoTaskRequest.MapSearchModeButtonPosition` 使用 `First`、`Second`、`Third`（默认 `Second`），对应 1920 × 1080 基准坐标 `(1275,45)`、`(1350,45)`、`(1425,45)`。应用配置分别以 `CollectionMapSearchModeButtonPositionName` 和 `GoldBalloonMapSearchModeButtonPositionName` 保存稳定枚举名；旧配置缺少字段或值无效时回退第二个按钮，启动时复制到请求，本次运行不随页面选择改变。
+- 循环刷关按脚本目标选择地图、难度和玩法，通过战场与结算页面推进下一轮。
+- 黑框按地图卡的身份、可点击状态和奖章选择下一关。标准奖章还要区分难度。[地图徽章识别](badge-recognition.md)
+- 金气球在搜索画面定位可点击的 `goldenBloonFilter` 并记录点击前的卡片排列。确认结果要求更新的帧序号与时间、已变化的排列，以及唯一可点击的新手地图候选。任一可点击卡片无法解析时继续等待。[筛选结果确认](../../../BetterBTD/Services/Tasks/AutoTasks/GoldBalloonFilterAttempt.cs)
 
-收集和金气球以 `(962,837)` 的像素相对点击前的变化确认模式按钮已生效，无额外地图稳定等待。确认状态保持到明确离开搜索页；未识别地图时等待，不重复点击模式按钮。首次接受的地图用于本次搜索的脚本解析和选图重试，后续帧不得替换该地图；`Unknown` 不清除状态，明确离开搜索页后重置，为下一次搜索重新识别。
-
-## 策略
-
-当前策略包括：
-
-- `CollectionAutoTaskStrategy`
-- `GoldBalloonAutoTaskStrategy`
-- `BlackBorderAutoTaskStrategy`
-- `LoopStageAutoTaskStrategy`
-- `RaceAutoTaskStrategy`
-- `OdysseyAutoTaskStrategy`
-- `CustomAutoTaskStrategy`
-
-策略不直接操作鼠标。它只读取 `AutoTaskRuntimeState` 与快照，并返回 `AutoTaskDecision`。这使策略测试可以替换识别、输入和脚本执行服务。
-
-竞速模式将 `NetworkUnavailableDialog` 与 `StageHint` 一样处理，均点击 `(1135,730)` 确认，兼容重试确认框被识别为网络不可用弹窗的情况；其他模式仍使用通用网络弹窗关闭坐标 `(780,730)`。
+策略注册表还包含自定义脚本任务。收集、竞速与奥德赛的专属活动页尚待适配。
 
 ## 脚本解析
 
@@ -104,21 +90,11 @@ PreparingStage
 - `RequestPause` 同时转发给自动任务会话和正在运行的脚本执行器。
 - 暂停发生在检查点，避免把流程冻结在半次点击或按键之间。
 - 取消通过 `CancellationToken` 传播到捕获、延时、导航和脚本执行。
-- 脚本运行期间，Runner 会继续监视结算类 UI，并把界面状态、金币、回合或升级面板等可展示语义变化发布到当前进度；检测到结算页时停止脚本并进入 `SettlingResult`。
+- Runner 持续观察游戏状态。当前尝试的脚本 Worker 释放输入后，导航接管非关卡页面。[导航与脚本协同](navigation-script-coordination.md)
 
-## 界面卡死恢复
+## 界面无进展
 
-持续循环的自动任务（`Collection`、`GoldBalloon`、`BlackBorder`、`LoopStage` 和 `Race`）会监视游戏界面是否有进展。进度标识由规范化 UI 状态、自动任务阶段、已完成关卡数和粗粒度画面指纹组成，因此地图翻页等发生在同一规范化状态内的正常变化也会重置计时。
-
-- 默认超时为 10 秒，可在“设置 > 自动任务设置 > 失败恢复”中配置为 1 至 300 秒。
-- `Unknown` 参与卡死检测和恢复。
-- `InLevel` 不计时并清除已有观察，因为关卡挑战可能长时间保持该状态。
-- `Loading` 参与超时检测，但超时后不猜测点击而是直接失败。
-- 暂停后恢复会清除已有观察，暂停时间不计入超时。
-
-超时后，Runner 按顺序点击配置的 `1920 × 1080` 基准恢复坐标。默认序列为 `(960, 840)`、`(960, 760)`、`(1340, 850)`、`(850, 810)`、`(780, 730)`、`(1140, 730)`、`(80, 55)`。相邻坐标点击之间使用配置的等待时间；全部点击完成后不捕获界面、不检测规范化 UI 状态或画面指纹，直接清除卡死跟踪基线并回到正常导航决策。坐标列表为空时不执行猜测点击，直接失败。
-
-失败恢复设置持久化在 `%LocalAppData%\BetterBTD\appsettings.json`。除卡死阈值、点击等待时间和恢复坐标顺序外，也可配置连续导航失败阈值和 64 位画面指纹差异容差。加载配置时，完整且顺序一致的旧版默认 5 点序列会迁移为当前默认 7 点序列；自定义序列和显式空列表保持不变。坐标会限制在 `0..1919` 和 `0..1079`，列表最多保留 20 项；每次自动任务启动时会从持久化配置创建独立的运行参数快照。
+卡死跟踪结合当前 UI 状态、任务阶段和已完成关数判断进度。关卡内清除计时，以允许脚本长时间运行。在 AutoVision 会话中，到达无进展阈值时报告最后页面并结束任务。
 
 ## 失败边界
 
@@ -126,10 +102,9 @@ PreparingStage
 - 失败日志记录本地/UTC 时间、任务和脚本上下文、阶段、动作、检查点、界面状态、重试计数、错误消息与异常堆栈。截图不可用时仍写日志；归档异常不得覆盖原任务错误。
 - `Cancelled` 表示用户或上层取消，不属于错误退出，不生成失败归档。
 - 连续导航失败达到阈值后终止任务并保留最后快照。
-- 卡死恢复坐标序列执行完成后直接继续导航；后续仍无进展时会按新的卡死跟踪周期再次恢复。
 - 未解析到脚本时立即失败，不在未知关卡中继续点击。
 - 任务级依赖预检失败时不进入运行状态，也不占用捕获和输入资源。
-- `Unknown` 状态不触发任务特有动作，但持续无进展时允许执行通用卡死恢复坐标。
+- 未识别画面保留诊断并等待新观察。
 - 新增 UI 状态必须同步检查优先级，结算、弹窗和奖励页通常应高于普通菜单页。
 
 ## 测试重点
@@ -141,7 +116,7 @@ PreparingStage
 - 暂停、恢复、取消和脚本结算中断。
 - 达到连续导航失败阈值后的结果与日志。
 - 失败归档的时间目录、截图和日志内容，以及截图/写盘失败不改变原失败结果。
-- `Unknown`、`InLevel`、`Loading` 和画面指纹变化下的卡死计时，以及恢复序列完成后继续导航的结果。
+- 未知、加载和关卡内画面的等待、超时与输入边界。
 - 真实 `1920 × 1080` 中英文截图的规则回归。
 
 返回 [开发者文档](../README.md) · [项目架构](../architecture.md)

@@ -186,67 +186,6 @@ public sealed class AutoTaskSkeletonTests
     }
 
     [Fact]
-    public async Task ActionExecutor_DismissesNetworkUnavailableDialog_ForEveryAutoTaskKind()
-    {
-        foreach (var kind in Enum.GetValues<AutoTaskKind>())
-        {
-            var dispatcher = new RecordingInputSimulationCommandDispatcher();
-            var input = new ScriptInputSimulationService(
-                new FakeScriptInputSimulationEnvironment(new GameWindowInfo(
-                    (nint)123,
-                    "Test Window",
-                    new NativeWindowBounds(0, 0, 1920, 1080),
-                    new NativeWindowBounds(0, 0, 1920, 1080),
-                    1d)),
-                dispatcher);
-            var executor = new GameUiActionExecutor(
-                input,
-                UnimplementedGameUiElementLocator.Instance,
-                GameCaptureService.Instance,
-                GameUiNavigationOcrService.Instance);
-            var snapshot = new GameUiSnapshot { State = GameUiStateId.NetworkUnavailableDialog };
-            var step = GameUiNavigator.Instance.GetNextStep(CreateTarget(), snapshot);
-            var state = new AutoTaskRuntimeState(new AutoTaskRequest
-            {
-                Kind = kind,
-                StageTarget = CreateTarget()
-            });
-
-            var result = await executor.ExecuteAsync(step, state, snapshot);
-
-            Assert.True(result.Succeeded);
-            var move = Assert.Single(
-                dispatcher.Commands,
-                static command => command.Type == InputSimulationCommandType.MoveMouseToVirtualDesktop);
-            Assert.Equal(kind == AutoTaskKind.Race ? 1135 : 780, move.X);
-            Assert.Equal(730, move.Y);
-        }
-    }
-
-    [Fact]
-    public async Task CollectionActionHandler_TreatsUnknownUiAsWait()
-    {
-        var target = CreateTarget();
-        var snapshot = new GameUiSnapshot { State = GameUiStateId.Unknown };
-        var step = GameUiNavigator.Instance.GetNextStep(target, snapshot);
-        var state = new AutoTaskRuntimeState(new AutoTaskRequest
-        {
-            Kind = AutoTaskKind.Collection,
-            StageTarget = target
-        });
-        var handler = new CollectionGameUiActionHandler(
-            ScriptInputSimulationService.Instance,
-            GameCaptureService.Instance,
-            GameUiNavigationOcrService.Instance);
-
-        var result = await handler.ExecuteAsync(step, state, snapshot);
-
-        Assert.Equal(GameUiActionKind.Wait, step.ActionKind);
-        Assert.True(result.Succeeded);
-        Assert.Equal(step.PostActionDelayMs, result.RecommendedDelayMs);
-    }
-
-    [Fact]
     public async Task Runner_StartsScriptImmediately_WhenAlreadyInLevel()
     {
         var uiStateService = new QueueGameUiStateService(

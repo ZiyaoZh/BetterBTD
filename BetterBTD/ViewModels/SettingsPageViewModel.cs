@@ -22,7 +22,6 @@ public sealed class SettingsPageViewModel : ObservableObject
     private bool _isRefreshingSelections;
 
     private LanguageOption? _selectedUiLanguage;
-    private LanguageOption? _selectedGameLanguage;
     private ThemeOption? _selectedTheme;
     private KeyboardMouseSimulationMode _selectedKeyboardMouseSimulationMode;
     private string _startHotkey = string.Empty;
@@ -43,7 +42,6 @@ public sealed class SettingsPageViewModel : ObservableObject
         _applicationUpdateService = ApplicationUpdateService.Instance;
 
         UiLanguageOptions = [];
-        GameLanguageOptions = [];
         ThemeOptions = [];
         AutoTaskStuckRecoveryPoints = [];
 
@@ -64,8 +62,6 @@ public sealed class SettingsPageViewModel : ObservableObject
     }
 
     public ObservableCollection<LanguageOption> UiLanguageOptions { get; }
-
-    public ObservableCollection<LanguageOption> GameLanguageOptions { get; }
 
     public ObservableCollection<ThemeOption> ThemeOptions { get; }
 
@@ -89,25 +85,6 @@ public sealed class SettingsPageViewModel : ObservableObject
             }
 
             UpdateUiLanguage();
-            SaveCurrentConfiguration();
-        }
-    }
-
-    public LanguageOption? SelectedGameLanguage
-    {
-        get => _selectedGameLanguage;
-        set
-        {
-            if (!ChildSessionRuntimeState.CanPersistSharedData)
-            {
-                return;
-            }
-
-            if (!SetProperty(ref _selectedGameLanguage, value) || value is null)
-            {
-                return;
-            }
-
             SaveCurrentConfiguration();
         }
     }
@@ -306,9 +283,6 @@ public sealed class SettingsPageViewModel : ObservableObject
     public string ThemeTitle => _localizationService.T("Settings.Theme.Title");
     public string ThemeSubtitle => _localizationService.T("Settings.Theme.Subtitle");
 
-    public string GameLanguageTitle => _localizationService.T("Settings.GameLanguage.Title");
-    public string GameLanguageSubtitle => _localizationService.T("Settings.GameLanguage.Subtitle");
-
     public string KeyboardMouseSimulationTitle => _localizationService.T("Settings.InputSimulation.Title");
     public string KeyboardMouseSimulationSubtitle => _localizationService.T("Settings.InputSimulation.Subtitle");
     public string StandardKeyboardMouseSimulationTitle => _localizationService.T("Settings.InputSimulation.Standard.Title");
@@ -407,7 +381,6 @@ public sealed class SettingsPageViewModel : ObservableObject
             GameInstallPath = current.GameInstallPath,
             LanguageCode = SelectedUiLanguage?.Code ?? "zh-CN",
             ThemeMode = SelectedTheme?.Code ?? "Dark",
-            GameLanguageCode = SelectedGameLanguage?.Code ?? "zh-CN",
             KeyboardMouseSimulationModeName = _selectedKeyboardMouseSimulationMode.ToConfigurationValue(),
             StartHotkey = StartHotkey,
             StopHotkey = StopHotkey,
@@ -480,23 +453,17 @@ public sealed class SettingsPageViewModel : ObservableObject
     private void BuildOptions()
     {
         var uiCode = SelectedUiLanguage?.Code ?? _configurationService.Current.LanguageCode;
-        var gameCode = SelectedGameLanguage?.Code ?? _configurationService.Current.GameLanguageCode;
         var themeCode = SelectedTheme?.Code ?? _configurationService.Current.ThemeMode;
 
         UiLanguageOptions.Clear();
         UiLanguageOptions.Add(new LanguageOption { Code = "zh-CN", DisplayName = _localizationService.T("Settings.LanguageZh") });
         UiLanguageOptions.Add(new LanguageOption { Code = "en-US", DisplayName = _localizationService.T("Settings.LanguageEn") });
 
-        GameLanguageOptions.Clear();
-        GameLanguageOptions.Add(new LanguageOption { Code = "zh-CN", DisplayName = _localizationService.T("Settings.LanguageZh") });
-        GameLanguageOptions.Add(new LanguageOption { Code = "en-US", DisplayName = _localizationService.T("Settings.LanguageEn") });
-
         ThemeOptions.Clear();
         ThemeOptions.Add(new ThemeOption { Code = "Dark", DisplayName = _localizationService.T("Settings.ThemeDark") });
         ThemeOptions.Add(new ThemeOption { Code = "Light", DisplayName = _localizationService.T("Settings.ThemeLight") });
 
         SelectedUiLanguage = UiLanguageOptions.FirstOrDefault(x => x.Code == uiCode) ?? UiLanguageOptions.First();
-        SelectedGameLanguage = GameLanguageOptions.FirstOrDefault(x => x.Code == gameCode) ?? GameLanguageOptions.First();
         SelectedTheme = ThemeOptions.FirstOrDefault(x => x.Code == themeCode) ?? ThemeOptions.First();
     }
 
@@ -526,8 +493,6 @@ public sealed class SettingsPageViewModel : ObservableObject
         OnPropertyChanged(nameof(UiLanguageSubtitle));
         OnPropertyChanged(nameof(ThemeTitle));
         OnPropertyChanged(nameof(ThemeSubtitle));
-        OnPropertyChanged(nameof(GameLanguageTitle));
-        OnPropertyChanged(nameof(GameLanguageSubtitle));
         OnPropertyChanged(nameof(KeyboardMouseSimulationTitle));
         OnPropertyChanged(nameof(KeyboardMouseSimulationSubtitle));
         OnPropertyChanged(nameof(StandardKeyboardMouseSimulationTitle));

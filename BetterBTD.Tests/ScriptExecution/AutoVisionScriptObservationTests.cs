@@ -1,0 +1,81 @@
+using System.Drawing;
+using System.Text.Json;
+using BetterBTD.Services.Start.Capture;
+using BetterBTD.Services.Tasks.CaptureAnalysis;
+using Btd6.AutoVision;
+
+namespace BetterBTD.Tests.ScriptExecution;
+
+public sealed class AutoVisionScriptObservationTests
+{
+    private static readonly DateTimeOffset CapturedAt = DateTimeOffset.UnixEpoch;
+
+    [Theory]
+    [InlineData(244, true)]
+    [InlineData(1465, false)]
+    public void BattleProjectsOnlyTheObservedPanelAndPreservesUnreadPaths(int x, bool left)
+    {
+        var vision = new VisionSnapshot("recognized", "battle", null,
+        [
+            Control("cash", 30, 81663),
+            Control("round", 1300, new { current = 84, total = 100 }),
+            Control("pause", 1550),
+            Control("towerInfo", x),
+            Control("topPath", x, 3),
+            Control("middlePath", x, 0)
+        ]);
+        var stage = GameStageStateService.FromVision(vision, CapturedAt);
+
+        Assert.Equal(CapturedAt, stage.CapturedAt);
+        Assert.True(stage.IsInLevel);
+        Assert.Equal(81663, stage.Gold);
+        Assert.Equal(84, stage.Round);
+        Assert.False(stage.IsPlacingMonkey);
+        var visible = left ? stage.LeftUpgradePanel : stage.RightUpgradePanel;
+        var hidden = left ? stage.RightUpgradePanel : stage.LeftUpgradePanel;
+        Assert.True(visible.IsVisible);
+        Assert.Equal(3, visible.TopPathLevel);
+        Assert.Equal(0, visible.MiddlePathLevel);
+        Assert.Null(visible.BottomPathLevel);
+        Assert.False(hidden.IsVisible);
+        Assert.Null(hidden.TopPathLevel);
+    }
+
+    [Fact]
+    public void MissingPlacementIndicatorNeedsAPositiveOrdinaryHudObservation()
+    {
+        var partial = new VisionSnapshot("recognized", "battle", null, [Control("cash", 30, 15)]);
+        var placing = partial with { Controls = [Control("cancelPlacement", 1500)] };
+        Assert.Null(GameStageStateService.FromVision(partial, CapturedAt).IsPlacingMonkey);
+        Assert.True(GameStageStateService.FromVision(placing, CapturedAt).IsPlacingMonkey);
+    }
+
+    [Theory]
+    [InlineData("recognized", "battle", "freeplay_intro", false)]
+    [InlineData("loading", "loading", null, false)]
+    [InlineData("transitioning", null, null, null)]
+    [InlineData("unknown", null, null, null)]
+    public void InactiveBattleControlsNeverSignalSuccessfulPlacement(
+        string status, string? page, string? popup, bool? inLevel)
+    {
+        var vision = new VisionSnapshot(status, page, popup, [Control("cash", 30, 123)]);
+        var stage = GameStageStateService.FromVision(vision, CapturedAt);
+        Assert.Equal(inLevel, stage.IsInLevel);
+        Assert.Null(stage.IsPlacingMonkey);
+        Assert.Null(stage.Gold);
+        Assert.Null(stage.Round);
+    }
+
+    [Fact]
+    public void DiagnosticLabelIncludesMapInstanceAndObservedProgress()
+    {
+        var map = Control("map", 300, new { border = "Black" }) with { InstanceId = "Logs" };
+        var text = CaptureTestStageStateDisplayService.DescribeControl(map);
+        Assert.Contains("Logs", text);
+        Assert.Contains("Black", text);
+    }
+
+    private static VisionControl Control(string id, int x, object? value = null) =>
+        new(id, null, new Rectangle(x, 10, 50, 50), "available", true,
+            JsonSerializer.SerializeToElement(value));
+}

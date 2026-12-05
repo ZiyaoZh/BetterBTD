@@ -9,14 +9,14 @@
 - 同一关卡尝试只发送一次 `Start`。首次确认 `InLevel` 时启动；`Starting`、`Running` 或 `Completed` 与 `InLevel` 并存时均不执行导航输入。
 - Worker 状态只对匹配当前运行 ID 的关卡尝试有效；新尝试发送 Start 前必须忽略上一轮遗留的 `Completed`、`Cancelled` 或 `Failed`。
 - 活跃脚本遇到明确的非 `InLevel` 页面后进入 5 秒宽限；不同非关卡页面不会重置计时，只有重新确认 `InLevel` 才会重置。`Unknown` 既不证明离开关卡，也不清除已经开始的计时。
-- 宽限到期后必须先等待 `PauseAcknowledged`，然后才能点击基准中心点 `(960, 540)` 并消费更新序号的观察。恢复 `InLevel` 后等待 `ResumeAcknowledged`；恢复超时则发送 `Cancel`，等待 Worker 终态和输入释放后把最新页面交回普通导航。
+- 宽限到期后等待 `PauseAcknowledged`。在 AutoVision 会话中，控制器先取消 Worker 并等待其释放输入，再将最新页面交还导航。
 - `Start`、`Pause`、`Resume`、`Cancel` 都按运行 ID 和请求序号关联；Worker 的 Start 命令显式携带自动任务的游戏控制与输入租约上下文。
 
 ## 目标与不变量
 
 - 导航观察者以固定间隔读取 `GameCaptureService` 的最新帧，生产带序号的不可变 `GameUiSnapshot`。
 - 导航控制器持续读取当前页面并协调脚本恢复；具体页面动作和任务推进仍由导航策略负责。
-- 脚本 Worker 只执行脚本步骤，拥有独立的脚本状态、截图/OCR 管线和识别间隔；不得判断关卡成功或失败，也不得处理导航弹窗。
+- 脚本 Worker 只执行脚本步骤，拥有独立的脚本状态、单帧视觉观察和识别间隔；不得判断关卡成功或失败，也不得处理导航弹窗。
 - 运行页面、导航控制器和日志服务消费同一条导航观察快照流；运行页面不得自行开启第二个导航识别循环，也不得使用自动任务会话或脚本 Worker 的进度快照覆盖页面状态、金币、回合等导航观察数据。
 - 导航观察和脚本观察可以共享最新帧缓存，但不得共享稳定化计数、当前 UI 状态或脚本等待结果等可变识别状态。
 - 单次捕获或识别异常默认视为可恢复：导航观察者发布带诊断的 `Unknown` 快照并继续观察，不因瞬时故障直接中断任务；是否在连续异常后失败由导航控制器按任务上下文决定。
@@ -29,7 +29,7 @@ GameCaptureService (最新帧缓存)
         |                         |
         v                         v
 NavigationObservation      ScriptObservationService
-(固定间隔、完整 UI 快照)     (脚本专用间隔、金币/回合/OCR)
+(固定间隔、完整 UI 快照)     (脚本专用间隔、金币/回合/升级)
         |                         |
         v                         v
 AutoTaskRunner (整次任务的生产循环生命周期)
@@ -90,7 +90,7 @@ public enum ScriptWorkerState
   -> Worker 终态后的普通导航交接
 ```
 
-活跃脚本持续 5 秒未确认 `InLevel` 时，导航控制器发送带请求序号和原因的 `Pause`。等待 `PauseAcknowledged` 后才允许恢复点击；重新确认 `InLevel` 则恢复，否则超时取消并交回普通导航。
+活跃脚本持续 5 秒未确认 `InLevel` 时，导航控制器发送带请求序号和原因的 `Pause`。在交回普通导航之前，控制器等待 Worker 确认暂停、取消并释放输入。
 
 ## 命令、事件与输入仲裁
 
@@ -114,7 +114,7 @@ Completed | Cancelled | Failed
 1. 首次确认 `InLevel`：发送一次 Start 并等待关联的 Started；同一尝试不重复启动。
 2. Worker 活跃且仍为 `InLevel`：导航继续观察，不执行输入。
 3. Worker 完成且仍为 `InLevel`：继续观察且不输入；之后的非关卡页面直接交回普通导航。
-4. Worker 活跃且持续 5 秒未确认 `InLevel`：安全暂停并反复点击恢复坐标，每次点击后等待新观察。
+4. Worker 活跃且持续 5 秒未确认 `InLevel`：安全暂停，再根据最新观察协调交接。
 5. 恢复成功：确认 `InLevel` 后恢复 Worker；恢复失败：取消并等待终态，再交回最新页面。
 
 ## 对现有组件的迁移约束

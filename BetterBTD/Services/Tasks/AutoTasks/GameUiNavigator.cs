@@ -43,10 +43,10 @@ public sealed class GameUiNavigator : IGameUiNavigator
             },
             GameUiStateId.MapSearch => new GameUiNavigationStep
             {
-                ActionKind = MapSearchFlowState.HasRecognizedMap(snapshot)
+                ActionKind = snapshot.SingleVisibleMap.HasValue
                     ? GameUiActionKind.SelectMap
                     : GameUiActionKind.SelectMapCategory,
-                Description = MapSearchFlowState.HasRecognizedMap(snapshot)
+                Description = snapshot.SingleVisibleMap.HasValue
                     ? "Select the recognized searched map entry."
                     : "Advance the map search flow.",
                 PostActionDelayMs = 400,

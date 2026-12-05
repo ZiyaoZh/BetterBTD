@@ -67,7 +67,6 @@ public sealed class ConfigurationService
         Current.GameInstallPath = NormalizeGameInstallPath(configuration.GameInstallPath);
         Current.LanguageCode = configuration.LanguageCode;
         Current.ThemeMode = configuration.ThemeMode;
-        Current.GameLanguageCode = configuration.GameLanguageCode;
         Current.KeyboardMouseSimulationModeName = KeyboardMouseSimulationModeExtensions.Parse(configuration.KeyboardMouseSimulationModeName).ToConfigurationValue();
         Current.StartHotkey = configuration.StartHotkey;
         Current.StopHotkey = configuration.StopHotkey;

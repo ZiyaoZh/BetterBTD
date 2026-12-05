@@ -107,9 +107,6 @@ public sealed class ScriptObservationService : IScriptObservationService
     public Task<bool?> GetIsPlacingMonkeyAsync(CancellationToken cancellationToken = default) =>
         ObserveNullableAsync("IsPlacingMonkey", _inner.GetIsPlacingMonkeyAsync, cancellationToken);
 
-    public Task<bool?> GetCanPlaceHeroAsync(CancellationToken cancellationToken = default) =>
-        ObserveNullableAsync("CanPlaceHero", _inner.GetCanPlaceHeroAsync, cancellationToken);
-
     public Task<bool> IsCoordinateColorMatchAsync(
         WpfPoint scriptCoordinate,
         int expectedR,
@@ -128,14 +125,6 @@ public sealed class ScriptObservationService : IScriptObservationService
                 token),
             static _ => true,
             false,
-            cancellationToken);
-
-    public Task<string> GetStageTargetAsync(CancellationToken cancellationToken = default) =>
-        ObserveAsync(
-            "StageTarget",
-            _inner.GetStageTargetAsync,
-            static value => !string.IsNullOrWhiteSpace(value),
-            string.Empty,
             cancellationToken);
 
     public Task<GameStageStateSnapshot?> CaptureSnapshotAsync(CancellationToken cancellationToken = default) =>

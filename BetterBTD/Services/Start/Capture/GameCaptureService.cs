@@ -19,7 +19,6 @@ public sealed class GameCaptureService
 
     private readonly object _syncRoot = new();
     private readonly GameWindowInfoService _gameWindowInfoService;
-    private readonly TemplateMatchService _templateMatchService;
     private readonly GameCaptureDiagnosticsService _diagnosticsService;
     private readonly IReadOnlyList<string> _availableCaptureModes;
 
@@ -44,7 +43,6 @@ public sealed class GameCaptureService
     private GameCaptureService()
     {
         _gameWindowInfoService = GameWindowInfoService.Instance;
-        _templateMatchService = TemplateMatchService.Instance;
         _diagnosticsService = GameCaptureDiagnosticsService.Instance;
         _availableCaptureModes = Array.AsReadOnly(
             GameCaptureFactory
@@ -269,11 +267,23 @@ public sealed class GameCaptureService
         return frame;
     }
 
-    public bool TryCaptureFrame(out Mat frame)
+    public Mat GetLatestFrame(out long sequence, out DateTimeOffset capturedAt)
+    {
+        if (TryCaptureFrame(out var frame, out sequence, out capturedAt))
+        {
+            return frame;
+        }
+
+        throw new InvalidOperationException("Game capture has no fresh frame.");
+    }
+
+    public bool TryCaptureFrame(out Mat frame) => TryCaptureFrame(out frame, out _, out _);
+
+    public bool TryCaptureFrame(out Mat frame, out long frameSequence, out DateTimeOffset publishedAt)
     {
         frame = null!;
-        long frameSequence;
-        DateTimeOffset publishedAt;
+        frameSequence = 0;
+        publishedAt = default;
         int width;
         int height;
         ulong fingerprint;
@@ -370,48 +380,6 @@ public sealed class GameCaptureService
         }
     }
 
-    public TemplateMatchInfo MatchTemplate(Mat templateImage, double threshold = 0.8d)
-    {
-        using var sourceFrame = CaptureFrame();
-        return _templateMatchService.Match(sourceFrame, templateImage, threshold);
-    }
-
-    public bool TryMatchTemplate(Mat templateImage, out TemplateMatchInfo matchInfo, double threshold = 0.8d)
-    {
-        matchInfo = default;
-
-        if (!TryCaptureFrame(out var sourceFrame))
-        {
-            return false;
-        }
-
-        using (sourceFrame)
-        {
-            return _templateMatchService.TryMatch(sourceFrame, templateImage, out matchInfo, threshold);
-        }
-    }
-
-    public TemplateMatchInfo MatchTemplate(Rect captureRegion, Mat templateImage, double threshold = 0.8d)
-    {
-        using var sourceFrame = CaptureFrame(captureRegion);
-        return _templateMatchService.Match(sourceFrame, templateImage, threshold);
-    }
-
-    public bool TryMatchTemplate(Rect captureRegion, Mat templateImage, out TemplateMatchInfo matchInfo, double threshold = 0.8d)
-    {
-        matchInfo = default;
-
-        if (!TryCaptureFrame(captureRegion, out var sourceFrame))
-        {
-            return false;
-        }
-
-        using (sourceFrame)
-        {
-            return _templateMatchService.TryMatch(sourceFrame, templateImage, out matchInfo, threshold);
-        }
-    }
-
     private void StartCore(GameWindowInfo windowInfo, GameCaptureOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -441,7 +409,6 @@ public sealed class GameCaptureService
                 _captureLoopCancellationSource = captureLoopCancellationSource;
                 _captureLoopTask = captureLoopTask;
                 _captureAttemptSequence = 0;
-                _publishedFrameSequence = 0;
                 ResetLatestFrameStateUnderLock();
                 _recoveryRequested = false;
                 _currentOptions = normalizedOptions with { };

@@ -34,6 +34,7 @@ $excludedDirectoryNames = @(
 )
 
 $roots = @(
+    [pscustomobject]@{ Name = 'Btd6.AutoVision'; RelativePath = 'Btd6.AutoVision'; Kind = 'vision' },
     [pscustomobject]@{ Name = 'BetterBTD'; RelativePath = 'BetterBTD'; Kind = 'application' },
     [pscustomobject]@{ Name = 'BetterBTD.Tests'; RelativePath = 'BetterBTD.Tests'; Kind = 'tests' },
     [pscustomobject]@{ Name = 'Fischless.GameCapture'; RelativePath = 'Fischless.GameCapture'; Kind = 'platform' },
@@ -82,6 +83,10 @@ function Get-RoleDescription {
         return 'xUnit behavior, regression, protocol, or test-double code'
     }
     $roles = [ordered]@{
+        '/Btd6.AutoVision/src/Recognition/' = 'Visual feature matching, HUD values, cards, and frame stabilization'
+        '/Btd6.AutoVision/src/Pages/' = 'Page, popup, and observable control definitions'
+        '/Btd6.AutoVision/src/Navigation/' = 'Single-player navigation graph and planner'
+        '/Btd6.AutoVision/data/' = 'Versioned recognition data and catalogs'
         '/Core/AutoTasks/Strategies/' = 'Concrete automatic-task strategy'
         '/Core/AutoTasks/' = 'Automatic-task coordination, sessions, and registry'
         '/Core/GameControl/' = 'Shared game-control lease and input ownership'
@@ -101,7 +106,7 @@ function Get-RoleDescription {
         '/Models/' = 'Application, task, input, and tool data models'
         '/Services/Start/Capture/' = 'Target-window discovery, capture sessions, and capture diagnostics'
         '/Services/Start/' = 'Startup flow and start-page services'
-        '/Services/Tasks/CaptureAnalysis/' = 'Screenshot analysis, OCR, matching, and game-state recognition'
+        '/Services/Tasks/CaptureAnalysis/' = 'Capture-frame conversion, game-state projection, and pixel sampling'
         '/Services/Tasks/Input/' = 'Script input, hardware input, and coordinate transforms'
         '/Services/Tasks/AutoTasks/' = 'Automatic-task UI state, navigation, actions, and adapters'
         '/Services/Tasks/ScriptExecution/' = 'Services adapted for the core script executor'
@@ -237,6 +242,7 @@ function Get-DocumentKey {
     param([pscustomobject]$Entry)
 
     if ($Entry.Root -eq 'Repository') { return 'repository' }
+    if ($Entry.RootKind -eq 'vision') { return 'btd6-autovision' }
     if ($Entry.Root -eq 'BetterBTD.Tests') { return 'betterbtd-tests' }
     if ($Entry.Root -like 'Fischless.*') { return 'fischless-libraries' }
 
@@ -256,6 +262,12 @@ function Get-DocumentKey {
 }
 
 $documentDefinitions = [ordered]@{
+    'btd6-autovision' = [pscustomobject]@{
+        Title = 'BTD6 AutoVision'
+        FileName = 'btd6-autovision.md'
+        Summary = 'In-process frame recognition, controls, navigation, and versioned model data.'
+        RelatedKeys = @('betterbtd-models', 'betterbtd-services', 'betterbtd-tests')
+    }
     'repository' = [pscustomobject]@{
         Title = 'Repository Metadata'
         FileName = 'repository.md'
@@ -364,6 +376,7 @@ $mainLines.Add('| Task | Start with | Continue with |')
 $mainLines.Add('| --- | --- | --- |')
 $mainLines.Add('| Application startup and shell | [Application](source-index/betterbtd-application.md), [Presentation](source-index/betterbtd-presentation.md) | `BetterBTD/Program.cs`, `BetterBTD/App.xaml.cs`, `BetterBTD/MainWindow.xaml(.cs)` |')
 $mainLines.Add('| Target-window capture | [Services](source-index/betterbtd-services.md) | [Models](source-index/betterbtd-models.md), `BetterBTD/Services/Tasks/CaptureAnalysis/` |')
+$mainLines.Add('| Visual recognition and page controls | [AutoVision](source-index/btd6-autovision.md) | [Services](source-index/betterbtd-services.md), [Models](source-index/betterbtd-models.md), [Tests](source-index/betterbtd-tests.md) |')
 $mainLines.Add('| Script editing and execution | [Services](source-index/betterbtd-services.md), [Core](source-index/betterbtd-core.md) | [Models](source-index/betterbtd-models.md), [Tests](source-index/betterbtd-tests.md) |')
 $mainLines.Add('| Automatic tasks and input ownership | [Core](source-index/betterbtd-core.md), [Services](source-index/betterbtd-services.md) | [Models](source-index/betterbtd-models.md), [Fischless libraries](source-index/fischless-libraries.md) |')
 $mainLines.Add('| Robot or Test API | [Core](source-index/betterbtd-core.md), [Services](source-index/betterbtd-services.md) | [Tests](source-index/betterbtd-tests.md) |')

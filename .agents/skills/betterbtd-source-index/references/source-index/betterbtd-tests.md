@@ -15,16 +15,17 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | Directory | Files |
 | --- | ---: |
 | `BetterBTD.Tests` | 4 |
-| `BetterBTD.Tests/AutoTasks` | 16 |
+| `BetterBTD.Tests/AutoTasks` | 13 |
 | `BetterBTD.Tests/Core/Simulator` | 1 |
 | `BetterBTD.Tests/GameControl` | 2 |
 | `BetterBTD.Tests/RobotControl` | 2 |
-| `BetterBTD.Tests/ScriptExecution` | 7 |
+| `BetterBTD.Tests/ScriptExecution` | 8 |
 | `BetterBTD.Tests/ScriptExecution/Handlers` | 6 |
-| `BetterBTD.Tests/Services` | 20 |
+| `BetterBTD.Tests/Services` | 19 |
 | `BetterBTD.Tests/TestApi` | 4 |
 | `BetterBTD.Tests/TestDoubles` | 4 |
 | `BetterBTD.Tests/ViewModels` | 4 |
+| `BetterBTD.Tests/Vision` | 2 |
 
 ## File Inventory
 
@@ -48,17 +49,14 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [AutoTaskNavigationControllerTests.cs](../../../../../BetterBTD.Tests/AutoTasks/AutoTaskNavigationControllerTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskNavigationControllerTests, TestObservationService, RecordingRecoveryExecutor, ControllableEngine |
 | [AutoTaskSkeletonTests.cs](../../../../../BetterBTD.Tests/AutoTasks/AutoTaskSkeletonTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskSkeletonTests, QueueGameUiStateService, RecordingGameUiActionExecutor, RecordingAutoTaskScriptResolver, RecordingAutoTaskScriptExecutor |
 | [AutoTaskStuckRecoveryTests.cs](../../../../../BetterBTD.Tests/AutoTasks/AutoTaskStuckRecoveryTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskStuckRecoveryTests, RecordingFailureArtifactWriter, QueueUiStateService, RecordingRecoveryExecutor, RecoveryTestStrategy |
-| [BlackBorderBadgeDetectionTests.cs](../../../../../BetterBTD.Tests/AutoTasks/BlackBorderBadgeDetectionTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: BlackBorderBadgeDetectionTests |
-| [BlackBorderMapSearchStateMachineTests.cs](../../../../../BetterBTD.Tests/AutoTasks/BlackBorderMapSearchStateMachineTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: BlackBorderMapSearchStateMachineTests |
 | [BlackBorderTaskCatalogTests.cs](../../../../../BetterBTD.Tests/AutoTasks/BlackBorderTaskCatalogTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: BlackBorderTaskCatalogTests |
-| [CollectionAutoTaskStrategyTests.cs](../../../../../BetterBTD.Tests/AutoTasks/CollectionAutoTaskStrategyTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: CollectionAutoTaskStrategyTests |
-| [GameUiDetectionConfigTests.cs](../../../../../BetterBTD.Tests/AutoTasks/GameUiDetectionConfigTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: GameUiDetectionConfigTests |
 | [LoopStageAutoTaskStrategyTests.cs](../../../../../BetterBTD.Tests/AutoTasks/LoopStageAutoTaskStrategyTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: LoopStageAutoTaskStrategyTests |
 | [ManagedAutoTaskScriptResolverTests.cs](../../../../../BetterBTD.Tests/AutoTasks/ManagedAutoTaskScriptResolverTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ManagedAutoTaskScriptResolverTests |
-| [MapSearchFlowTests.cs](../../../../../BetterBTD.Tests/AutoTasks/MapSearchFlowTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: MapSearchFlowTests, StaticGameUiRecognizer |
+| [MapSearchFlowTests.cs](../../../../../BetterBTD.Tests/AutoTasks/MapSearchFlowTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: MapSearchFlowTests |
 | [NavigationCoordinationContractTests.cs](../../../../../BetterBTD.Tests/AutoTasks/NavigationCoordinationContractTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: NavigationCoordinationContractTests |
 | [NavigationObservationServiceTests.cs](../../../../../BetterBTD.Tests/AutoTasks/NavigationObservationServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: NavigationObservationServiceTests, IncrementingGameUiStateService, ThrowOnceGameUiStateService, StaticGameUiStateService |
 | [RaceAutoTaskStrategyTests.cs](../../../../../BetterBTD.Tests/AutoTasks/RaceAutoTaskStrategyTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RaceAutoTaskStrategyTests |
+| [VisionLoopReplayTests.cs](../../../../../BetterBTD.Tests/AutoTasks/VisionLoopReplayTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: VisionLoopReplayTests |
 
 ### `BetterBTD.Tests/Core/Simulator`
 
@@ -84,6 +82,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 
 | File | Description |
 | --- | --- |
+| [AutoVisionScriptObservationTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/AutoVisionScriptObservationTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoVisionScriptObservationTests |
 | [ScriptExecutionIntervalStrategyTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptExecutionIntervalStrategyTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptExecutionIntervalStrategyTests |
 | [ScriptFailureLocalizationTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptFailureLocalizationTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptFailureLocalizationTests |
 | [ScriptKeyBindingPreflightValidatorTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptKeyBindingPreflightValidatorTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptKeyBindingPreflightValidatorTests |
@@ -112,7 +111,6 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [ChildSessionRuntimeStateTests.cs](../../../../../BetterBTD.Tests/Services/ChildSessionRuntimeStateTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ChildSessionRuntimeStateTests |
 | [GameElementCascadingItemsTests.cs](../../../../../BetterBTD.Tests/Services/GameElementCascadingItemsTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: GameElementCascadingItemsTests |
 | [GameLaunchServiceTests.cs](../../../../../BetterBTD.Tests/Services/GameLaunchServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: GameLaunchServiceTests |
-| [GameOcrIconMatcherTests.cs](../../../../../BetterBTD.Tests/Services/GameOcrIconMatcherTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: GameOcrIconMatcherTests |
 | [HardwareInputSimulationServiceTests.cs](../../../../../BetterBTD.Tests/Services/HardwareInputSimulationServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: HardwareInputSimulationServiceTests |
 | [LegacyScriptConversionServiceTests.cs](../../../../../BetterBTD.Tests/Services/LegacyScriptConversionServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: LegacyScriptConversionServiceTests |
 | [ManagedScriptLibraryServiceTests.cs](../../../../../BetterBTD.Tests/Services/ManagedScriptLibraryServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ManagedScriptLibraryServiceTests |
@@ -154,3 +152,10 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [MyScriptsPageViewModelTests.cs](../../../../../BetterBTD.Tests/ViewModels/MyScriptsPageViewModelTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: MyScriptsPageViewModelTests |
 | [ScriptEditorPageViewModelTests.cs](../../../../../BetterBTD.Tests/ViewModels/ScriptEditorPageViewModelTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptEditorPageViewModelTests |
 | [TaskRuntimeWindowViewModelTests.cs](../../../../../BetterBTD.Tests/ViewModels/TaskRuntimeWindowViewModelTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: TaskRuntimeWindowViewModelTests, ManualTimeProvider |
+
+### `BetterBTD.Tests/Vision`
+
+| File | Description |
+| --- | --- |
+| [AutoVisionFrameTests.cs](../../../../../BetterBTD.Tests/Vision/AutoVisionFrameTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoVisionFrameTests |
+| [GameElementIdentityTests.cs](../../../../../BetterBTD.Tests/Vision/GameElementIdentityTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: GameElementIdentityTests |

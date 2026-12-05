@@ -22,8 +22,6 @@ public sealed class AppConfiguration
 
     public string ThemeMode { get; set; } = "Dark";
 
-    public string GameLanguageCode { get; set; } = "zh-CN";
-
     public string KeyboardMouseSimulationModeName { get; set; } = KeyboardMouseSimulationModeExtensions.StandardConfigurationValue;
 
     public string StartHotkey { get; set; } = "F1";

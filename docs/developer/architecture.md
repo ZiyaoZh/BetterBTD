@@ -23,13 +23,14 @@ Windows 与游戏窗口
 | `BetterBTD/Services` | 平台能力和应用服务 |
 | `BetterBTD/Core` | 与 UI 无关的脚本、任务和模拟核心 |
 | `BetterBTD/Models` | 配置、脚本、任务、游戏元素和运行时 DTO |
-| `BetterBTD/Assets` | 数据表、图标、OCR 模板和应用资源 |
+| `BetterBTD/Assets` | 数据表、图标和应用资源 |
+| `Btd6.AutoVision` | 从游戏帧读取页面、弹窗、可见控件和 HUD，按单人页面图规划 |
 
 ## 主要运行链路
 
 ### 游戏捕获
 
-`GameWindowInfoService` 解析目标窗口，`GameCaptureService` 管理捕获会话。截图既供开始页诊断，也供关卡状态、菜单状态、地图、英雄和徽章识别使用。
+`GameWindowInfoService` 解析目标窗口，`GameCaptureService` 管理捕获会话。`AutoVisionFrames` 将同一捕获源的帧交给进程内视觉库。脚本和诊断可以读取单帧，导航按源帧序号获取稳定观察。游戏页面、弹窗、地图卡、英雄控件和战场 HUD 均来自 AutoVision。模型随应用发布在输出目录的 `data/`。[页面与控件观测](reference/ui-state-rules.md)
 
 ### 脚本执行
 
@@ -45,7 +46,7 @@ Windows 与游戏窗口
 
 ### 设置与用户数据
 
-普通应用配置写入 `%LocalAppData%\BetterBTD\appsettings.json`。脚本、绑定、识别规则和日志由 `UserDataPathHelper` 统一创建路径。未迁移时，根目录优先使用应用目录的 `User\`，通过实际创建临时文件确认可写；遇到权限或 I/O 错误时统一使用 `%LocalAppData%\BetterBTD\User\`。已存在的备用目录优先使用，避免提权启动或桌面分身切回安装目录中的旧库。根目录在进程内仅解析一次，避免不同功能使用不同数据目录。
+普通应用配置写入 `%LocalAppData%\BetterBTD\appsettings.json`。脚本、绑定和日志由 `UserDataPathHelper` 统一创建路径。未迁移时，根目录优先使用应用目录的 `User\`，通过实际创建临时文件确认可写；遇到权限或 I/O 错误时统一使用 `%LocalAppData%\BetterBTD\User\`。已存在的备用目录优先使用，避免提权启动或桌面分身切回安装目录中的旧库。根目录在进程内仅解析一次，避免不同功能使用不同数据目录。
 
 首次创建备用目录时，将安装目录中已有的用户数据复制到临时目录后整体移入备用路径，保留原文件；已有备用目录不会重新导入旧数据。复制失败不会发布不完整的备用目录。安装包不需要携带空 `User` 目录，也不应要求用户以管理员身份运行应用来写入数据。
 
@@ -78,6 +79,6 @@ Windows 与游戏窗口
 - 新地图：遵循 [新增地图维护流程](map-update-workflow.md)。
 - 新机器人动作：注册动作元数据和处理器，并同步 [HTTP 协议](robot-control-http-api.md)。
 - 新测试控制接口：保持 `/api/test/v1` 向后兼容，并同步 [Test API 协议](test-api.md) 与契约测试。
-- 新识别规则：优先加入结构化配置或模板仓库，并补充可复现截图测试。
+- 新识别规则应在 AutoVision 的页面定义和识别实现中添加，并补充可复现的截图回放。[视觉类库](../../Btd6.AutoVision/README.md)
 
 返回 [开发者文档](README.md) · [开发指南](development.md)

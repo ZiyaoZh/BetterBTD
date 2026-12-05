@@ -1,0 +1,566 @@
+using System.Drawing.Imaging;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+internal sealed record Area(int X, int Y, int W, int H)
+{
+    public const int ReferenceWidth = 1920;
+    public const int ReferenceHeight = 1080;
+
+    public Rectangle Scale(int width, int height) => Rectangle.FromLTRB(
+        X * width / ReferenceWidth, Y * height / ReferenceHeight,
+        (X + W) * width / ReferenceWidth, (Y + H) * height / ReferenceHeight);
+
+    public int[] Offsets()
+    {
+        var rect = Scale(FrameFeatures.Width, FrameFeatures.Height);
+        if (rect.Width == 0 || rect.Height == 0)
+            throw new InvalidDataException($"识别区域过小：{this}");
+        return Enumerable.Range(rect.Top, rect.Height)
+            .SelectMany(y => Enumerable.Range(rect.Left, rect.Width)
+                .Select(x => (y * FrameFeatures.Width + x) * 3))
+            .ToArray();
+    }
+}
+
+internal sealed record VisualControl(string Label, Area Bounds, string? State,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MapProgress? Map = null);
+internal sealed record ProfileDefinition(string Key, string Screen, string? Name,
+    Area[] Anchors, VisualControl[] Controls, double Limit = 25, double Bias = 0, bool Fallback = false,
+    Dictionary<string, ModeIndicators>? Modes = null, string? Owner = null);
+internal sealed record Detection(string? Id, string Name, VisualControl[] Controls, string? PopupId = null)
+{
+    [JsonIgnore]
+    public GamePage? Page => Id is null ? null : GamePages.Find(Id);
+    [JsonIgnore]
+    public GamePopup? Popup => PopupId is null ? null : GamePages.Popups[PopupId];
+    [JsonIgnore]
+    public ControlContainer? ActiveContainer => (ControlContainer?)Popup ?? Page;
+
+    public ObservedControl? Find(GameControl control, string? instanceId = null) =>
+        ActiveContainer?.Controls.Contains(control) == true
+            ? Controls.Where(control.Matches).Select(control.Read)
+                .FirstOrDefault(observed => observed.InstanceId == instanceId)
+            : null;
+}
+
+internal static class FrameFeatures
+{
+    public const int Width = 100;
+    public const int Height = 56;
+    public const int Length = Width * Height * 3;
+
+    public static unsafe byte[] Read(Bitmap image, int verticalOffset = 0, Point pixelOffset = default)
+    {
+        var pixels = image.LockBits(new Rectangle(0, 0, image.Width, image.Height),
+            ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+        try
+        {
+            Span<int> columns = stackalloc int[Width * 3];
+            for (int i = 0; i < columns.Length; i++)
+            {
+                int sourceX = (2 * i + 1) * image.Width / (6 * Width) + pixelOffset.X;
+                columns[i] = Math.Clamp(sourceX, 0, image.Width - 1) * 4;
+            }
+            Span<int> rows = stackalloc int[Height * 3];
+            for (int i = 0; i < rows.Length; i++)
+            {
+                int sourceY = (int)(((2 * i + 1) * Area.ReferenceHeight + verticalOffset * (6 * Height))
+                    * (long)image.Height / (6 * Height * Area.ReferenceHeight));
+                rows[i] = Math.Clamp(sourceY + pixelOffset.Y, 0, image.Height - 1) * pixels.Stride;
+            }
+            var features = new byte[Length];
+            int index = 0;
+            for (int y = 0; y < Height; y++)
+            for (int x = 0; x < Width; x++)
+            {
+                int blue = 0, green = 0, red = 0;
+                for (int dy = 0; dy < 3; dy++)
+                {
+                    var row = (byte*)pixels.Scan0 + rows[3 * y + dy];
+                    for (int dx = 0; dx < 3; dx++)
+                    {
+                        var pixel = row + columns[3 * x + dx];
+                        blue += pixel[0];
+                        green += pixel[1];
+                        red += pixel[2];
+                    }
+                }
+                features[index++] = (byte)(blue / 9);
+                features[index++] = (byte)(green / 9);
+                features[index++] = (byte)(red / 9);
+            }
+            return features;
+        }
+        finally
+        {
+            image.UnlockBits(pixels);
+        }
+    }
+}
+
+internal sealed class Recognizer
+{
+    private const int Magic = 0x32564442;
+    private readonly Profile[] profiles;
+    private readonly Profile[] currentMapProfiles;
+    private readonly Profile[] resultProfiles;
+    private readonly Profile playerLevelUp;
+    private readonly (int[] Offsets, byte[] Sample)[] mapBackButtons;
+    private static readonly int[] LevelStarTip = new Area(933, 386, 49, 20).Offsets();
+    private static readonly int[] LevelRibbonLeft = new Area(812, 550, 57, 39).Offsets();
+    private static readonly int[] LevelRibbonRight = new Area(1040, 550, 57, 39).Offsets();
+    private static readonly int[] LevelBackdropLeft = new Area(520, 430, 76, 76).Offsets();
+    private static readonly int[] LevelBackdropRight = new Area(1324, 430, 76, 76).Offsets();
+    private readonly MapSelection maps;
+    private readonly Profile[] heroProfiles;
+    private readonly Dictionary<string, byte[]> heroTitles;
+    private static readonly Area HeroName = new(653, 20, 269, 77);
+    private static readonly int[] HeroNameOffsets = HeroName.Offsets();
+    private readonly Dictionary<string, Profile> mapProfiles;
+
+    private record Anchor(int[] Offsets);
+    private record Control(VisualControl Definition, int[] Offsets);
+    private record Profile(ProfileDefinition Definition, string Name, Anchor[] Anchors, Control[] Controls,
+        byte[][] Samples);
+    public Recognizer(string configPath, string modelPath)
+    {
+        var config = File.ReadAllBytes(configPath);
+        var definitions = ReadDefinitions(config);
+        foreach (var definition in definitions)
+        {
+            if (GamePages.Find(definition.Screen) is null && !GamePages.Popups.ContainsKey(definition.Screen))
+                throw new InvalidDataException($"未注册的识别页面 {definition.Screen}。");
+            if (definition.Owner is { } owner &&
+                GamePages.Find(owner)?.Popups.Any(p => p.Id == definition.Screen) != true)
+                throw new InvalidDataException($"页面 {owner} 未声明弹窗 {definition.Screen}。");
+        }
+        var samples = ReadModel(config, definitions, modelPath);
+        profiles = definitions.Select((definition, i) =>
+        {
+            var anchors = definition.Anchors.Select(a => new Anchor(a.Offsets())).ToArray();
+            var controls = definition.Controls.Select(c => new Control(c, c.Bounds.Offsets())).ToArray();
+            return new Profile(definition, definition.Name ?? definition.Screen, anchors, controls, samples[i]);
+        }).ToArray();
+        heroProfiles = profiles.Where(p => p.Definition.Screen == "heroes").ToArray();
+        heroTitles = JsonSerializer.Deserialize<Dictionary<string, byte[]>>(File.ReadAllBytes(
+            Path.Combine(Path.GetDirectoryName(configPath)!, "hero-titles.json")))!;
+        currentMapProfiles = profiles.Where(profile =>
+            profile.Definition.Key is "maps_58_1" or "map_search_58_1").ToArray();
+        resultProfiles = profiles.Where(profile => profile.Definition.Key is
+            "victory_stats_58" or "victory_58" or "freeplay_stats_58" or "freeplay_defeat_58").ToArray();
+        playerLevelUp = profiles.First(p => p.Definition.Key == "player_level_up");
+        maps = new MapSelection(Path.Combine(Path.GetDirectoryName(configPath)!, "map-catalog.json"));
+        mapProfiles = profiles.Where(p => p.Definition.Key is "maps" or "map_search" or "map_search_results")
+            .ToDictionary(p => p.Definition.Key);
+        var mapProfile = mapProfiles["maps"];
+        var back = mapProfile.Controls.First(control => control.Definition.Label == "返回");
+        int start = (mapProfile.Anchors.Sum(anchor => anchor.Offsets.Length) +
+            mapProfile.Controls.TakeWhile(control => control != back).Sum(control => control.Offsets.Length)) * 3;
+        mapBackButtons = mapProfile.Samples.Select(sample =>
+            (back.Offsets, sample.AsSpan(start, back.Offsets.Length * 3).ToArray())).ToArray();
+    }
+
+    public Detection? Recognize(Bitmap bitmap)
+    {
+        if (Math.Abs((double)bitmap.Width / bitmap.Height / (16d / 9) - 1) > 0.02)
+            return null;
+        var frame = FrameFeatures.Read(bitmap);
+        if (ShowsPlayerLevelUp(frame))
+            return new Detection("battle", playerLevelUp.Name, playerLevelUp.Definition.Controls, "player_level_up");
+        var match = Match(frame, bitmap, profiles);
+        var popup = match is not null && GamePages.Popups.ContainsKey(match.Id) ? ReadDetection(frame, bitmap, match) : null;
+        if (GamePopups.MapConfirmation.Read(bitmap, popup) is { } mapConfirmation)
+            return mapConfirmation;
+        if (popup is not null)
+            return popup;
+        // Portraits and scroll position can change all the large legacy anchors.
+        // Confirm both the back button and the roster geometry in that case.
+        foreach (var profile in heroProfiles.OrderByDescending(p => p == match?.Profile))
+        {
+            int backStart = profile.Anchors.Sum(a => a.Offsets.Length) * 3;
+            var back = profile.Controls.Single();
+            if (!profile.Samples.Any(sample =>
+                {
+                    int index = backStart;
+                    return Distance(frame, sample, back.Offsets, ref index) <= 34;
+                }))
+                continue;
+            if (HeroSelection.Locate(bitmap, profile.Definition.Key == "heroes_fresh") is { } controls)
+                return ReadHeroes(frame, back.Definition, controls);
+        }
+        // The old back button is still present in 58.1, but the early artwork
+        // path uses the old card positions and can report a partial grid.
+        if (Recognize(frame, bitmap, currentMapProfiles) is { } currentMaps)
+            return GamePages.Maps.AddDetails(bitmap, currentMaps);
+
+        // Check the shared back button before looking for map artwork or search chrome.
+        // The pointer frequently covers the search button on entry.
+        if (mapBackButtons.Any(button =>
+            {
+                int index = 0;
+                return Distance(frame, button.Sample, button.Offsets, ref index) <= 13;
+            }) &&
+            GamePages.Maps.ReadCards(maps, bitmap) is { } selection)
+        {
+            var profile = mapProfiles[selection.Screen];
+            var mapDetection = new Detection("maps", "单人选图",
+                [.. profile.Definition.Controls.Where(c => !GamePages.Maps.IsPlaceholder(c) &&
+                    !GamePages.Maps.SearchQuery.Matches(c)), .. selection.Cards]);
+            return GamePages.Maps.AddDetails(bitmap, mapDetection);
+        }
+
+        if (match is { Error: > 1 } &&
+            (match.Profile.Definition.Key == "defeat" || resultProfiles.Contains(match.Profile)))
+        {
+            if (RecognizeShiftedResult(bitmap, match.Id, Math.Min(match.Error, match.Profile.Definition.Key == "defeat" ? 4 : 7)) is { } aligned)
+                return aligned;
+        }
+        var detection = match is null ? null : ReadDetection(frame, bitmap, match);
+        return detection?.Page switch
+        {
+            MapsPage page => page.AddDetails(bitmap, detection),
+            BattlePage page => page.Read(bitmap, detection, match?.Profile.Definition),
+            _ => detection ?? GamePages.Battle.Read(bitmap, null)
+                ?? RecognizeShiftedResult(bitmap)
+        };
+    }
+
+
+    private static bool ShowsPlayerLevelUp(byte[] frame)
+    {
+        // The rays and sparkles rotate behind the badge. The level number and
+        // ribbon text also vary, so sample the star tip and both solid ribbon ends.
+        return HasColor(LevelStarTip, (r, g, b) => r >= 205 && g >= 160 && b <= 100)
+            && HasColor(LevelRibbonLeft, IsRibbon)
+            && HasColor(LevelRibbonRight, IsRibbon)
+            && HasColor(LevelBackdropLeft, IsBackdrop)
+            && HasColor(LevelBackdropRight, IsBackdrop);
+
+        bool HasColor(int[] offsets, Func<int, int, int, bool> matches) =>
+            offsets.Count(i => matches(frame[i + 2], frame[i + 1], frame[i])) * 3 >= offsets.Length * 2;
+
+        static bool IsRibbon(int red, int green, int blue) =>
+            red >= 195 && red - green >= 95 && green - blue >= 30;
+
+        static bool IsBackdrop(int red, int green, int blue) =>
+            blue - red >= 15 && red - green >= 3 && blue <= 100;
+    }
+
+    private Detection? Recognize(byte[] frame, Bitmap bitmap, Profile[] candidates) =>
+        Match(frame, bitmap, candidates) is { } match ? ReadDetection(frame, bitmap, match) : null;
+
+    private Detection? RecognizeShiftedResult(Bitmap bitmap, string? requiredId = null, double limit = 7)
+    {
+        // Re-sample the original grid in nearby positions and report the controls
+        // in the actual frame. A larger error here could turn an unrelated dialog
+        // into a result after trying many offsets.
+        Candidate? best = null;
+        byte[]? bestFrame = null;
+        int bestX = 0, bestY = 0;
+        ReadOnlySpan<int> offsets = [0, -6, 6, -11, 11];
+        var candidates = requiredId is null ? resultProfiles :
+            resultProfiles.Where(profile => profile.Definition.Screen == requiredId).ToArray();
+        foreach (int y in offsets)
+        foreach (int x in offsets)
+        {
+            if (x == 0 && y == 0)
+                continue;
+            var shift = new Point((int)Math.Round(x * bitmap.Width / (double)Area.ReferenceWidth),
+                (int)Math.Round(y * bitmap.Height / (double)Area.ReferenceHeight));
+            var frame = FrameFeatures.Read(bitmap, pixelOffset: shift);
+            var candidate = Match(frame, bitmap, candidates);
+            if (candidate is null || candidate.Error > limit || candidate.Error >= (best?.Error ?? double.MaxValue))
+                continue;
+            (best, bestFrame, bestX, bestY) = (candidate, frame, x, y);
+        }
+        if (best is null || bestFrame is null)
+            return null;
+        var result = ReadDetection(bestFrame, bitmap, best);
+        return result with
+        {
+            Controls = result.Controls.Select(control => control with
+            {
+                Bounds = control.Bounds with { X = control.Bounds.X + bestX, Y = control.Bounds.Y + bestY }
+            }).ToArray()
+        };
+    }
+
+    private Candidate? Match(byte[] frame, Bitmap bitmap, Profile[] candidates)
+    {
+        var bestByScreen = new Dictionary<string, Candidate>(StringComparer.Ordinal);
+        foreach (var profile in candidates)
+        {
+            var page = GamePages.Find(profile.Definition.Screen);
+            if (page?.MatchesProfile(profile.Definition, frame, bitmap) == false)
+                continue;
+            byte[]? nearest = null;
+            double lowest = double.MaxValue;
+            foreach (var sample in profile.Samples)
+            {
+                int index = 0;
+                double total = 0, worst = 0;
+                foreach (var anchor in profile.Anchors)
+                {
+                    var error = Distance(frame, sample, anchor.Offsets, ref index);
+                    total += error;
+                    worst = Math.Max(worst, error);
+                }
+                if (worst > Math.Max(19, profile.Definition.Limit * 1.75))
+                    continue;
+                var cost = total / profile.Anchors.Length * 0.75 + worst * 0.25;
+                if (cost < lowest)
+                {
+                    lowest = cost;
+                    nearest = sample;
+                }
+            }
+            if (nearest is null || lowest > profile.Definition.Limit)
+                continue;
+            if (page is MapsPage mapsPage && mapsPage.NeedsSearchButton(profile.Definition) && !ShowsMapSearchButton(frame, profile, nearest))
+                continue;
+            var candidate = new Candidate(profile, nearest, lowest, lowest + profile.Definition.Bias);
+            if (!bestByScreen.TryGetValue(candidate.Id, out var old) ||
+                (candidate.Fallback, candidate.Score).CompareTo((old.Fallback, old.Score)) < 0)
+                bestByScreen[candidate.Id] = candidate;
+        }
+
+        var ranking = bestByScreen.Values.OrderBy(c => c.Fallback).ThenBy(c => c.Score).Take(2).ToArray();
+        if (ranking.Length == 0)
+            return null;
+        var best = ranking[0];
+        if (ranking.Length == 2 && ranking[1].Fallback == best.Fallback &&
+            ranking[1].Score - best.Score < 1.3 && best.Error > 1.0)
+            return null;
+        return best;
+    }
+
+    private Detection ReadDetection(byte[] frame, Bitmap bitmap, Candidate best)
+    {
+        int controlIndex = best.Profile.Anchors.Sum(a => a.Offsets.Length) * 3;
+        var visible = new List<VisualControl>();
+        var modes = best.Profile.Definition.Modes;
+        var pauseSettings = (GamePages.Find(best.Id) as PausePage)?.ReadSettings(bitmap);
+        foreach (var control in best.Profile.Controls)
+        {
+            var error = Distance(frame, best.Sample, control.Offsets, ref controlIndex);
+            if (pauseSettings?.TryGetValue(control.Definition.Label, out var state) == true)
+            {
+                if (state is not null || error <= 34)
+                    visible.Add(control.Definition with { State = state });
+                continue;
+            }
+            if (modes?.ContainsKey(control.Definition.Label) == true)
+                continue;
+            if (modes is not null && control.Definition.Label == "标准")
+                visible.Add(control.Definition with { State = "已解锁" });
+            else if (error <= 34 &&
+                (best.Id != "maps" || !GamePages.Maps.IsPlaceholder(control.Definition)))
+                visible.Add(control.Definition);
+        }
+        if (GamePages.Find(best.Id) is RewardPage reward)
+            return reward.Read(bitmap, best.Profile.Name, visible);
+        if (best.Id == "heroes" && HeroSelection.Locate(bitmap, best.Profile.Definition.Key == "heroes_fresh") is { } heroes)
+            return ReadHeroes(frame, visible.FirstOrDefault(), heroes);
+        if (GamePages.Find(best.Id) is ModePage modePage)
+            visible.AddRange(modePage.ReadModes(bitmap, best.Profile.Definition));
+        if (GamePages.Find(best.Id) is MapsPage pageForCards &&
+            pageForCards.ReadCards(maps, bitmap, best.Profile.Definition) is { } selection)
+        {
+            visible.RemoveAll(control => control.Label is "关闭搜索" || pageForCards.SearchQuery.Matches(control) ||
+                (best.Profile.Definition.Key.StartsWith("map_search", StringComparison.Ordinal) && control.Label == "新手"));
+            return new Detection("maps", "单人选图",
+                [.. visible, .. selection.Cards]);
+        }
+        if (GamePages.Popups.TryGetValue(best.Id, out var popup))
+        {
+            var owners = GamePages.All.Where(page => page.Popups.Contains(popup)).ToArray();
+            var owner = owners.Length == 1 ? owners[0].Id : best.Profile.Definition.Owner;
+            return new Detection(owner, best.Profile.Name, visible.ToArray(), popup.Id);
+        }
+        return new Detection(best.Id, best.Profile.Name, visible.ToArray());
+    }
+
+    private Detection ReadHeroes(byte[] frame, VisualControl? back, VisualControl[] controls)
+    {
+        var visible = controls.ToList();
+        if (back is not null)
+            visible.Add(back);
+        string? id = null;
+        var highlighted = controls.Where(c => c.State is "预览" or "锁定预览" or "预览锁态未知").ToArray();
+        if (highlighted is [var card])
+        {
+            id = HeroCard.Ids[card.Label];
+        }
+        else if (highlighted.Length == 0)
+        {
+            var matches = heroTitles.Where(entry =>
+            {
+                int index = 0;
+                return Distance(frame, entry.Value, HeroNameOffsets, ref index) < 6;
+            }).Take(2).ToArray();
+            if (matches is [var title])
+                id = title.Key;
+        }
+        if (id is not null)
+            visible.Add(new VisualControl("预览英雄", HeroName, id));
+        return new Detection("heroes", "英雄选择", visible.ToArray());
+    }
+
+    private static bool ShowsMapSearchButton(byte[] frame, Profile profile, byte[] sample)
+    {
+        int index = profile.Anchors.Sum(anchor => anchor.Offsets.Length) * 3;
+        foreach (var control in profile.Controls)
+        {
+            if (control.Definition.Label == "搜索")
+                return Distance(frame, sample, control.Offsets, ref index) <= 24;
+            index += control.Offsets.Length * 3;
+        }
+        return false;
+    }
+
+    private record Candidate(Profile Profile, byte[] Sample, double Error, double Score)
+    {
+        public string Id => Profile.Definition.Screen;
+        public bool Fallback => Profile.Definition.Fallback;
+    }
+
+    private static double Distance(byte[] frame, byte[] sample, int[] offsets, ref int index, int shift = 0)
+    {
+        int total = 0;
+        foreach (int offset in offsets)
+        {
+            int pixel = offset + shift;
+            total += Math.Min(90, Math.Abs(frame[pixel] - sample[index++]));
+            total += Math.Min(90, Math.Abs(frame[pixel + 1] - sample[index++]));
+            total += Math.Min(90, Math.Abs(frame[pixel + 2] - sample[index++]));
+        }
+        return (double)total / (offsets.Length * 3);
+    }
+
+    private static ProfileDefinition[] ReadDefinitions(byte[] json)
+    {
+        var definitions = JsonSerializer.Deserialize<ProfileDefinition[]>(json,
+            JsonSerializerOptions.Web) ?? throw new InvalidDataException("识别配置为空。");
+        if (definitions.Select(d => d.Key).Distinct().Count() != definitions.Length)
+            throw new InvalidDataException("识别配置包含重复样本组。");
+        foreach (var definition in definitions)
+        {
+            if (definition.Anchors.Length == 0 || definition.Anchors.Concat(definition.Controls.Select(c => c.Bounds))
+                .Any(a => a.X < 0 || a.Y < 0 || a.W < 1 || a.H < 1 ||
+                    a.X + a.W > Area.ReferenceWidth || a.Y + a.H > Area.ReferenceHeight))
+                throw new InvalidDataException($"识别区域无效：{definition.Key}");
+            if (definition.Modes is { } modes && modes.Any(mode =>
+                !definition.Controls.Any(control => control.Label == mode.Key) ||
+                !ModeSelection.IndicatorsFit(mode.Value)))
+                throw new InvalidDataException($"玩法状态识别区域无效：{definition.Key}");
+        }
+        return definitions;
+    }
+
+    private static IEnumerable<int[]> Regions(ProfileDefinition definition) =>
+        definition.Anchors.Concat(definition.Controls.Select(c => c.Bounds)).Select(area => area.Offsets());
+
+    private static byte[][][] ReadModel(byte[] config, ProfileDefinition[] definitions, string modelPath)
+    {
+        using var input = new BinaryReader(new GZipStream(File.OpenRead(modelPath), CompressionMode.Decompress));
+        if (input.ReadInt32() != Magic || !input.ReadBytes(32).SequenceEqual(SHA256.HashData(config)) ||
+            input.ReadInt32() != definitions.Length)
+            throw new InvalidDataException("识别配置与特征库版本不一致。");
+
+        var samples = new byte[definitions.Length][][];
+        for (int i = 0; i < definitions.Length; i++)
+        {
+            var definition = definitions[i];
+            if (input.ReadString() != definition.Key)
+                throw new InvalidDataException($"特征库缺少 {definition.Key}。");
+            int count = input.ReadInt32();
+            if (count is < 1 or > 500)
+                throw new InvalidDataException($"样本数无效：{definition.Key}");
+            int length = Regions(definition).Sum(region => region.Length) * 3;
+            samples[i] = Enumerable.Range(0, count).Select(_ => input.ReadBytes(length)).ToArray();
+            if (samples[i].Any(sample => sample.Length != length))
+                throw new InvalidDataException("特征库文件不完整。");
+        }
+        if (input.BaseStream.ReadByte() != -1)
+            throw new InvalidDataException("特征库文件与配置不一致。");
+        return samples;
+    }
+
+    internal static bool IsImage(string path) =>
+        Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg" or ".bmp";
+
+    public static void Build(string configPath, string directory, string output, string? baseModel = null,
+        string? baseConfigPath = null)
+    {
+        var config = File.ReadAllBytes(configPath);
+        var definitions = ReadDefinitions(config);
+        var files = Directory.GetFiles(directory).Where(IsImage)
+            .ToLookup(path => Path.GetFileName(path).Split('.')[0]);
+        var previous = new Dictionary<string, byte[][]>(StringComparer.Ordinal);
+        if (baseModel is not null)
+        {
+            var baseConfig = baseConfigPath is null ? config : File.ReadAllBytes(baseConfigPath);
+            var baseDefinitions = baseConfigPath is null ? definitions : ReadDefinitions(baseConfig);
+            var baseSamples = ReadModel(baseConfig, baseDefinitions, baseModel);
+            var current = definitions.ToDictionary(d => d.Key, StringComparer.Ordinal);
+            for (int i = 0; i < baseDefinitions.Length; i++)
+            {
+                var old = baseDefinitions[i];
+                if (current.TryGetValue(old.Key, out var definition) && old.Anchors
+                    .Concat(old.Controls.Select(c => c.Bounds))
+                    .SequenceEqual(definition.Anchors.Concat(definition.Controls.Select(c => c.Bounds))))
+                    previous.Add(old.Key, baseSamples[i]);
+            }
+        }
+        var missing = definitions.Where(d => !files.Contains(d.Key) && !previous.ContainsKey(d.Key))
+            .Select(d => d.Key).ToArray();
+        if (missing.Length > 0)
+            throw new InvalidDataException($"缺少截图：{string.Join(", ", missing)}");
+        var keys = definitions.Select(definition => definition.Key).ToHashSet();
+        var unknown = files.Select(group => group.Key).Where(key => !keys.Contains(key)).ToArray();
+        if (baseModel is not null && unknown.Length > 0)
+            throw new InvalidDataException($"未知样本组：{string.Join(", ", unknown)}");
+        string temporary = Path.GetFullPath(output) + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var writer = new BinaryWriter(new GZipStream(File.Create(temporary), CompressionLevel.SmallestSize)))
+            {
+                writer.Write(Magic);
+                writer.Write(SHA256.HashData(config));
+                writer.Write(definitions.Length);
+                for (int i = 0; i < definitions.Length; i++)
+                {
+                    var definition = definitions[i];
+                    var offsets = Regions(definition).SelectMany(region => region).ToArray();
+                    var samples = new List<byte[]>(previous.GetValueOrDefault(definition.Key) ?? []);
+                    foreach (string path in files[definition.Key].Order(StringComparer.Ordinal))
+                    {
+                        using var source = new Bitmap(path);
+                        using var bitmap = source.Clone(new Rectangle(0, 0, source.Width, source.Height),
+                            PixelFormat.Format32bppRgb);
+                        byte[] frame = FrameFeatures.Read(bitmap);
+                        var sample = new byte[offsets.Length * 3];
+                        for (int j = 0; j < offsets.Length; j++)
+                            frame.AsSpan(offsets[j], 3).CopyTo(sample.AsSpan(3 * j, 3));
+                        if (!samples.Any(existing => existing.AsSpan().SequenceEqual(sample)))
+                            samples.Add(sample);
+                    }
+                    if (samples.Count > 500)
+                        throw new InvalidDataException($"样本数无效：{definition.Key}");
+                    writer.Write(definition.Key);
+                    writer.Write(samples.Count);
+                    foreach (var sample in samples)
+                        writer.Write(sample);
+                }
+            }
+            File.Move(temporary, output, overwrite: true);
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+}

@@ -239,7 +239,6 @@ public sealed class TestApiHttpServerTests
             TargetWindowTitle = "BloonsTD6",
             CaptureModeName = "TestCapture",
             CaptureIntervalMs = 50,
-            GameLanguageCode = "zh-CN",
             KeyboardMouseSimulationModeName = "SendInput"
         };
 

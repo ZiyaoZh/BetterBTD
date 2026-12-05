@@ -82,8 +82,6 @@ public sealed class ScriptObservationServiceTests
 
         public Task<bool?> GetIsPlacingMonkeyAsync(CancellationToken cancellationToken = default) => Task.FromResult<bool?>(false);
 
-        public Task<bool?> GetCanPlaceHeroAsync(CancellationToken cancellationToken = default) => Task.FromResult<bool?>(false);
-
         public Task<bool> IsCoordinateColorMatchAsync(
             WpfPoint scriptCoordinate,
             int expectedR,
@@ -92,6 +90,5 @@ public sealed class ScriptObservationServiceTests
             int tolerance,
             CancellationToken cancellationToken = default) => Task.FromResult(false);
 
-        public Task<string> GetStageTargetAsync(CancellationToken cancellationToken = default) => Task.FromResult(string.Empty);
     }
 }

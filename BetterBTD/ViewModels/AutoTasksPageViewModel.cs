@@ -265,7 +265,6 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         return new AutoTaskConfig
         {
             Key = AutoTaskKind.GoldBalloon.ToKey(),
-            ShowMapSearchModeButtonConfiguration = true,
             ShowStageTargetConfiguration = false,
             ShowScriptConfiguration = true,
             ShowCollectionSubscriptionActions = true
@@ -383,9 +382,12 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         _ = StartRobotTaskAsync(task);
     }
 
+    private static bool IsVisionUnavailable(string key) =>
+        key == AutoTaskKind.Collection.ToKey() || key == AutoTaskKind.Odyssey.ToKey() || key == AutoTaskKind.Race.ToKey();
+
     private bool CanToggleTask(AutoTaskConfig? task)
     {
-        if (task is null)
+        if (task is null || IsVisionUnavailable(task.Key))
         {
             return false;
         }
@@ -674,7 +676,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         foreach (var task in Tasks)
         {
             task.Title = _localizationService.T($"Tasks.{task.Key}.Title");
-            task.Description = _localizationService.T($"Tasks.{task.Key}.Description");
+            task.Description = _localizationService.T(IsVisionUnavailable(task.Key) ? "Tasks.VisionUnavailable" : $"Tasks.{task.Key}.Description");
             task.TutorialUrl = DocumentationLinks.ForAutoTask(task.Key);
             task.RunningButtonText = task.IsRunning ? _localizationService.T("Tasks.Stop") : _localizationService.T("Tasks.Start");
             task.SubscriptionLabel = ResolveSubscriptionLabel(task.Key);

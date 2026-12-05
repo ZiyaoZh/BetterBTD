@@ -59,15 +59,10 @@
     <Content Include="Assets\Data\**\*.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
-    <Content Include="Assets\OcrDigits\**\*.png">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
-    <Content Include="Assets\OcrIcons\**\*.png">
-      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </Content>
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Btd6.AutoVision\Btd6.AutoVision.Core.csproj" />
     <ProjectReference Include="..\Fischless.GameCapture\Fischless.GameCapture.csproj" />
     <ProjectReference Include="..\Fischless.HotkeyCapture\Fischless.HotkeyCapture.csproj" />
     <ProjectReference Include="..\Fischless.WindowsInput\Fischless.WindowsInput.csproj" />

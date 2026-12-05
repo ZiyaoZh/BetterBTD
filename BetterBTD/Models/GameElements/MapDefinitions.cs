@@ -100,7 +100,8 @@ public enum GameMapType
     TrickyTracks,
     SkullTweak,
     Ascent,
-    ShipCapture
+    ShipCapture,
+    ScrapyardDerby
 }
 
 public enum StageDifficulty

@@ -16,7 +16,7 @@ UI-independent execution, automatic tasks, simulation, control leases, and helpe
 | --- | ---: |
 | `BetterBTD/Core/AutoTasks` | 7 |
 | `BetterBTD/Core/AutoTasks/Runtime` | 1 |
-| `BetterBTD/Core/AutoTasks/Strategies` | 8 |
+| `BetterBTD/Core/AutoTasks/Strategies` | 7 |
 | `BetterBTD/Core/Config` | 2 |
 | `BetterBTD/Core/GameControl` | 2 |
 | `BetterBTD/Core/RobotControl` | 2 |
@@ -52,14 +52,13 @@ Paths are relative to the repository root. Open the linked file and verify curre
 
 | File | Description |
 | --- | --- |
-| [AutoTaskRuntimeServices.cs](../../../../../BetterBTD/Core/AutoTasks/Runtime/AutoTaskRuntimeServices.cs) | Automatic-task coordination, sessions, and registry; primary symbols: GameUiRecognitionContext, IGameUiRecognizer, IGameUiStateService, INavigationObservationService, IGameUiNavigator |
+| [AutoTaskRuntimeServices.cs](../../../../../BetterBTD/Core/AutoTasks/Runtime/AutoTaskRuntimeServices.cs) | Automatic-task coordination, sessions, and registry; primary symbols: IGameUiStateService, INavigationObservationService, IGameUiNavigator, IGameUiActionExecutor, IGameUiStuckRecoveryExecutor |
 
 ### `BetterBTD/Core/AutoTasks/Strategies`
 
 | File | Description |
 | --- | --- |
 | [BlackBorderAutoTaskStrategy.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/BlackBorderAutoTaskStrategy.cs) | Concrete automatic-task strategy; primary symbols: BlackBorderAutoTaskStrategy |
-| [CollectionAutoTaskStrategy.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/CollectionAutoTaskStrategy.cs) | Concrete automatic-task strategy; primary symbols: CollectionAutoTaskStrategy |
 | [CustomAutoTaskStrategy.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/CustomAutoTaskStrategy.cs) | Concrete automatic-task strategy; primary symbols: CustomAutoTaskStrategy |
 | [GoldBalloonAutoTaskStrategy.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/GoldBalloonAutoTaskStrategy.cs) | Concrete automatic-task strategy; primary symbols: GoldBalloonAutoTaskStrategy |
 | [LoopStageAutoTaskStrategy.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/LoopStageAutoTaskStrategy.cs) | Concrete automatic-task strategy; primary symbols: LoopStageAutoTaskStrategy |

@@ -84,8 +84,9 @@ public sealed class PlaceMonkeyInstructionHandlerTests
             Input = input,
             GameStageState = new QueueGameStageStateService(
             [
+                // The initial cleanup and the attempt's cleanup each consume an idle frame.
                 new GameStageStateSnapshot { IsPlacingMonkey = false },
-                new GameStageStateSnapshot { CanPlaceHero = true, IsPlacingMonkey = false },
+                new GameStageStateSnapshot { IsPlacingMonkey = false },
                 new GameStageStateSnapshot { IsPlacingMonkey = true },
                 new GameStageStateSnapshot { IsPlacingMonkey = false }
             ])
@@ -116,7 +117,8 @@ public sealed class PlaceMonkeyInstructionHandlerTests
         var context = TestScriptExecutionContextFactory.Create(instruction, runtimeServices, monkeyObjects);
         var handler = new PlaceMonkeyInstructionHandler();
 
-        await handler.HandleAsync(context, CancellationToken.None);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await handler.HandleAsync(context, timeout.Token);
 
         Assert.Single(input.PressedHotkeys);
         Assert.All(input.PressedHotkeys, pressedHotkey =>

@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\BetterBTD\BetterBTD.csproj" />
+    <None Update="Vision/Fixtures/*" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
