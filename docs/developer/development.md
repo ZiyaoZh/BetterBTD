@@ -3,12 +3,12 @@
 ## 环境要求
 
 - Windows 10/11 x64
-- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0)
-- Visual Studio 2022 或可运行 .NET CLI 的等效环境
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)
+- Visual Studio 2026 或可运行 .NET CLI 的等效环境
 - Windows 11 SDK `10.0.22621.0` 对应的目标包
 - Git
 
-BetterBTD 是 WPF 桌面应用，目标框架为 `net8.0-windows10.0.22621.0`，因此不能在 macOS 或 Linux 上完成完整构建和运行验证。
+BetterBTD 是 WPF 桌面应用，目标框架为 `net10.0-windows10.0.22621.0`，因此不能在 macOS 或 Linux 上完成完整构建和运行验证。
 
 ## 获取与构建
 
@@ -80,7 +80,7 @@ git status --short
 
 1. 推送形如 `v1.2.3` 或 `v1.2.3-beta.1` 的标签。
 2. GitHub Actions 恢复、构建并测试 Release/x64。
-3. `dotnet publish` 生成依赖 .NET 8 Desktop Runtime 的 `win-x64` 应用。
+3. `dotnet publish` 生成依赖 .NET 10 Desktop Runtime 的 `win-x64` 应用。
 4. Kachina Builder 打包 `BetterBTD.Install.exe` 和内置更新器。
 5. 工作流创建 GitHub Release、生成发行说明并上传安装包。
 

@@ -8,7 +8,7 @@
 
 - Windows 10/11 x64
 - 已安装并可正常进入游戏的 BTD6
-- [.NET 8 Desktop Runtime x64](https://dotnet.microsoft.com/download/dotnet/8.0)
+- [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/download/dotnet/10.0)
 - 16:9 游戏窗口，推荐 `1920 × 1080`
 
 BetterBTD 的脚本坐标以 `1920 × 1080` 为参考系。程序会按窗口大小换算，但非 16:9 比例仍可能产生偏移。
@@ -20,7 +20,7 @@ BetterBTD 的脚本坐标以 `1920 × 1080` 为参考系。程序会按窗口大
 3. 运行安装程序并按提示完成安装。
 4. 如果程序提示缺少 .NET Desktop Runtime，安装上方链接中的 x64 版本后重试。
 
-正式发布包带有更新器。你也可以在应用中检查更新，或重新从 Releases 下载最新版安装包。
+从旧版升级时，如果电脑只装有 .NET 8 Desktop Runtime，请先安装 .NET 10 Desktop Runtime x64，再通过内置更新器升级。你也可以在应用中检查更新，或重新从 Releases 下载最新版安装包。
 
 ## 第一次启动
 

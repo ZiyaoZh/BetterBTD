@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 env:
-  DOTNET_VERSION: "8.0.x"
+  DOTNET_VERSION: "10.0.x"
   KACHINA_BUILDER_URL: "https://github.com/ZiyaoZh/kachina-installer/releases/latest/download/kachina-builder.exe"
 
 jobs:

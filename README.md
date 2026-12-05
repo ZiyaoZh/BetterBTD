@@ -8,7 +8,7 @@
     <a href="https://github.com/ZiyaoZh/BetterBTD/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ZiyaoZh/BetterBTD/actions/workflows/ci.yml/badge.svg"></a>
     <a href="LICENSE.txt"><img alt="License" src="https://img.shields.io/github/license/ZiyaoZh/BetterBTD"></a>
     <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078D4">
-    <img alt=".NET" src="https://img.shields.io/badge/.NET-8.0-512BD4">
+    <img alt=".NET" src="https://img.shields.io/badge/.NET-10.0-512BD4">
   </p>
 
   <p>
@@ -44,11 +44,11 @@ BetterBTD 不是简单的点击录制器。脚本包含地图、难度、模式�
 ### 1. 安装
 
 1. 从 [GitHub Releases](https://github.com/ZiyaoZh/BetterBTD/releases/latest) 下载 `BetterBTD.Install.exe`。
-2. 安装 [.NET 8 Desktop Runtime x64](https://dotnet.microsoft.com/download/dotnet/8.0)；已安装可跳过。
+2. 安装 [.NET 10 Desktop Runtime x64](https://dotnet.microsoft.com/download/dotnet/10.0)；已安装可跳过。
 3. 运行安装程序并启动 BetterBTD。
 
 > [!NOTE]
-> 当前发布包面向 Windows x64，依赖系统中的 .NET 8 Desktop Runtime，不支持 macOS 或 Linux。
+> 当前发布包面向 Windows x64，依赖系统中的 .NET 10 Desktop Runtime，不支持 macOS 或 Linux。
 
 ### 2. 首次配置
 
@@ -104,7 +104,7 @@ BetterBTD 不是简单的点击录制器。脚本包含地图、难度、模式�
 
 ## 从源码构建
 
-需要 Windows、.NET 8 SDK 和 x64 构建环境：
+需要 Windows、.NET 10 SDK 和 x64 构建环境：
 
 ```powershell
 dotnet restore BetterBTD.slnx

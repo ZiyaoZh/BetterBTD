@@ -153,7 +153,7 @@ internal sealed class RdpActiveXHost : AxHost
     {
         base.CreateSink();
         _eventSink = new RdpEventSink(this);
-        _eventCookie = new RdpConnectionPointCookie(GetOcx(), _eventSink, typeof(IMsTscAxEvents));
+        _eventCookie = new RdpConnectionPointCookie(GetRequiredOcx(), _eventSink, typeof(IMsTscAxEvents));
     }
 
     protected override void DetachSink()

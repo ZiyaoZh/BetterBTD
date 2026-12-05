@@ -5,7 +5,7 @@
 ## 项目概况
 
 - BetterBTD 是面向《气球塔防 6》的 Windows x64 WPF 桌面应用。
-- 主项目目标框架为 `net8.0-windows10.0.22621.0`，使用 WPF、WPF UI、CommunityToolkit.Mvvm、OpenCvSharp 和 Windows 平台 API。
+- 主项目目标框架为 `net10.0-windows10.0.22621.0`，使用 WPF、WPF UI、CommunityToolkit.Mvvm、OpenCvSharp 和 Windows 平台 API。
 - `BetterBTD/` 包含主程序，`BetterBTD.Tests/` 包含 xUnit 测试。
 - `Fischless.GameCapture/`、`Fischless.HotkeyCapture/` 和 `Fischless.WindowsInput/` 是平台基础库。
 - 架构、构建和协议约定以 `docs/developer/` 下的文档为准。

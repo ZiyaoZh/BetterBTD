@@ -194,8 +194,7 @@ public partial class CascadeSelector : UserControl
 
     private void UpdatePopupWidth()
     {
-        var grid = PopupBorder?.Child as Grid;
-        if (grid == null || grid.ColumnDefinitions.Count < 3)
+        if (PopupBorder?.Child is not Grid grid || grid.ColumnDefinitions.Count < 3)
         {
             return;
         }
