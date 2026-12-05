@@ -16,7 +16,7 @@ Capture, recognition, persistence, settings, editor, task adapters, and protocol
 | Directory | Files |
 | --- | ---: |
 | `BetterBTD/Services/ChildSession` | 7 |
-| `BetterBTD/Services/Diagnostics` | 2 |
+| `BetterBTD/Services/Diagnostics` | 3 |
 | `BetterBTD/Services/Editor` | 3 |
 | `BetterBTD/Services/MyScripts` | 9 |
 | `BetterBTD/Services/Settings` | 3 |
@@ -54,6 +54,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | File | Description |
 | --- | --- |
 | [DiagnosticsFileLogWriter.cs](../../../../../BetterBTD/Services/Diagnostics/DiagnosticsFileLogWriter.cs) | Capture and runtime diagnostics; primary symbols: DiagnosticsFileLogWriter, DiagnosticsLogFilePathFactory |
+| [ExecutionObservationScope.cs](../../../../../BetterBTD/Services/Diagnostics/ExecutionObservationScope.cs) | Capture and runtime diagnostics; primary symbols: ExecutionObservationScope, Evidence |
 | [GameCaptureDiagnosticsService.cs](../../../../../BetterBTD/Services/Diagnostics/GameCaptureDiagnosticsService.cs) | Capture and runtime diagnostics; primary symbols: GameCaptureDiagnosticsService |
 
 ### `BetterBTD/Services/Editor`

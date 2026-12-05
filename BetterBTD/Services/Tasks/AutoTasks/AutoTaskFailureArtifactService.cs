@@ -5,6 +5,7 @@ using BetterBTD.Core.AutoTasks.Runtime;
 using BetterBTD.Helpers;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Services.ChildSession;
+using BetterBTD.Services.Diagnostics;
 using BetterBTD.Services.Start.Capture;
 using OpenCvSharp;
 
@@ -59,13 +60,16 @@ public sealed class AutoTaskFailureArtifactService : IAutoTaskFailureArtifactWri
         var taskKey = string.IsNullOrWhiteSpace(progress.TaskKey)
             ? progress.TaskKind.ToKey()
             : progress.TaskKey;
-        var dateDirectory = ResolveDateDirectory(occurredAt);
-        var artifactDirectory = CreateUniqueArtifactDirectory(
-            dateDirectory,
+        var scriptDirectory = result.Failure?.ScriptFailure?.Failure?.ArtifactDirectory;
+        var artifactDirectory = scriptDirectory ?? CreateUniqueArtifactDirectory(
+            ResolveDateDirectory(occurredAt),
             $"{occurredAt:yyyyMMdd_HHmmss_fff}_{SanitizeFileName(taskKey)}");
         var screenshotPath = Path.Combine(artifactDirectory, "game.png");
         var screenshotStatus = SaveScreenshot(screenshotPath);
-        var log = BuildLog(result, occurredAt, screenshotPath, screenshotStatus);
+        var observation = scriptDirectory is null
+            ? ExecutionObservationScope.Current?.WriteTo(artifactDirectory)
+            : "Script observation details: script.log";
+        var log = BuildLog(result, occurredAt, screenshotPath, screenshotStatus, observation);
 
         await File.WriteAllTextAsync(
                 Path.Combine(artifactDirectory, "task.log"),
@@ -73,6 +77,7 @@ public sealed class AutoTaskFailureArtifactService : IAutoTaskFailureArtifactWri
                 new UTF8Encoding(encoderShouldEmitUTF8Identifier: false),
                 cancellationToken)
             .ConfigureAwait(false);
+        result.FailureArtifactDirectory = artifactDirectory;
     }
 
     private string ResolveDateDirectory(DateTimeOffset occurredAt)
@@ -134,7 +139,8 @@ public sealed class AutoTaskFailureArtifactService : IAutoTaskFailureArtifactWri
         AutoTaskExecutionResult result,
         DateTimeOffset occurredAt,
         string screenshotPath,
-        string screenshotStatus)
+        string screenshotStatus,
+        string? observation)
     {
         var progress = result.FinalProgress;
         var failure = result.Failure;
@@ -164,6 +170,9 @@ public sealed class AutoTaskFailureArtifactService : IAutoTaskFailureArtifactWri
         Append(builder, "LastUiSummary", progress.LastUiSnapshot?.Summary ?? string.Empty);
         Append(builder, "Screenshot", screenshotPath);
         Append(builder, "ScreenshotStatus", screenshotStatus);
+        Append(builder, "ScreenshotTiming", "Latest capture at failure archive time");
+        if (observation is not null)
+            builder.AppendLine(observation);
 
         if (result.Exception is not null)
         {

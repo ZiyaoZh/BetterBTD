@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BetterBTD.Services.Diagnostics;
 using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Models.ScriptExecution;
 using BetterBTD.Services.Start.Capture;
@@ -87,11 +88,17 @@ public sealed class GameStageStateService : IGameStageStateService
         cancellationToken.ThrowIfCancellationRequested();
         if (!GameCaptureService.Instance.TryCaptureFrame(out var frame, out var sequence, out var capturedAt))
         {
+            ExecutionObservationScope.Current?.FrameUnavailable();
             return Task.FromResult<GameStageStateSnapshot?>(null);
         }
 
         using var captured = frame;
-        return Task.FromResult<GameStageStateSnapshot?>(FromVision(AutoVisionFrames.Read(frame, sequence), capturedAt));
+        var debug = ExecutionObservationScope.Current;
+        debug?.Capture(frame, sequence, capturedAt);
+        var vision = AutoVisionFrames.Read(frame, sequence);
+        var snapshot = FromVision(vision, capturedAt);
+        debug?.Describe($"{vision.Status} page={vision.PageId} popup={vision.PopupId} gold={snapshot.Gold} round={snapshot.Round} placing={snapshot.IsPlacingMonkey}");
+        return Task.FromResult<GameStageStateSnapshot?>(snapshot);
     }
 
     private async Task<T?> ReadAsync<T>(Func<GameStageStateSnapshot, T?> selector, CancellationToken cancellationToken)
@@ -142,12 +149,15 @@ public sealed class GameStageStateService : IGameStageStateService
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!GameCaptureService.Instance.TryCaptureFrame(out var frame))
+        if (!GameCaptureService.Instance.TryCaptureFrame(out var frame, out var sequence, out var capturedAt))
         {
+            ExecutionObservationScope.Current?.FrameUnavailable();
             return Task.FromResult(false);
         }
 
         using var captured = frame;
+        var debug = ExecutionObservationScope.Current;
+        debug?.Capture(frame, sequence, capturedAt);
         var x = Math.Clamp((int)Math.Round(scriptCoordinate.X / 1920 * frame.Width), 0, frame.Width - 1);
         var y = Math.Clamp((int)Math.Round(scriptCoordinate.Y / 1080 * frame.Height), 0, frame.Height - 1);
         var (r, g, b) = frame.Channels() switch
@@ -157,6 +167,7 @@ public sealed class GameStageStateService : IGameStageStateService
             4 => ToRgb(frame.At<Vec4b>(y, x)),
             _ => throw new NotSupportedException($"Unsupported frame channel count: {frame.Channels()}.")
         };
+        debug?.Describe($"Pixel ({x},{y}) expected RGB({expectedR},{expectedG},{expectedB}) ±{tolerance}, observed RGB({r},{g},{b})");
         return Task.FromResult(Math.Abs(r - expectedR) <= tolerance &&
             Math.Abs(g - expectedG) <= tolerance && Math.Abs(b - expectedB) <= tolerance);
     }

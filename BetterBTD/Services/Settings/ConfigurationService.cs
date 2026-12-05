@@ -63,6 +63,7 @@ public sealed class ConfigurationService
         Current.CaptureModeName = configuration.CaptureModeName;
         Current.CaptureIntervalMs = Math.Clamp(configuration.CaptureIntervalMs, 10, 2000);
         Current.AutoFixWin11BitBlt = configuration.AutoFixWin11BitBlt;
+        Current.DebugModeEnabled = configuration.DebugModeEnabled;
         Current.LaunchGameWithCapturer = configuration.LaunchGameWithCapturer;
         Current.GameInstallPath = NormalizeGameInstallPath(configuration.GameInstallPath);
         Current.LanguageCode = configuration.LanguageCode;

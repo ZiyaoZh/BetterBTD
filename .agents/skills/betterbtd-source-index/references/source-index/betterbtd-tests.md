@@ -22,6 +22,7 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | `BetterBTD.Tests/ScriptExecution` | 8 |
 | `BetterBTD.Tests/ScriptExecution/Handlers` | 6 |
 | `BetterBTD.Tests/Services` | 19 |
+| `BetterBTD.Tests/Settings` | 1 |
 | `BetterBTD.Tests/TestApi` | 4 |
 | `BetterBTD.Tests/TestDoubles` | 4 |
 | `BetterBTD.Tests/ViewModels` | 4 |
@@ -125,6 +126,12 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [ScriptTagCatalogTests.cs](../../../../../BetterBTD.Tests/Services/ScriptTagCatalogTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptTagCatalogTests |
 | [ThemeServiceTests.cs](../../../../../BetterBTD.Tests/Services/ThemeServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ThemeServiceTests, ThemeTestPage |
 | [UserDataPathHelperTests.cs](../../../../../BetterBTD.Tests/Services/UserDataPathHelperTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: UserDataPathHelperTests |
+
+### `BetterBTD.Tests/Settings`
+
+| File | Description |
+| --- | --- |
+| [DebugModeConfigurationTests.cs](../../../../../BetterBTD.Tests/Settings/DebugModeConfigurationTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: DebugModeConfigurationTests |
 
 ### `BetterBTD.Tests/TestApi`
 

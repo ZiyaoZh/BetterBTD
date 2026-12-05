@@ -20,6 +20,7 @@ public sealed class SettingsPageViewModel : ObservableObject
     private readonly ThemeService _themeService;
     private readonly ApplicationUpdateService _applicationUpdateService;
     private bool _isRefreshingSelections;
+    private bool _debugModeEnabled;
 
     private LanguageOption? _selectedUiLanguage;
     private ThemeOption? _selectedTheme;
@@ -68,6 +69,18 @@ public sealed class SettingsPageViewModel : ObservableObject
     public ObservableCollection<AutoTaskRecoveryPointViewModel> AutoTaskStuckRecoveryPoints { get; }
 
     public bool CanEditSharedSettings => ChildSessionRuntimeState.CanPersistSharedData;
+
+    public bool DebugModeEnabled
+    {
+        get => _debugModeEnabled;
+        set
+        {
+            if (CanEditSharedSettings && SetProperty(ref _debugModeEnabled, value))
+            {
+                SaveCurrentConfiguration();
+            }
+        }
+    }
 
     public LanguageOption? SelectedUiLanguage
     {
@@ -281,6 +294,8 @@ public sealed class SettingsPageViewModel : ObservableObject
     public string UiLanguageSubtitle => _localizationService.T("Settings.UiLanguage.Subtitle");
 
     public string ThemeTitle => _localizationService.T("Settings.Theme.Title");
+    public string DebugModeTitle => _localizationService.T("Settings.DebugMode.Title");
+    public string DebugModeSubtitle => _localizationService.T("Settings.DebugMode.Subtitle");
     public string ThemeSubtitle => _localizationService.T("Settings.Theme.Subtitle");
 
     public string KeyboardMouseSimulationTitle => _localizationService.T("Settings.InputSimulation.Title");
@@ -377,6 +392,7 @@ public sealed class SettingsPageViewModel : ObservableObject
             CaptureModeName = current.CaptureModeName,
             CaptureIntervalMs = current.CaptureIntervalMs,
             AutoFixWin11BitBlt = current.AutoFixWin11BitBlt,
+            DebugModeEnabled = DebugModeEnabled,
             LaunchGameWithCapturer = current.LaunchGameWithCapturer,
             GameInstallPath = current.GameInstallPath,
             LanguageCode = SelectedUiLanguage?.Code ?? "zh-CN",
@@ -423,6 +439,7 @@ public sealed class SettingsPageViewModel : ObservableObject
         var config = _configurationService.Current;
         _selectedKeyboardMouseSimulationMode = KeyboardMouseSimulationModeExtensions.Parse(config.KeyboardMouseSimulationModeName);
         _startHotkey = config.StartHotkey;
+        _debugModeEnabled = config.DebugModeEnabled;
         _stopHotkey = config.StopHotkey;
         _gameStartHotkey = config.GameStartHotkey;
         _gameStopHotkey = config.GameStopHotkey;
@@ -492,6 +509,8 @@ public sealed class SettingsPageViewModel : ObservableObject
         OnPropertyChanged(nameof(UiLanguageTitle));
         OnPropertyChanged(nameof(UiLanguageSubtitle));
         OnPropertyChanged(nameof(ThemeTitle));
+        OnPropertyChanged(nameof(DebugModeTitle));
+        OnPropertyChanged(nameof(DebugModeSubtitle));
         OnPropertyChanged(nameof(ThemeSubtitle));
         OnPropertyChanged(nameof(KeyboardMouseSimulationTitle));
         OnPropertyChanged(nameof(KeyboardMouseSimulationSubtitle));

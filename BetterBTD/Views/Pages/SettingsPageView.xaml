@@ -59,6 +59,25 @@
             </ui:CardControl.Header>
         </ui:CardControl>
 
+        <ui:CardControl Margin="0,0,0,12" Icon="{ui:SymbolIcon Bug24}" IsEnabled="{Binding CanEditSharedSettings}">
+            <ui:CardControl.Header>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <ui:TextBlock FontWeight="SemiBold" Text="{Binding DebugModeTitle}" TextWrapping="Wrap" />
+                        <ui:TextBlock Foreground="{ui:ThemeResource TextFillColorTertiaryBrush}"
+                                      Text="{Binding DebugModeSubtitle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ui:ToggleSwitch Grid.Column="1" Margin="12,0,36,0" VerticalAlignment="Center"
+                                     AutomationProperties.Name="{Binding DebugModeTitle}"
+                                     IsChecked="{Binding DebugModeEnabled, Mode=TwoWay}" />
+                </Grid>
+            </ui:CardControl.Header>
+        </ui:CardControl>
+
         <ui:TextBlock Margin="0,0,0,8" FontWeight="SemiBold" Text="{Binding GameSettingsTitle}" />
 
         <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon KeyboardMouse16}">

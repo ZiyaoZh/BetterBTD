@@ -99,6 +99,7 @@ PreparingStage
 ## 失败边界
 
 - Runner 返回 `Failed` 前会通过 `IAutoTaskFailureArtifactWriter` 归档一次失败现场。默认实现从捕获服务克隆当前游戏帧，并在 `User\Logs\AutoTasks\Errors\<session>\<yyyyMMdd>\<timestamp_task>\` 中写入 `game.png` 和 `task.log`。
+- 开启「设置 → 软件设置 → 调试模式」后，执行窗口可打开现场目录。查看 `observation.png` 和日志中的源帧序号、时间、识别结果。后台导航把图像随观察交给执行步骤；`game.png` 是归档时的最新画面。步骤没有有效观察时仅记录观察状态。嵌套脚本产生调试归档时，`task.log` 与 `script.log` 共用该脚本现场目录。
 - 失败日志记录本地/UTC 时间、任务和脚本上下文、阶段、动作、检查点、界面状态、重试计数、错误消息与异常堆栈。截图不可用时仍写日志；归档异常不得覆盖原任务错误。
 - `Cancelled` 表示用户或上层取消，不属于错误退出，不生成失败归档。
 - 连续导航失败达到阈值后终止任务并保留最后快照。

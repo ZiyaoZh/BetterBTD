@@ -4,6 +4,8 @@ using BetterBTD.Services.Tasks.ScriptExecution;
 using BetterBTD.Core.ScriptExecution.Handlers;
 using BetterBTD.Core.GameControl;
 using BetterBTD.Services.ChildSession;
+using BetterBTD.Services.Diagnostics;
+using BetterBTD.Services.Settings;
 using System.Diagnostics;
 using System.Linq;
 
@@ -18,6 +20,7 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
     private readonly ScriptInstructionHandlerRegistry _handlerRegistry;
     private readonly GameControlLeaseCoordinator _gameControlLeaseCoordinator;
 
+    private readonly Func<bool> _isDebugModeEnabled;
     private bool _isRunning;
     private ScriptExecutionSession? _currentSession;
     private CancellationTokenSource? _currentCancellationSource;
@@ -27,8 +30,9 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
     {
     }
 
-    internal ScriptTaskFlowExecutor(GameControlLeaseCoordinator gameControlLeaseCoordinator)
+    internal ScriptTaskFlowExecutor(GameControlLeaseCoordinator gameControlLeaseCoordinator, Func<bool>? isDebugModeEnabled = null)
     {
+        _isDebugModeEnabled = isDebugModeEnabled ?? (() => ConfigurationService.Instance.Current.DebugModeEnabled);
         _scriptTaskFlowService = ScriptTaskFlowService.Instance;
         _handlerRegistry = ScriptInstructionHandlerRegistry.Instance;
         _gameControlLeaseCoordinator = gameControlLeaseCoordinator ??
@@ -137,6 +141,7 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
                 "The script execution end step must be greater than or equal to the start step.",
                 nameof(options));
         }
+        using var observation = ExecutionObservationScope.Begin(_isDebugModeEnabled(), isolated: true);
         var executionSession = new ScriptExecutionSession(taskFlow.SourceFilePath);
 
         EnterRunningState(executionSession, linkedCancellationSource);
@@ -175,6 +180,7 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
                          .TakeWhile(step => step.Index < normalizedEndStepIndexExclusive))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                observation?.Reset($"Step {step.Index + 1} ({step.CommandType})");
                 executionSession.EnterStep(step.Index, step.CommandType.ToString());
                 await executionSession
                     .ReachCheckpointAsync("BeforeInstruction", "Waiting to enter instruction handler.", null, cancellationToken)
@@ -193,6 +199,7 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
                 var handler = _handlerRegistry.GetRequiredHandler(step.CommandType);
                 await handler.HandleAsync(context, cancellationToken).ConfigureAwait(false);
 
+                observation?.Reset("Instruction completed");
                 executedStepCount++;
                 lastCompletedStepIndex = step.Index;
                 executionSession.MarkStepCompleted(executedStepCount, lastCompletedStepIndex);
@@ -230,9 +237,26 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
                 FinalProgress = executionSession.GetSnapshot()
             };
         }
-        catch (ScriptExecutionException ex)
+        catch (Exception ex)
         {
+            var progress = executionSession.GetSnapshot();
             executionSession.MarkFailed(executedStepCount, lastCompletedStepIndex, ex.Message);
+            var instructionError = ex as ScriptExecutionException;
+            var failure = new ScriptExecutionFailureDetails
+            {
+                StepIndex = instructionError?.StepIndex ?? progress.CurrentStepIndex,
+                CommandType = instructionError?.CommandType ?? progress.CurrentCommandType,
+                Checkpoint = instructionError?.Checkpoint ?? progress.CurrentCheckpoint,
+                Attempt = instructionError?.Attempt ?? progress.CurrentAttempt,
+                Message = ex.Message,
+                MessageKey = instructionError?.MessageKey ?? ex.Data["LocalizationKey"] as string ?? string.Empty,
+                MessageArguments = instructionError?.MessageArguments ?? ex.Data["LocalizationArguments"] as object?[] ?? []
+            };
+            if (observation is not null)
+            {
+                executionSession.RuntimeLogger.ArchiveFailure(observation, failure, progress, ex);
+            }
+
             return new ScriptExecutionResult
             {
                 Status = ScriptExecutionStatus.Failed,
@@ -240,39 +264,7 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
                 LastCompletedStepIndex = lastCompletedStepIndex,
                 Exception = ex,
                 FinalProgress = executionSession.GetSnapshot(),
-                Failure = new ScriptExecutionFailureDetails
-                {
-                    StepIndex = ex.StepIndex,
-                    CommandType = ex.CommandType,
-                    Checkpoint = ex.Checkpoint,
-                    Attempt = ex.Attempt,
-                    Message = ex.Message,
-                    MessageKey = ex.MessageKey,
-                    MessageArguments = ex.MessageArguments
-                }
-            };
-        }
-        catch (Exception ex)
-        {
-            executionSession.MarkFailed(executedStepCount, lastCompletedStepIndex, ex.Message);
-            var currentProgress = executionSession.GetSnapshot();
-            return new ScriptExecutionResult
-            {
-                Status = ScriptExecutionStatus.Failed,
-                ExecutedStepCount = executedStepCount,
-                LastCompletedStepIndex = lastCompletedStepIndex,
-                Exception = ex,
-                FinalProgress = currentProgress,
-                Failure = new ScriptExecutionFailureDetails
-                {
-                    StepIndex = currentProgress.CurrentStepIndex,
-                    CommandType = currentProgress.CurrentCommandType,
-                    Checkpoint = currentProgress.CurrentCheckpoint,
-                    Attempt = currentProgress.CurrentAttempt,
-                    Message = ex.Message,
-                    MessageKey = ex.Data["LocalizationKey"] as string ?? string.Empty,
-                    MessageArguments = ex.Data["LocalizationArguments"] as object?[] ?? []
-                }
+                Failure = failure
             };
         }
         finally

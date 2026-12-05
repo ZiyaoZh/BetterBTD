@@ -5,6 +5,7 @@ using System.Threading.Channels;
 using BetterBTD.Core.AutoTasks.Runtime;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.ScriptExecution;
+using BetterBTD.Services.Diagnostics;
 
 namespace BetterBTD.Services.Tasks.AutoTasks;
 
@@ -188,6 +189,9 @@ public sealed class NavigationObservationService : INavigationObservationService
 
     private async Task CaptureAndPublishAsync(CancellationToken cancellationToken)
     {
+        // Subscribers can still be acting on A while this producer recognizes B.
+        using var observationScope = ExecutionObservationScope.Begin(
+            ExecutionObservationScope.Current is not null, isolated: true);
         GameUiSnapshot snapshot;
         try
         {
@@ -225,10 +229,10 @@ public sealed class NavigationObservationService : INavigationObservationService
             }, _timeProvider.GetUtcNow());
         }
 
-        Publish(snapshot);
+        Publish(snapshot, observationScope?.GetEvidence());
     }
 
-    private void Publish(GameUiSnapshot snapshot)
+    private void Publish(GameUiSnapshot snapshot, ExecutionObservationScope.Evidence? evidence)
     {
         lock (_syncRoot)
         {
@@ -236,7 +240,10 @@ public sealed class NavigationObservationService : INavigationObservationService
                 return;
 
             var sequence = ++_nextObservationSequence;
-            var observation = new NavigationObservation(sequence, snapshot.CapturedAt, snapshot);
+            var observation = new NavigationObservation(sequence, snapshot.CapturedAt, snapshot)
+            {
+                FrameEvidence = evidence
+            };
             _latestObservation = observation;
             _diagnostics = _diagnostics with
             {
@@ -282,6 +289,8 @@ public sealed class NavigationObservationService : INavigationObservationService
     {
         lock (_syncRoot)
         {
+            if (_latestObservation?.FrameEvidence is not null)
+                _latestObservation = _latestObservation with { FrameEvidence = null };
             _diagnostics = _diagnostics with
             {
                 IsRunning = false,

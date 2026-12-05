@@ -341,11 +341,14 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <TextBlock Grid.Row="0"
-                           Style="{StaticResource CardTitleTextStyle}"
-                           Text="{Binding OutputTitle}"
-                           HorizontalAlignment="Left"
-                           TextAlignment="Left" />
+                <StackPanel Orientation="Horizontal">
+                    <TextBlock Style="{StaticResource CardTitleTextStyle}" Margin="0,0,12,0" VerticalAlignment="Center" Text="{Binding OutputTitle}" />
+                    <ui:Button HorizontalAlignment="Left" Margin="0,4,0,0"
+                                   Content="{Binding FailureArtifacts.Label}"
+                                   Command="{Binding FailureArtifacts.OpenCommand}"
+                                   ToolTip="{Binding FailureArtifacts.DirectoryPath}"
+                                   Visibility="{Binding FailureArtifacts.IsVisible, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </StackPanel>
 
                 <TextBox x:Name="LogTextBox"
                          Grid.Row="1"

@@ -478,6 +478,9 @@ public sealed class AutoTaskFailureDetails
 
 public sealed class AutoTaskExecutionResult
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? FailureArtifactDirectory { get; internal set; }
+
     public required AutoTaskExecutionStatus Status { get; init; }
 
     public required AutoTaskProgressSnapshot FinalProgress { get; init; }

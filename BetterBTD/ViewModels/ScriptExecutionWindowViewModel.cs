@@ -246,6 +246,7 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
 
     public void MarkStarting(int startStepIndex)
     {
+        FailureArtifacts.DirectoryPath = null;
         BeginAcceptingProgressSnapshots();
         _activeStartStepIndex = NormalizeStepIndex(startStepIndex);
         ResetDisplayedLogs();
@@ -336,10 +337,13 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
         AppendProgressLog(snapshot);
     }
 
+    public FailureArtifactLink FailureArtifacts { get; } = new();
+
     public void ApplyResult(ScriptExecutionResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
 
+        FailureArtifacts.DirectoryPath = result.Failure?.ArtifactDirectory;
         StopAcceptingProgressSnapshots();
         IsRunning = false;
         UpdateStepsFromResult(result);

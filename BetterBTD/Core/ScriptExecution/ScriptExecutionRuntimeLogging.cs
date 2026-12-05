@@ -57,6 +57,40 @@ public sealed class ScriptExecutionRuntimeLogger : IDisposable
         Log(ScriptExecutionRuntimeLogLevel.Error, category, message, aggregationKey, replaceExisting);
     }
 
+    internal void ArchiveFailure(
+        ExecutionObservationScope observation,
+        ScriptExecutionFailureDetails failure,
+        ScriptExecutionProgressSnapshot progress,
+        Exception exception)
+    {
+        try
+        {
+            var logDirectory = Path.GetDirectoryName(FilePath) ?? throw new IOException("Runtime log directory is missing.");
+            var directory = Path.Combine(logDirectory, $"Error_{DateTime.Now:HHmmss_fff}_{Guid.NewGuid():N}");
+            Directory.CreateDirectory(directory);
+            var metadata = observation.WriteTo(directory);
+            File.WriteAllText(Path.Combine(directory, "script.log"), $"""
+                Script: {progress.SourceFilePath}
+                RuntimeLog: {FilePath}
+                StepIndex: {failure.StepIndex}
+                Command: {failure.CommandType}
+                Checkpoint: {failure.Checkpoint}
+                Attempt: {failure.Attempt}
+                Message: {failure.Message}
+                ObservationTiming: Last observation of the failed instruction
+                {metadata}
+
+                {exception}
+                """);
+            failure.ArtifactDirectory = directory;
+            Info(ScriptExecutionRuntimeLogCategory.Session, $"Failure artifacts: {directory}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            System.Diagnostics.Debug.WriteLine($"Script failure archive could not be written: {ex}");
+        }
+    }
+
     public ScriptExecutionPollingLogScope CreatePollingScope(
         string operationKey,
         string description,

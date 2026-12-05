@@ -1,5 +1,7 @@
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.GameElements;
+using BetterBTD.Models.ScriptExecution;
+using BetterBTD.Services.Diagnostics;
 using BetterBTD.Services.Tasks.AutoTasks;
 using OpenCvSharp;
 
@@ -50,6 +52,66 @@ public sealed class AutoTaskFailureArtifactServiceTests
     }
 
     [Fact]
+    public async Task WriteAsync_SavesRecognitionPixelsEvenWhenCaptureHasAdvanced()
+    {
+        var userRoot = CreateTemporaryDirectory();
+        var service = new AutoTaskFailureArtifactService(userRoot, TimeProvider.System, CreateTestFrame);
+        using var observation = ExecutionObservationScope.Begin(true);
+        Assert.NotNull(observation);
+        using var recognized = new Mat(4, 5, MatType.CV_8UC3, new Scalar(31, 42, 53));
+        observation.Capture(recognized, 41, DateTimeOffset.UtcNow);
+        var result = CreateFailedResult();
+        try
+        {
+            await service.WriteAsync(result);
+
+            var directory = Assert.IsType<string>(result.FailureArtifactDirectory);
+            using var saved = Cv2.ImRead(Path.Combine(directory, "observation.png"));
+            Assert.Equal(recognized.Size(), saved.Size());
+            Assert.Equal(0d, Cv2.Norm(recognized, saved, NormTypes.INF));
+            using var latest = Cv2.ImRead(Path.Combine(directory, "game.png"));
+            Assert.NotEqual(latest.Size(), saved.Size());
+            Assert.Contains("SourceFrameSequence=41", await File.ReadAllTextAsync(Path.Combine(directory, "task.log")));
+        }
+        finally
+        {
+            Directory.Delete(userRoot, recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task WriteAsync_UsesNestedScriptArchiveAndPreservesItsObservation()
+    {
+        var userRoot = CreateTemporaryDirectory();
+        var directory = Directory.CreateDirectory(Path.Combine(userRoot, "script")).FullName;
+        var service = new AutoTaskFailureArtifactService(userRoot, TimeProvider.System, CreateTestFrame);
+        var result = CreateFailedResult(new ScriptExecutionResult
+        {
+            Status = ScriptExecutionStatus.Failed,
+            ExecutedStepCount = 0,
+            LastCompletedStepIndex = -1,
+            Failure = new ScriptExecutionFailureDetails { ArtifactDirectory = directory }
+        });
+        try
+        {
+            var imagePath = Path.Combine(directory, "observation.png");
+            using var scriptFrame = CreateTestFrame();
+            Assert.True(Cv2.ImWrite(imagePath, scriptFrame));
+            var original = await File.ReadAllBytesAsync(imagePath);
+            await service.WriteAsync(result);
+
+            Assert.Equal(directory, result.FailureArtifactDirectory);
+            Assert.Equal(original, await File.ReadAllBytesAsync(imagePath));
+            Assert.Equal(Path.Combine(directory, "task.log"),
+                Assert.Single(Directory.GetFiles(userRoot, "task.log", SearchOption.AllDirectories)));
+        }
+        finally
+        {
+            Directory.Delete(userRoot, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task WriteAsync_WhenFrameIsUnavailable_StillWritesFailureLog()
     {
         var userRoot = CreateTemporaryDirectory();
@@ -73,7 +135,7 @@ public sealed class AutoTaskFailureArtifactServiceTests
         }
     }
 
-    private static AutoTaskExecutionResult CreateFailedResult()
+    private static AutoTaskExecutionResult CreateFailedResult(ScriptExecutionResult? scriptFailure = null)
     {
         return new AutoTaskExecutionResult
         {
@@ -90,6 +152,7 @@ public sealed class AutoTaskFailureArtifactServiceTests
             },
             Failure = new AutoTaskFailureDetails
             {
+                ScriptFailure = scriptFailure,
                 Phase = AutoTaskPhase.PreparingStage,
                 UiState = GameUiStateId.Loading,
                 Checkpoint = "StuckUiRecovery",

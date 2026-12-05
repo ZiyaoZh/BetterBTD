@@ -1,3 +1,5 @@
+using BetterBTD.Services.Diagnostics;
+
 namespace BetterBTD.Models.AutoTasks;
 
 public enum StageChallengeState
@@ -39,6 +41,8 @@ public sealed record NavigationObservation
     public DateTimeOffset CapturedAt { get; }
 
     public GameUiSnapshot Snapshot { get; }
+
+    internal ExecutionObservationScope.Evidence? FrameEvidence { get; init; }
 }
 
 public sealed record NavigationObservationDiagnostics

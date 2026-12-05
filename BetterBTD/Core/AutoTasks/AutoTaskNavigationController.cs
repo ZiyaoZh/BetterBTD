@@ -2,6 +2,7 @@ using BetterBTD.Core.AutoTasks.Runtime;
 using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.ScriptExecution;
+using BetterBTD.Services.Diagnostics;
 
 namespace BetterBTD.Core.AutoTasks;
 
@@ -95,6 +96,7 @@ public sealed class AutoTaskNavigationController
                 .GetAsyncEnumerator(cancellationToken);
             while (await subscription.MoveNextAsync().ConfigureAwait(false))
             {
+                ExecutionObservationScope.Current?.UseEvidence(subscription.Current.FrameEvidence);
                 var result = await ProcessObservationAsync(
                         subscription.Current,
                         scriptFilePath,

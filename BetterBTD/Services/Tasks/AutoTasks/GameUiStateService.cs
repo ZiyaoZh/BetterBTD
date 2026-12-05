@@ -1,4 +1,5 @@
 using Btd6.AutoVision;
+using BetterBTD.Services.Diagnostics;
 using BetterBTD.Core.AutoTasks.Runtime;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Services.Start.Capture;
@@ -29,6 +30,7 @@ public sealed class GameUiStateService : IGameUiStateService
             cancellationToken.ThrowIfCancellationRequested();
             if (!GameCaptureService.Instance.TryCaptureFrame(out var frame, out var sequence, out var capturedAt))
             {
+                ExecutionObservationScope.Current?.FrameUnavailable();
                 AutoVisionFrames.ResetObservation();
                 _latest = null;
                 return Task.FromResult(new GameUiSnapshot { Summary = "No fresh game frame." });
@@ -36,13 +38,17 @@ public sealed class GameUiStateService : IGameUiStateService
 
             using (frame)
             {
+                var debug = ExecutionObservationScope.Current;
+                debug?.Capture(frame, sequence, capturedAt);
                 if (_latest?.SourceFrameSequence == sequence)
                 {
+                    debug?.Describe(_latest.Summary);
                     return Task.FromResult(_latest);
                 }
 
                 var vision = AutoVisionFrames.Observe(frame, sequence);
                 _latest = Observe(vision, sequence, capturedAt);
+                debug?.Describe(_latest.Summary);
                 return Task.FromResult(_latest);
             }
         }

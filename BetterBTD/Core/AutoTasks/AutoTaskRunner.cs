@@ -5,6 +5,8 @@ using BetterBTD.Models.GameElements;
 using BetterBTD.Models.ScriptExecution;
 using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Services.Tasks.AutoTasks;
+using BetterBTD.Services.Diagnostics;
+using BetterBTD.Services.Settings;
 
 namespace BetterBTD.Core.AutoTasks;
 
@@ -81,6 +83,7 @@ public sealed class AutoTaskRunner
         }
 
         var runtimeServices = options.RuntimeServices ?? _defaultRuntimeServices;
+        using var observationScope = ExecutionObservationScope.Begin(ConfigurationService.Instance.Current.DebugModeEnabled);
         var result = await ExecuteCoreAsync(request, options, runtimeServices, cancellationToken)
             .ConfigureAwait(false);
 
@@ -158,6 +161,7 @@ public sealed class AutoTaskRunner
                     }
 
                     lastNavigationSequence = observation.Sequence;
+                    ExecutionObservationScope.Current?.UseEvidence(observation.FrameEvidence);
                     return observation.Snapshot;
                 }
 
@@ -169,6 +173,7 @@ public sealed class AutoTaskRunner
                 cancellationToken.ThrowIfCancellationRequested();
 
                 state.IncrementLoopIteration();
+                ExecutionObservationScope.Current?.Reset($"CaptureUiState (iteration {state.LoopIteration})");
                 session.MarkLoopIteration(state.LoopIteration);
 
                 await session

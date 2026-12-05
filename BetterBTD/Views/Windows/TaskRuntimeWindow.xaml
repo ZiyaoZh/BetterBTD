@@ -401,12 +401,14 @@
                                Margin="0,8,0,0"
                                Foreground="{DynamicResource TextFillColorTertiaryBrush}"
                                Text="{Binding ActivityStatusLabel}" />
-                    <TextBlock Grid.Row="2"
-                               Grid.Column="1"
-                               Margin="0,8,0,0"
-                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                               Text="{Binding ActivityStatusText}"
-                               TextWrapping="Wrap" />
+                    <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,8,0,0">
+                        <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding ActivityStatusText}" TextWrapping="Wrap" />
+                        <ui:Button HorizontalAlignment="Left" Margin="0,4,0,0"
+                                   Content="{Binding FailureArtifacts.Label}"
+                                   Command="{Binding FailureArtifacts.OpenCommand}"
+                                   ToolTip="{Binding FailureArtifacts.DirectoryPath}"
+                                   Visibility="{Binding FailureArtifacts.IsVisible, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    </StackPanel>
                 </Grid>
             </Grid>
         </Grid>

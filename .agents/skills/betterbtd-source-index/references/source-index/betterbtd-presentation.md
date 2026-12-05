@@ -14,7 +14,7 @@ WPF pages, windows, controls, ViewModels, and presentation support.
 
 | Directory | Files |
 | --- | ---: |
-| `BetterBTD/ViewModels` | 15 |
+| `BetterBTD/ViewModels` | 16 |
 | `BetterBTD/Views/Behavior` | 1 |
 | `BetterBTD/Views/Controls` | 4 |
 | `BetterBTD/Views/Controls/ChildSession` | 1 |
@@ -46,6 +46,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [Btd6SaveViewerWindowViewModel.cs](../../../../../BetterBTD/ViewModels/Btd6SaveViewerWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: Btd6SaveViewerWindowViewModel |
 | [ChildSessionWindowViewModel.cs](../../../../../BetterBTD/ViewModels/ChildSessionWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: ChildSessionWindowViewModel |
 | [CollectionScriptBindingWindowViewModel.cs](../../../../../BetterBTD/ViewModels/CollectionScriptBindingWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: CollectionScriptBindingWindowViewModel, CollectionScriptBindingModeViewModel, CollectionScriptBindingRowViewModel, CollectionScriptChoiceViewModel |
+| [FailureArtifactLink.cs](../../../../../BetterBTD/ViewModels/FailureArtifactLink.cs) | Page, window, and tool binding state and commands; primary symbols: FailureArtifactLink |
 | [KeyBindingsPageViewModel.cs](../../../../../BetterBTD/ViewModels/KeyBindingsPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: KeyBindingsSettingsPageViewModel, KeyBindingsPageViewModel |
 | [MainWindowViewModel.cs](../../../../../BetterBTD/ViewModels/MainWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: MainWindowViewModel |
 | [MyScriptsPageViewModel.cs](../../../../../BetterBTD/ViewModels/MyScriptsPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: MyScriptsPageViewModel, ManagedScriptListItemViewModel |

@@ -1,4 +1,7 @@
+using System.IO;
 using BetterBTD.Core.GameControl;
+using BetterBTD.Services.Diagnostics;
+using OpenCvSharp;
 using BetterBTD.Core.ScriptExecution;
 using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Models.ScriptEditor;
@@ -190,12 +193,58 @@ public sealed class ScriptTaskFlowExecutorGameControlTests
         Assert.Empty(failure.MessageArguments);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task DebugArchive_UsesScriptScopeAndIgnoresFramesFromParent(bool debugEnabled)
+    {
+        using var parent = ExecutionObservationScope.Begin(enabled: true, isolated: true);
+        Assert.NotNull(parent);
+        using var frame = new Mat(2, 2, MatType.CV_8UC3, Scalar.White);
+        parent.Capture(frame, 42, DateTimeOffset.UtcNow);
+
+        var instruction = new ScriptInstructionDocument
+        {
+            CommandType = ScriptCommandType.Wait.ToString(),
+            WaitMode = WaitModeType.CoordinateColor.ToString(),
+            WaitColorHex = "invalid-color"
+        };
+        var result = await ExecuteSingleInstructionAsync(instruction, new NullScriptCaptureService(), debugEnabled);
+
+        Assert.Equal(ScriptExecutionStatus.Failed, result.Status);
+        var failure = Assert.IsType<ScriptExecutionFailureDetails>(result.Failure);
+        Assert.Same(parent, ExecutionObservationScope.Current);
+        Assert.Equal(42L, parent.GetEvidence()?.Sequence);
+        if (!debugEnabled)
+        {
+            Assert.Null(failure.ArtifactDirectory);
+            return;
+        }
+
+        var directory = Assert.IsType<string>(failure.ArtifactDirectory);
+        var logPath = Path.Combine(directory, "script.log");
+        try
+        {
+            var log = File.ReadAllText(logPath);
+            Assert.Contains("Checkpoint: WaitColorHex", log);
+            Assert.Contains("ObservationStep=Step 1 (Wait)", log);
+            Assert.Contains("No observation in this step", log);
+            Assert.False(File.Exists(Path.Combine(directory, "observation.png")));
+        }
+        finally
+        {
+            File.Delete(logPath);
+            Directory.Delete(directory);
+        }
+    }
+
     private static Task<ScriptExecutionResult> ExecuteSingleInstructionAsync(
         ScriptInstructionDocument instruction,
-        IScriptCaptureService capture)
+        IScriptCaptureService capture,
+        bool debugEnabled = false)
     {
         var taskFlow = ScriptTaskFlowService.Instance.Build(new ScriptDocument { Instructions = [instruction] });
-        return new ScriptTaskFlowExecutor(new GameControlLeaseCoordinator()).ExecuteAsync(
+        return new ScriptTaskFlowExecutor(new GameControlLeaseCoordinator(), () => debugEnabled).ExecuteAsync(
             taskFlow,
             new ScriptExecutionOptions
             {

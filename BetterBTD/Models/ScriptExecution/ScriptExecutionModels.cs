@@ -339,6 +339,9 @@ public sealed class ScriptExecutionRuntimeLogEntry
 
 public sealed class ScriptExecutionFailureDetails
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? ArtifactDirectory { get; internal set; }
+
     public int StepIndex { get; init; } = -1;
 
     public string CommandType { get; init; } = string.Empty;

@@ -1,7 +1,9 @@
 using BetterBTD.Core.AutoTasks.Runtime;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.ScriptExecution;
+using BetterBTD.Services.Diagnostics;
 using BetterBTD.Services.Tasks.AutoTasks;
+using OpenCvSharp;
 
 namespace BetterBTD.Tests.AutoTasks;
 
@@ -29,6 +31,34 @@ public sealed class NavigationObservationServiceTests
         for (var index = 0; index < firstObservations.Count; index++)
         {
             Assert.Same(firstObservations[index], secondObservations[index]);
+        }
+    }
+
+    [Fact]
+    public async Task DebugFrames_StayWithTheirPublishedObservations()
+    {
+        using var scope = ExecutionObservationScope.Begin(true);
+        Assert.NotNull(scope);
+        var service = CreateService(new IncrementingGameUiStateService((sequence, capturedAt) =>
+        {
+            using var frame = new Mat(2, 3, MatType.CV_8UC1, new Scalar(sequence % 256));
+            ExecutionObservationScope.Current?.Capture(frame, sequence, capturedAt);
+        }));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await using var subscription = service.SubscribeAsync(timeout.Token).GetAsyncEnumerator(timeout.Token);
+        var observationsTask = ReadAsync(subscription, 2);
+        service.Start(timeout.Token);
+        var observations = await observationsTask;
+        await service.StopAsync();
+
+        Assert.Null(scope.GetEvidence());
+        Assert.Null(service.LatestObservation?.FrameEvidence);
+        foreach (var observation in observations)
+        {
+            var evidence = Assert.IsType<ExecutionObservationScope.Evidence>(observation.FrameEvidence);
+            Assert.Equal(observation.Snapshot.SourceFrameSequence, evidence.Sequence);
+            Assert.Equal(observation.CapturedAt, evidence.CapturedAt);
+            Assert.All(Assert.IsType<byte[]>(evidence.Pixels), pixel => Assert.Equal((byte)(evidence.Sequence % 256), pixel));
         }
     }
 
@@ -167,7 +197,7 @@ public sealed class NavigationObservationServiceTests
         return observations;
     }
 
-    private sealed class IncrementingGameUiStateService : IGameUiStateService
+    private sealed class IncrementingGameUiStateService(Action<int, DateTimeOffset>? observe = null) : IGameUiStateService
     {
         private int _captureCount;
 
@@ -177,9 +207,12 @@ public sealed class NavigationObservationServiceTests
         {
             cancellationToken.ThrowIfCancellationRequested();
             var captureCount = Interlocked.Increment(ref _captureCount);
+            var capturedAt = DateTimeOffset.UtcNow;
+            observe?.Invoke(captureCount, capturedAt);
             return Task.FromResult(new GameUiSnapshot
             {
-                CapturedAt = DateTimeOffset.UtcNow,
+                CapturedAt = capturedAt,
+                SourceFrameSequence = captureCount,
                 State = captureCount % 2 == 0 ? GameUiStateId.MainMenu : GameUiStateId.InLevel
             });
         }

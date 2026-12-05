@@ -325,10 +325,13 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
         StatusText = BuildUiInfoText(observation.Snapshot);
     }
 
+    public FailureArtifactLink FailureArtifacts { get; } = new();
+
     public void ApplyResult(AutoTaskExecutionResult result)
     {
         ArgumentNullException.ThrowIfNull(result);
 
+        FailureArtifacts.DirectoryPath = result.FailureArtifactDirectory;
         StopAcceptingProgressSnapshots();
         StopObservingNavigationSnapshots();
         IsRunning = false;
