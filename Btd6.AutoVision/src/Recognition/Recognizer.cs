@@ -105,6 +105,7 @@ internal sealed class Recognizer
 {
     private const int Magic = 0x32564442;
     private readonly Profile[] profiles;
+    private readonly Profile raceIcon;
     private readonly Profile[] currentMapProfiles;
     private readonly Profile[] resultProfiles;
     private readonly Profile playerLevelUp;
@@ -144,6 +145,8 @@ internal sealed class Recognizer
             var controls = definition.Controls.Select(c => new Control(c, c.Bounds.Offsets())).ToArray();
             return new Profile(definition, definition.Name ?? definition.Screen, anchors, controls, samples[i]);
         }).ToArray();
+        raceIcon = profiles.Single(p => p.Definition.Key == "home_race");
+        profiles = profiles.Where(p => p != raceIcon).ToArray();
         heroProfiles = profiles.Where(p => p.Definition.Screen == "heroes").ToArray();
         heroTitles = JsonSerializer.Deserialize<Dictionary<string, byte[]>>(File.ReadAllBytes(
             Path.Combine(Path.GetDirectoryName(configPath)!, "hero-titles.json")))!;
@@ -360,6 +363,8 @@ internal sealed class Recognizer
                 (best.Id != "maps" || !GamePages.Maps.IsPlaceholder(control.Definition)))
                 visible.Add(control.Definition);
         }
+        if (best.Id == "home" && LocateRaceIcon(bitmap, frame) is { } race)
+            visible.Add(race);
         if (GamePages.Find(best.Id) is RewardPage reward)
             return reward.Read(bitmap, best.Profile.Name, visible);
         if (best.Id == "heroes" && HeroSelection.Locate(bitmap, best.Profile.Definition.Key == "heroes_fresh") is { } heroes)
@@ -381,6 +386,34 @@ internal sealed class Recognizer
             return new Detection(owner, best.Profile.Name, visible.ToArray(), popup.Id);
         }
         return new Detection(best.Id, best.Profile.Name, visible.ToArray());
+    }
+
+    private VisualControl? LocateRaceIcon(Bitmap bitmap, byte[] frame)
+    {
+        const int slotPitch = 142;
+        var control = raceIcon.Controls.Single().Definition;
+        var offsets = raceIcon.Anchors.Single().Offsets;
+        // The event slots are spaced by a fractional number of feature rows.
+        byte[][] frames = [frame, FrameFeatures.Read(bitmap, -6), FrameFeatures.Read(bitmap, 6)];
+        double best = raceIcon.Definition.Limit;
+        VisualControl? match = null;
+        for (int y = control.Bounds.Y % slotPitch; y + control.Bounds.H <= Area.ReferenceHeight; y += slotPitch)
+        {
+            int row = (int)Math.Round((y - control.Bounds.Y) * (double)FrameFeatures.Height / Area.ReferenceHeight);
+            int shift = row * FrameFeatures.Width * 3;
+            foreach (var candidate in frames)
+            foreach (var sample in raceIcon.Samples)
+            {
+                int index = 0;
+                double distance = Distance(candidate, sample, offsets, ref index, shift);
+                if (distance < best)
+                {
+                    best = distance;
+                    match = control with { Bounds = control.Bounds with { Y = y } };
+                }
+            }
+        }
+        return match;
     }
 
     private Detection ReadHeroes(byte[] frame, VisualControl? back, VisualControl[] controls)

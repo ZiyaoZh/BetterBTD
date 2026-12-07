@@ -12,7 +12,7 @@ internal sealed class BattlePage() : GamePage("battle")
             new Button("towerCard", "猴子卡"), new Button("placedTower", "已放置的猴子"),
             new Button("obstacle", "地图机关"), new Button("placeTower", "放置位置"),
             new Counter("lives", BattleNumbers.Lives), new Counter("cash", BattleNumbers.Cash), new RoundCounter(),
-            new Button("powers", "力量"), new Button("upgrade", "升级"), new Button("balloonPanel", "气球面板"),
+            new Button("nextRound", "下一回合"), new Button("powers", "力量"), new Button("upgrade", "升级"), new Button("balloonPanel", "气球面板"),
             new Button("regularTowers", "常规猴子栏"), new Button("sell", "出售"),
             new Button("targeting", "攻击优先级"), new Button("towerInfo", "塔信息"),
             new UpgradeButton("topPath", "上路升级"), new UpgradeButton("middlePath", "中路升级"),
@@ -37,7 +37,7 @@ internal sealed class BattlePage() : GamePage("battle")
         if (template is null)
             battle = BattleHud.Recognize(bitmap);
         else if (profile?.Key is "tower" or "tower_left" && BattleHud.Recognize(bitmap) is { } hud &&
-            hud.Controls.Any(c => c.Label == "力量"))
+            hud.Controls.Any(c => c.Label is "力量" or "下一回合"))
             battle = hud with { Controls = [.. hud.Controls, .. template.Controls.Where(IsSinglePlayerPanelControl)] };
         else
             battle = BattleHud.AddPanelControls(bitmap, template,

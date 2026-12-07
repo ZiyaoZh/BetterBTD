@@ -18,6 +18,7 @@ internal static class GamePages
     public static IReadOnlyList<GamePage> All { get; } =
         [new BasicPage("welcome", new Button("start", "开始")), new BasicPage("loading"),
             new BasicPage("mail", new Button("back", "返回"), new Button("redeem", "兑换代码")),
+            new BasicPage("event_race", new Button("back", "返回"), new Button("start", "竞速！")),
             new BasicPage("bloons_tube", new Button("close", "关闭")), Home, new HeroesPage(), Maps, DifficultyPicker, .. Modes, Battle, Pause,
             new VictoryStatsPage(), new VictoryRewardsPage(), new GameOverStatsPage(), new DefeatPage(),
             new MapReviewPage(), new RewardPage()];

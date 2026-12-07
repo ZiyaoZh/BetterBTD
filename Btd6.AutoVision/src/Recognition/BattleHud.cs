@@ -30,7 +30,7 @@ internal static class BattleHud
         if (Fraction(bitmap, CancelPlacementBackground, Orange) < 0.48 ||
             Fraction(bitmap, CancelPlacementGlyph, White) < 0.56 ||
             Fraction(bitmap, SidebarHeader, Green) < 0.55 ||
-            Fraction(bitmap, PanelIcon, Gold) < 0.45 ||
+            (Fraction(bitmap, PanelIcon, Gold) < 0.45 && !HasNextRound(bitmap)) ||
             ReadRoundButton(bitmap) is not { } round)
             return null;
 
@@ -43,6 +43,9 @@ internal static class BattleHud
         if (ReadPauseButton(bitmap) is not { } pause ||
             ReadRoundButton(bitmap) is not { } round)
             return null;
+
+        if (HasNextRound(bitmap))
+            return Standard(pause, new VisualControl("下一回合", PanelButton, null), round);
 
         if (Fraction(bitmap, SidebarHeader, Green) >= 0.55 && Fraction(bitmap, PanelIcon, Gold) >= 0.45)
         {
@@ -88,14 +91,20 @@ internal static class BattleHud
     {
         bool shiftedLeftHud = HasHeart(bitmap, LeftHudShift);
         int leftShift = shiftedLeftHud ? LeftHudShift : 0;
-        bool normalGear = HasGear(bitmap, GearIcon);
-        bool shiftedGear = HasGear(bitmap, ShiftedGearIcon);
+        var pause = ReadPauseButton(bitmap);
+        bool normalGear = pause?.Bounds == PauseButton;
+        bool shiftedGear = pause?.Bounds == ShiftedPauseButton;
         var controls = battle.Controls.ToList();
+        if (HasNextRound(bitmap))
+        {
+            controls.RemoveAll(c => c.Label is "力量" or "气球面板" or "下一回合");
+            controls.Add(new VisualControl("下一回合", PanelButton, null));
+        }
         bool hasLives = shiftedLeftHud || HasHeart(bitmap, 0);
         bool hasCash = Fraction(bitmap, new Area(272 + leftShift, 10, 68, 56), Gold) >= 0.44;
         BattleNumbers.Append(bitmap, controls, leftShift, shiftedGear ? UpgradePanelWidth : 0,
             hasLives, hasCash, normalGear || shiftedGear);
-        if (controls.Any(c => c.Label == "力量") && Fraction(bitmap, SidebarHeader, Green) >= 0.55)
+        if (controls.Any(c => c.Label is "力量" or "下一回合") && Fraction(bitmap, SidebarHeader, Green) >= 0.55)
             controls.Add(new VisualControl("升级", UpgradeButton, null));
 
         if (shiftedLeftHud)
@@ -176,6 +185,13 @@ internal static class BattleHud
 
     private static VisualControl? ReadPauseButton(Bitmap bitmap, bool allowObscuredGear = false)
     {
+        if (HasNextRound(bitmap))
+        {
+            if (HasCooldown(bitmap, GearIcon))
+                return new VisualControl("暂停", PauseButton, null);
+            if (HasCooldown(bitmap, ShiftedGearIcon))
+                return new VisualControl("暂停", ShiftedPauseButton, null);
+        }
         if (HasGear(bitmap, GearIcon))
             return new VisualControl("暂停", PauseButton, null);
         if (HasGear(bitmap, ShiftedGearIcon))
@@ -184,6 +200,19 @@ internal static class BattleHud
         if (allowObscuredGear && Fraction(bitmap, GearIcon, Cyan) >= 0.40)
             return new VisualControl("暂停", PauseButton, null);
         return null;
+    }
+
+    private static bool HasNextRound(Bitmap bitmap) =>
+        Fraction(bitmap, PanelIcon, c => c.R > 200 && c.G is > 40 and < 155 && c.B < 55) >= 0.48 &&
+        Fraction(bitmap, new Area(1678, 985, 28, 32), White) >= 0.72 &&
+        Fraction(bitmap, new Area(1727, 1029, 10, 10), White) >= 0.72;
+
+    private static bool HasCooldown(Bitmap bitmap, Area gear)
+    {
+        // The last slice of the clockwise overlay remains just left of twelve o'clock.
+        var top = new Area(gear.X + 17, gear.Y + 1, 9, 12);
+        return Fraction(bitmap, gear, Cyan) >= 0.12 && Fraction(bitmap, top,
+            c => c.R is >= 175 and <= 225 && c.G is >= 95 and <= 145 && c.B is >= 112 and <= 152) >= 0.04;
     }
 
     private static bool HasGear(Bitmap bitmap, Area icon) =>

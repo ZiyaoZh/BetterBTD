@@ -44,11 +44,12 @@ internal sealed class GameOverStatsPage() : GamePage("freeplay_stats")
 
 internal sealed class DefeatPage() : GamePage("defeat")
 {
-    public override IReadOnlyList<GamePopup> Popups => [GamePopups.Restart, GamePopups.Continue, GamePopups.InsufficientFunds];
+    public override IReadOnlyList<GamePopup> Popups => [GamePopups.Restart, GamePopups.Continue, GamePopups.RetryRace, GamePopups.InsufficientFunds];
 
     public Button Home { get; } = new("home", "主页");
 
     protected override IReadOnlyList<GameControl> DefineControls() =>
         [Home, new Button("restart", "重新开始"), new Button("review", "浏览地图"),
-            new Button("continue", "继续")];
+            new Button("continue", "继续"), new Button("retryRace", "再比一次"),
+            new Button("racePass", "赛事通行证"), new Button("monkeyMoneyShop", "猴币商店")];
 }

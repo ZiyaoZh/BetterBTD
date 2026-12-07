@@ -43,6 +43,9 @@ internal sealed class NavigationGraph
         Edge("home", "play", "maps");
         Edge("home", "messages", "mail", EdgeUse.GoalAction);
         Edge("mail", "back", "home");
+        Edge("home", "race", "event_race", EdgeUse.GoalAction);
+        Edge("event_race", "back", "home");
+        ViaLoading(Edge("event_race", "start", "battle", EdgeUse.GoalAction));
         Edge("home", "tv", "bloons_tube", EdgeUse.GoalAction);
         Edge("bloons_tube", "close", "home");
         Opens(Edge("home", "exit", "home", EdgeUse.Manual), "exit_game_confirm");
@@ -92,7 +95,7 @@ internal sealed class NavigationGraph
         Edge("battle", "pause", "pause");
         Edge("battle", "returnToTowers", "battle");
         Edge("battle", "cancelPlacement", "battle");
-        foreach (var control in new[] { "roundControl", "powers", "regularTowers", "balloonPanel" })
+        foreach (var control in new[] { "roundControl", "nextRound", "powers", "regularTowers", "balloonPanel" })
             Edge("battle", control, "battle", EdgeUse.GoalAction);
         foreach (var control in new[] { "instaPanel", "instaCard", "towerCard", "placedTower", "placeTower",
             "topPath", "middlePath", "bottomPath", "targeting", "sell" })
@@ -113,6 +116,7 @@ internal sealed class NavigationGraph
         ViaLoading(Edge("defeat", "home", "home"));
         Edge("defeat", "review", "review", EdgeUse.GoalAction);
         Opens(Edge("defeat", "restart", "defeat", EdgeUse.Manual), "restart");
+        Opens(Edge("defeat", "retryRace", "defeat", EdgeUse.Manual), "race_retry_confirm");
         Opens(Edge("defeat", "continue", "defeat", EdgeUse.Manual), "continue_confirm", "monkey_money_insufficient");
         Return(Edge("review", "returnToResult", "victory", EdgeUse.Route, "defeat"));
     }
