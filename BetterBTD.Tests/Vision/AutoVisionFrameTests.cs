@@ -1,10 +1,43 @@
 using BetterBTD.Services.Tasks.CaptureAnalysis;
+using BetterBTD.Services.Start.Capture;
+using BetterBTD.Services.Diagnostics;
 using OpenCvSharp;
 
 namespace BetterBTD.Tests.Vision;
 
 public sealed class AutoVisionFrameTests
 {
+    [Fact]
+    public void FrameCopyIsSkippedOnlyForAnAlreadyObservedSequence()
+    {
+        using var source = new Mat(1, 1, MatType.CV_8UC1, Scalar.All(42));
+        var publishedAt = DateTimeOffset.UtcNow;
+        using var first = GameCaptureService.CopyForObservation(source, 1, publishedAt, null);
+        Assert.NotNull(first);
+        Assert.NotEqual(source.Data, first.Data);
+        for (var i = 0; i < 9; i++)
+            Assert.Null(GameCaptureService.CopyForObservation(source, 1, publishedAt, 1));
+
+        using var next = GameCaptureService.CopyForObservation(source, 2, publishedAt, 1);
+        Assert.NotNull(next);
+        Assert.Equal((byte)42, next.At<byte>(0, 0));
+    }
+
+    [Fact]
+    public void CachedObservationSuppliesEvidenceToANewDiagnosticScope()
+    {
+        using var source = new Mat(1, 1, MatType.CV_8UC1, Scalar.All(42));
+        using var scope = ExecutionObservationScope.Begin(true, isolated: true);
+        Assert.NotNull(scope);
+        var publishedAt = DateTimeOffset.UtcNow;
+        Assert.Null(GameCaptureService.CopyForObservation(source, 7, publishedAt, 7));
+        var evidence = scope.GetEvidence();
+        Assert.NotNull(evidence);
+        Assert.Equal(7, evidence.Sequence);
+        Assert.Equal(publishedAt, evidence.CapturedAt);
+        Assert.Equal(new byte[] { 42 }, evidence.Pixels);
+    }
+
     [Theory]
     [InlineData("insta-reward-zh.jpg", "skip_all")]
     [InlineData("insta-reward-en.jpg", "dismiss")]

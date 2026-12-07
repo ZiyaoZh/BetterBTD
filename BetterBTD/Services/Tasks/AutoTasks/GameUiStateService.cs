@@ -28,7 +28,7 @@ public sealed class GameUiStateService : IGameUiStateService
         lock (_syncRoot)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!GameCaptureService.Instance.TryCaptureFrame(out var frame, out var sequence, out var capturedAt))
+            if (!GameCaptureService.Instance.TryReadFrame(_latest?.SourceFrameSequence, out var frame, out var sequence, out var capturedAt))
             {
                 ExecutionObservationScope.Current?.FrameUnavailable();
                 AutoVisionFrames.ResetObservation();
@@ -39,13 +39,14 @@ public sealed class GameUiStateService : IGameUiStateService
             using (frame)
             {
                 var debug = ExecutionObservationScope.Current;
-                debug?.Capture(frame, sequence, capturedAt);
-                if (_latest?.SourceFrameSequence == sequence)
+                if (frame is null)
                 {
+                    ArgumentNullException.ThrowIfNull(_latest);
                     debug?.Describe(_latest.Summary);
                     return Task.FromResult(_latest);
                 }
 
+                debug?.Capture(frame, sequence, capturedAt);
                 var vision = AutoVisionFrames.Observe(frame, sequence);
                 _latest = Observe(vision, sequence, capturedAt);
                 debug?.Describe(_latest.Summary);

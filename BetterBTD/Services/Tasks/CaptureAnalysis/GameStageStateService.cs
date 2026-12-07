@@ -86,16 +86,14 @@ public sealed class GameStageStateService : IGameStageStateService
     public Task<GameStageStateSnapshot?> CaptureSnapshotAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!GameCaptureService.Instance.TryCaptureFrame(out var frame, out var sequence, out var capturedAt))
+        var vision = AutoVisionFrames.ReadLatest(out var capturedAt);
+        if (vision is null)
         {
             ExecutionObservationScope.Current?.FrameUnavailable();
             return Task.FromResult<GameStageStateSnapshot?>(null);
         }
 
-        using var captured = frame;
         var debug = ExecutionObservationScope.Current;
-        debug?.Capture(frame, sequence, capturedAt);
-        var vision = AutoVisionFrames.Read(frame, sequence);
         var snapshot = FromVision(vision, capturedAt);
         debug?.Describe($"{vision.Status} page={vision.PageId} popup={vision.PopupId} gold={snapshot.Gold} round={snapshot.Round} placing={snapshot.IsPlacingMonkey}");
         return Task.FromResult<GameStageStateSnapshot?>(snapshot);

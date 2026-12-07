@@ -1,4 +1,6 @@
 using Btd6.AutoVision;
+using BetterBTD.Services.Diagnostics;
+using BetterBTD.Services.Start.Capture;
 using OpenCvSharp;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -15,7 +17,7 @@ internal static class AutoVisionFrames
     private static long _sequence;
     private static VisionSnapshot? _last;
 
-    public static VisionSnapshot Read(Mat frame) => Read(frame, 0);
+    public static VisionSnapshot Read(Mat frame) => Analyze(frame, 0, false);
 
     public static void ResetObservation()
     {
@@ -30,7 +32,24 @@ internal static class AutoVisionFrames
 
     public static VisionSnapshot Observe(Mat frame, long sourceFrameSequence) => Analyze(frame, sourceFrameSequence, true);
 
-    public static VisionSnapshot Read(Mat frame, long sourceFrameSequence) => Analyze(frame, sourceFrameSequence, false);
+    public static VisionSnapshot? ReadLatest(out DateTimeOffset capturedAt)
+    {
+        lock (Gate)
+        {
+            if (!GameCaptureService.Instance.TryReadFrame(_sequence, out var frame, out var sequence, out capturedAt))
+                return null;
+            if (frame is null)
+                return _last;
+
+            using (frame)
+            {
+                ExecutionObservationScope.Current?.Capture(frame, sequence, capturedAt);
+                _last = Analyze(frame, sequence, false);
+                _sequence = sequence;
+                return _last;
+            }
+        }
+    }
 
     private static VisionSnapshot Analyze(Mat frame, long sourceFrameSequence, bool stabilize)
     {
@@ -38,8 +57,6 @@ internal static class AutoVisionFrames
         {
             if (stabilize && sourceFrameSequence <= _observationSequence && _observation is not null)
                 return _observation;
-            if (!stabilize && sourceFrameSequence > 0 && _sequence == sourceFrameSequence && _last is not null)
-                return _last;
 
             using var bgra = new Mat();
             var pixels = frame;
@@ -66,13 +83,7 @@ internal static class AutoVisionFrames
                 _observationSequence = sourceFrameSequence;
                 return _observation;
             }
-            var snapshot = Reader.Value.Read(bitmap);
-            if (sourceFrameSequence > _sequence)
-            {
-                _sequence = sourceFrameSequence;
-                _last = snapshot;
-            }
-            return snapshot;
+            return Reader.Value.Read(bitmap);
         }
     }
 }

@@ -281,7 +281,15 @@ public sealed class GameCaptureService
 
     public bool TryCaptureFrame(out Mat frame, out long frameSequence, out DateTimeOffset publishedAt)
     {
-        frame = null!;
+        var available = TryReadFrame(null, out var copy, out frameSequence, out publishedAt);
+        frame = copy!;
+        return available;
+    }
+
+    // On a cache hit the frame is still fresh, but no pixel copy is needed.
+    internal bool TryReadFrame(long? cachedSequence, out Mat? frame, out long frameSequence, out DateTimeOffset publishedAt)
+    {
+        frame = null;
         frameSequence = 0;
         publishedAt = default;
         int width;
@@ -311,11 +319,21 @@ public sealed class GameCaptureService
             width = latestFrame!.Width;
             height = latestFrame.Height;
             fingerprint = _latestFrameFingerprint;
-            frame = latestFrame.Clone();
+            frame = CopyForObservation(latestFrame, frameSequence, publishedAt, cachedSequence);
         }
 
         _diagnosticsService.RecordFrameServed(frameSequence, publishedAt, width, height, fingerprint);
         return true;
+    }
+
+    internal static Mat? CopyForObservation(Mat latest, long sequence, DateTimeOffset publishedAt, long? cachedSequence)
+    {
+        if (sequence != cachedSequence)
+            return latest.Clone();
+
+        // A diagnostic step can start after this frame was recognized.
+        ExecutionObservationScope.Current?.Capture(latest, sequence, publishedAt);
+        return null;
     }
 
     public bool TryCaptureFrame(out GameWindowInfo windowInfo, out Mat frame)
