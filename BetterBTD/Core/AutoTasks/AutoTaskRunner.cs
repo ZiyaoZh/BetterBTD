@@ -111,7 +111,6 @@ public sealed class AutoTaskRunner
         CancellationToken cancellationToken)
     {
         var strategy = _strategyRegistry.GetRequiredStrategy(request.Kind);
-        var state = new AutoTaskRuntimeState(request);
         var stuckUiTracker = ShouldTrackStuckUi(request.Kind)
             ? new AutoTaskStuckUiTracker(options.StuckUiTimeout)
             : null;
@@ -119,6 +118,10 @@ public sealed class AutoTaskRunner
         var session = new AutoTaskExecutionSession(
             string.IsNullOrWhiteSpace(request.Key) ? request.Kind.ToKey() : request.Key,
             request.Kind);
+        var state = new AutoTaskRuntimeState(request)
+        {
+            NavigationTargetSelected = (source, target) => session.UpdateUiSnapshot(source, navigationTarget: target)
+        };
         var navigationObservation = runtimeServices.NavigationObservation;
         IAsyncEnumerator<NavigationObservation>? navigationSnapshots = null;
         var lastNavigationSequence = navigationObservation?.LatestObservation?.Sequence ?? 0;

@@ -345,6 +345,8 @@ public sealed class AutoTaskProgressSnapshot
 
     public GameUiSnapshot? LastUiSnapshot { get; set; }
 
+    public Btd6.AutoVision.VisionControl? NavigationTarget { get; set; }
+
     public string CurrentCheckpoint { get; set; } = string.Empty;
 
     public int CurrentAttempt { get; set; }
@@ -378,6 +380,7 @@ public sealed class AutoTaskProgressSnapshot
             CompletedStageCount = CompletedStageCount,
             CurrentUiState = CurrentUiState,
             LastUiSnapshot = LastUiSnapshot,
+            NavigationTarget = NavigationTarget,
             CurrentCheckpoint = CurrentCheckpoint,
             CurrentAttempt = CurrentAttempt,
             IsPauseRequested = IsPauseRequested,
@@ -423,6 +426,8 @@ public sealed class AutoTaskExecutionResult
 
 public sealed class AutoTaskRuntimeState
 {
+    internal Action<GameUiSnapshot, Btd6.AutoVision.VisionControl>? NavigationTargetSelected { get; init; }
+
     private readonly Dictionary<string, object?> _properties = new(StringComparer.OrdinalIgnoreCase);
     private bool _isStageCompletionPending;
 

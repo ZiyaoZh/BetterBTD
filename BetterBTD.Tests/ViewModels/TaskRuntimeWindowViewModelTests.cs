@@ -2,6 +2,9 @@ using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.GameElements;
 using BetterBTD.Models.ScriptExecution;
 using BetterBTD.ViewModels;
+using BetterBTD.Services.Tasks.AutoTasks;
+using Btd6.AutoVision;
+using System.Text.Json;
 
 namespace BetterBTD.Tests.ViewModels;
 
@@ -178,13 +181,8 @@ public sealed class TaskRuntimeWindowViewModelTests
 
         viewModel.ApplyNavigationObservation(new NavigationObservation(1, capturedAt, snapshot));
 
-        Assert.Contains(LocalizationService.Instance.T("CaptureTest.GameUiState.InLevel"), viewModel.StatusText);
-        Assert.Contains("1234", viewModel.StatusText);
-        Assert.Contains("45", viewModel.StatusText);
-        Assert.Contains(LocalizationService.Instance.T("Tasks.Runtime.Status.RightUpgrade"), viewModel.StatusText);
-        Assert.DoesNotContain(LocalizationService.Instance.T("Tasks.Runtime.Status.LeftUpgrade"), viewModel.StatusText);
-        Assert.DoesNotContain("Internal recognition summary", viewModel.StatusText);
-        Assert.DoesNotContain("95%", viewModel.StatusText);
+        Assert.Equal(new[] { LocalizationService.Instance.T("CaptureTest.GameUiState.InLevel"), "—", "1234", "45",
+            LocalizationService.Instance.T("Tasks.Runtime.Right"), "2 / 1 / 0" }, viewModel.HudFields.Select(field => field.Value));
     }
 
     [Fact]
@@ -203,9 +201,7 @@ public sealed class TaskRuntimeWindowViewModelTests
 
         viewModel.ApplyNavigationObservation(new NavigationObservation(1, capturedAt, snapshot));
 
-        Assert.Contains(GameElementCatalog.GetMapDisplayName(GameMapType.MonkeyMeadow), viewModel.StatusText);
-        Assert.DoesNotContain("debug", viewModel.StatusText, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("99%", viewModel.StatusText);
+        Assert.Contains(viewModel.NavigationNodes, node => node.Label == GameElementCatalog.GetMapDisplayName(GameMapType.MonkeyMeadow));
     }
 
     [Fact]
@@ -226,7 +222,7 @@ public sealed class TaskRuntimeWindowViewModelTests
         };
         viewModel.ApplyNavigationObservation(
             new NavigationObservation(1, capturedAt, navigationSnapshot));
-        var expectedStatus = viewModel.StatusText;
+        var expectedFields = viewModel.HudFields;
 
         var scriptProgress = CreateProgressSnapshot(DateTimeOffset.UtcNow, completedStageCount: 0);
         scriptProgress.LastUiSnapshot = new GameUiSnapshot
@@ -242,10 +238,55 @@ public sealed class TaskRuntimeWindowViewModelTests
 
         viewModel.ApplyProgressSnapshot(scriptProgress);
 
-        Assert.Equal(expectedStatus, viewModel.StatusText);
-        Assert.Contains("4321", viewModel.StatusText);
-        Assert.Contains("67", viewModel.StatusText);
-        Assert.DoesNotContain("100", viewModel.StatusText);
+        Assert.Same(expectedFields, viewModel.HudFields);
+        Assert.Contains(expectedFields, field => field.Value == "4321");
+        Assert.Contains(expectedFields, field => field.Value == "67");
+    }
+
+    [Fact]
+    public void NavigationTree_KeepsTheSelectedMapVisibleAndDoesNotApplyOldTargetToAPopup()
+    {
+        var now = DateTimeOffset.UtcNow;
+        using var viewModel = CreateViewModel(new ManualTimeProvider(now));
+        var cards = Enumerable.Range(1, 6).Select(i => new VisionControl("map", $"Map {i}",
+            new System.Drawing.Rectangle(i * 48, 10, 40, 40), "available", true, default)).ToArray();
+        var maps = new VisionSnapshot("recognized", "maps", null, cards);
+        var source = GameUiStateService.Observe(maps, 1, now);
+        var progress = CreateProgressSnapshot(now, 0);
+        progress.LastUiSnapshot = source;
+        progress.NavigationTarget = cards[^1];
+
+        viewModel.ApplyProgressSnapshot(progress);
+
+        Assert.Equal(4, viewModel.NavigationNodes.Count);
+        Assert.Contains("Map 6", Assert.Single(viewModel.NavigationNodes, node => node.IsTarget).Label);
+
+        var popup = GameUiStateService.Observe(maps with { PopupId = "map_locked_notice" }, 2, now.AddSeconds(1));
+        viewModel.ApplyNavigationObservation(new NavigationObservation(2, popup.CapturedAt, popup));
+        viewModel.ApplyProgressSnapshot(progress);
+
+        Assert.Contains(LocalizationService.Instance.T("Tasks.Runtime.Page.map_locked_notice"), viewModel.NavigationRootText);
+        Assert.DoesNotContain(viewModel.NavigationNodes, node => node.IsTarget);
+    }
+
+    [Fact]
+    public void BattleHud_ReadsRoundLimitLivesAndClearsHiddenOrUnobservedDetails()
+    {
+        var now = DateTimeOffset.UtcNow;
+        using var viewModel = CreateViewModel(new ManualTimeProvider(now));
+        VisionControl Counter(string id, object? value) => new(id, null, default, "available", false,
+            JsonSerializer.SerializeToElement(value));
+        var battle = new VisionSnapshot("recognized", "battle", null,
+            [Counter("pause", null), Counter("lives", 0), Counter("round", new { current = 38, total = 80 })]);
+        var snapshot = GameUiStateService.Observe(battle, 1, now);
+        viewModel.ApplyNavigationObservation(new NavigationObservation(1, now, snapshot));
+        Assert.Equal(new[] { LocalizationService.Instance.T("Tasks.Runtime.Page.battle"), "0", "—", "38 / 80",
+            LocalizationService.Instance.T("Tasks.Runtime.Closed"), "—" }, viewModel.HudFields.Select(field => field.Value));
+
+        var switching = GameUiStateService.Observe(battle with { Status = "transitioning" }, 2, now.AddSeconds(1));
+        viewModel.ApplyNavigationObservation(new NavigationObservation(2, switching.CapturedAt, switching));
+        Assert.Empty(viewModel.NavigationNodes);
+        Assert.All(viewModel.HudFields.Skip(1), field => Assert.Equal("—", field.Value));
     }
 
     [Fact]

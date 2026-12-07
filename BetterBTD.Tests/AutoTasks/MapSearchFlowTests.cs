@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Text.Json;
 using Btd6.AutoVision;
+using BetterBTD.Core.AutoTasks;
 using BetterBTD.Core.AutoTasks.Strategies;
 using BetterBTD.Core.Simulator;
 using BetterBTD.Helpers;
@@ -38,13 +39,15 @@ public sealed class MapSearchFlowTests
     [Fact]
     public async Task HomePlay_UsesObservedBounds_AndDoesNotRepeatOnUnchangedPage()
     {
-        var (executor, state, dispatcher) = CreateNavigation();
+        var targets = new List<VisionControl>();
+        var (executor, state, dispatcher) = CreateNavigation(targetSelected: (_, target) => targets.Add(target));
         var play = new VisionControl("play", null, new Rectangle(400, 210, 100, 80), "available", true, default);
         var vision = new VisionSnapshot("recognized", "home", null, [play]);
         var first = GameUiStateService.Observe(vision, 10, DateTimeOffset.UtcNow);
         Assert.True((await executor.ExecuteAsync(state, first)).Succeeded);
         await executor.ExecuteAsync(state, first);
         await executor.ExecuteAsync(state, GameUiStateService.Observe(vision, 11, DateTimeOffset.UtcNow.AddSeconds(1)));
+        Assert.Same(play, Assert.Single(targets));
         var move = Assert.Single(dispatcher.Commands, command => command.Type == InputSimulationCommandType.MoveMouseToVirtualDesktop);
         Assert.Equal(450, move.X);
         Assert.Equal(250, move.Y);
@@ -82,7 +85,9 @@ public sealed class MapSearchFlowTests
     [Fact]
     public async Task StageEntry_RequiresMatchingMapCardAndBattleCapturedAfterModeInput()
     {
-        var (executor, state, dispatcher) = CreateNavigation(AutoTaskKind.GoldBalloon);
+        var session = new AutoTaskExecutionSession("gold-balloon", AutoTaskKind.GoldBalloon);
+        var (executor, state, dispatcher) = CreateNavigation(AutoTaskKind.GoldBalloon,
+            (source, target) => session.UpdateUiSnapshot(source, navigationTarget: target));
         state.SetProperty(GoldBalloonAutoTaskStateKeys.ResolvedScriptContext, new GoldBalloonAutoTaskScriptContext
         {
             Map = GameMapType.Logs, Difficulty = StageDifficulty.Easy, Mode = StageMode.Standard,
@@ -98,7 +103,14 @@ public sealed class MapSearchFlowTests
         Assert.False(GameUiActionExecutor.HasExpectedStage(state, GameUiStateService.Observe(battle, 2, at)));
 
         state.SetProperty(GoldBalloonAutoTaskStateKeys.FilterAttempt, new GoldBalloonFilterAttempt(1, at, "Resort"));
-        var select = await executor.ExecuteAsync(state, Search(2, at.AddSeconds(1), Card("Logs")));
+        var logs = Card("Logs");
+        var search = Search(2, at.AddSeconds(1), Card("Dark Castle"), logs);
+        var select = await executor.ExecuteAsync(state, search);
+        var progress = session.GetSnapshot();
+        Assert.Same(search, progress.LastUiSnapshot);
+        Assert.Same(logs, progress.NavigationTarget);
+        session.UpdateUiSnapshot(GameUiStateService.Observe(mode, 3, at.AddSeconds(2)));
+        Assert.Null(session.GetSnapshot().NavigationTarget);
         Assert.Contains("GoldBalloon Logs/Easy/Standard", select.Message);
         Assert.Contains("map[Logs] from frame 2", select.Message);
         await executor.ExecuteAsync(state, GameUiStateService.Observe(mode, 3, at.AddSeconds(2)));
@@ -131,7 +143,8 @@ public sealed class MapSearchFlowTests
         Assert.Equal(AutoTaskDecisionKind.Wait, (await strategy.DecideNextAsync(state, arrival)).Kind);
     }
 
-    private static (GameUiActionExecutor Executor, AutoTaskRuntimeState State, RecordingInputSimulationCommandDispatcher Dispatcher) CreateNavigation(AutoTaskKind kind = AutoTaskKind.LoopStage)
+    private static (GameUiActionExecutor Executor, AutoTaskRuntimeState State, RecordingInputSimulationCommandDispatcher Dispatcher) CreateNavigation(
+        AutoTaskKind kind = AutoTaskKind.LoopStage, Action<GameUiSnapshot, VisionControl>? targetSelected = null)
     {
         var dispatcher = new RecordingInputSimulationCommandDispatcher();
         var input = new ScriptInputSimulationService(new FakeScriptInputSimulationEnvironment(
@@ -139,7 +152,10 @@ public sealed class MapSearchFlowTests
                 new NativeWindowBounds(0, 0, 1920, 1080), 1d)), dispatcher);
         var executor = new GameUiActionExecutor(input);
         var state = new AutoTaskRuntimeState(new AutoTaskRequest { Kind = kind,
-            StageTarget = new StageEntryTarget { Map = GameMapType.Logs, Difficulty = StageDifficulty.Easy, Mode = StageMode.Standard } });
+            StageTarget = new StageEntryTarget { Map = GameMapType.Logs, Difficulty = StageDifficulty.Easy, Mode = StageMode.Standard } })
+        {
+            NavigationTargetSelected = targetSelected
+        };
         return (executor, state, dispatcher);
     }
 

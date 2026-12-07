@@ -7,17 +7,15 @@
                  mc:Ignorable="d"
                  Title="{Binding WindowTitle}"
                  Width="440"
-                 Height="640"
+                 Height="710"
                  MinWidth="360"
-                 MinHeight="500"
+                 MinHeight="570"
                  ExtendsContentIntoTitleBar="True"
                  WindowCornerPreference="Round"
                  WindowStartupLocation="CenterOwner"
                  PreviewKeyDown="OnPreviewKeyDown">
     <ui:FluentWindow.Resources>
         <Thickness x:Key="WindowContentPadding">16,12,16,16</Thickness>
-        <SolidColorBrush x:Key="RunningIndicatorBrush" Color="#FF5A66" />
-        <SolidColorBrush x:Key="SequenceSelectionBrush" Color="#FF8A63D2" />
 
         <Style x:Key="FlatListBoxStyle" TargetType="ListBox">
             <Setter Property="Background" Value="Transparent" />
@@ -44,6 +42,14 @@
             </Setter>
         </Style>
 
+        <Style x:Key="RuntimePanelStyle" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="6" />
+            <Setter Property="Margin" Value="0,5,0,10" />
+        </Style>
     </ui:FluentWindow.Resources>
 
     <Grid>
@@ -84,333 +90,160 @@
         <Grid Grid.Row="1" Margin="{StaticResource WindowContentPadding}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="20" />
                 <RowDefinition Height="Auto" />
-                <RowDefinition Height="20" />
-                <RowDefinition Height="300" MinHeight="160" />
-                <RowDefinition Height="20" />
-                <RowDefinition Height="*" MinHeight="120" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <Grid Grid.Row="0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-
-                <StackPanel Grid.Column="0"
-                            Margin="0,0,12,0">
-                    <TextBlock FontSize="18"
-                               FontWeight="SemiBold"
-                               Text="{Binding TaskDisplayName}"
-                               TextWrapping="Wrap" />
-
-                    <TextBlock Margin="0,4,0,0"
-                               FontSize="12"
-                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                               Text="{Binding TaskSummaryText}"
-                               TextWrapping="Wrap" />
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                    <ui:Button Command="{Binding StartCommand}" Content="{Binding StartText}"
+                               Appearance="Primary" Icon="{ui:SymbolIcon Play24}" />
+                    <ui:Button Margin="6,0,0,0" Command="{Binding StopCommand}"
+                               Content="{Binding StopText}" Icon="{ui:SymbolIcon Stop24}" />
                 </StackPanel>
+                <TextBlock VerticalAlignment="Center" Margin="0,0,8,0" FontSize="17" FontWeight="SemiBold"
+                           Text="{Binding TaskDisplayName}" TextTrimming="CharacterEllipsis" ToolTip="{Binding TaskSummaryText}" />
+            </DockPanel>
 
-                <StackPanel Grid.Column="1"
-                            HorizontalAlignment="Right"
-                            Orientation="Horizontal">
-                    <ui:Button Margin="0,0,8,0"
-                               VerticalAlignment="Center"
-                               Appearance="Primary"
-                               Command="{Binding StartCommand}"
-                               Content="{Binding StartText}"
-                               Icon="{ui:SymbolIcon Play24}" />
-                    <ui:Button VerticalAlignment="Center"
-                               Appearance="Secondary"
-                               Command="{Binding StopCommand}"
-                               Content="{Binding StopText}"
-                               Icon="{ui:SymbolIcon Stop24}" />
-                </StackPanel>
-            </Grid>
+            <DockPanel Grid.Row="1" Margin="0,8,0,10">
+                <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0"
+                           Text="{Binding OperationIntervalMs, StringFormat={}{0} ms}" />
+                <TextBlock DockPanel.Dock="Left" VerticalAlignment="Center" Margin="0,0,12,0"
+                           Text="{Binding OperationIntervalLabel}" />
+                <Slider Minimum="20" Maximum="5000" TickFrequency="10" SmallChange="10" LargeChange="50"
+                        IsSnapToTickEnabled="True" IsEnabled="{Binding CanEditOperationInterval}"
+                        AutomationProperties.Name="{Binding OperationIntervalLabel}"
+                        Value="{Binding OperationIntervalMs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            </DockPanel>
 
-            <GridSplitter Grid.Row="1"
-                          Height="1"
-                          Margin="0,2,0,2"
-                          HorizontalAlignment="Stretch"
-                          VerticalAlignment="Center"
-                          Background="{DynamicResource ControlStrokeColorSecondaryBrush}"
-                          ResizeDirection="Rows"
-                          ResizeBehavior="PreviousAndNext"
-                          ShowsPreview="False"
-                          IsEnabled="False"
-                          Focusable="False"
-                          Opacity="0.65" />
+            <StackPanel Grid.Row="2">
+                <TextBlock Style="{StaticResource CardTitleTextStyle}" Text="{Binding InformationTitle}" />
+                <Border Style="{StaticResource RuntimePanelStyle}">
+                    <ItemsControl ItemsSource="{Binding HudFields}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate><UniformGrid Columns="3" /></ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="6,3">
+                                    <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                               Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}" />
+                                    <TextBlock FontSize="15" FontWeight="SemiBold" Text="{Binding Value}"
+                                               TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+            </StackPanel>
 
-            <Grid Grid.Row="2">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="16" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-
-                <TextBlock Grid.Column="0"
-                           Style="{StaticResource CardTitleTextStyle}"
-                           Text="{Binding OperationIntervalLabel}"
-                           VerticalAlignment="Center"
-                           HorizontalAlignment="Left"
-                           TextAlignment="Left" />
-
-                <Grid Grid.Column="2"
-                      VerticalAlignment="Center">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="80" />
-                    </Grid.ColumnDefinitions>
-
-                    <Slider Grid.Column="0"
-                            VerticalAlignment="Center"
-                            Minimum="20"
-                            Maximum="5000"
-                            TickFrequency="10"
-                            SmallChange="10"
-                            LargeChange="50"
-                            IsSnapToTickEnabled="True"
-                            IsEnabled="{Binding CanEditOperationInterval}"
-                            Value="{Binding OperationIntervalMs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-
-                    <TextBlock Grid.Column="1"
-                               Margin="12,0,0,0"
-                               VerticalAlignment="Center"
-                               TextAlignment="Right"
-                               Text="{Binding OperationIntervalMs, StringFormat={}{0} ms}" />
-                </Grid>
-            </Grid>
-
-            <GridSplitter Grid.Row="3"
-                          Height="1"
-                          Margin="0,2,0,2"
-                          HorizontalAlignment="Stretch"
-                          VerticalAlignment="Center"
-                          Background="{DynamicResource ControlStrokeColorSecondaryBrush}"
-                          ResizeDirection="Rows"
-                          ResizeBehavior="PreviousAndNext"
-                          ShowsPreview="False"
-                          IsEnabled="False"
-                          Focusable="False"
-                          Opacity="0.65" />
-
-            <Grid Grid.Row="4">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="1.7*" />
-                    <ColumnDefinition Width="16" />
-                    <ColumnDefinition Width="1*" />
-                </Grid.ColumnDefinitions>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-
-                <TextBlock Grid.Row="0"
-                           Grid.Column="0"
-                           Style="{StaticResource CardTitleTextStyle}"
-                           Text="{Binding SequenceTitle}"
-                           HorizontalAlignment="Left"
-                           TextAlignment="Left" />
-
-                <TextBlock Grid.Row="0"
-                           Grid.Column="2"
-                           Style="{StaticResource CardTitleTextStyle}"
-                           Text="{Binding StatusTitle}"
-                           HorizontalAlignment="Left"
-                           TextAlignment="Left" />
-
-                <ListBox x:Name="SequenceListBox"
-                         Grid.Row="1"
-                         Grid.Column="0"
-                         Margin="0,10,0,0"
-                         Style="{StaticResource FlatListBoxStyle}"
-                         ItemContainerStyle="{StaticResource TransparentListBoxItemStyle}"
-                         ItemsSource="{Binding Steps}"
-                         SelectedItem="{Binding SelectedStep, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                         SelectionChanged="OnSequenceListBoxSelectionChanged"
-                         HorizontalContentAlignment="Stretch"
-                         ScrollViewer.VerticalScrollBarVisibility="Auto"
-                         ScrollViewer.CanContentScroll="True"
-                         VirtualizingPanel.IsVirtualizing="True"
-                         VirtualizingPanel.ScrollUnit="Pixel"
-                         VirtualizingPanel.VirtualizationMode="Recycling">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <Border Margin="0,0,0,8"
-                                    Padding="2"
-                                    CornerRadius="12">
+            <StackPanel Grid.Row="3">
+                <TextBlock Style="{StaticResource CardTitleTextStyle}" Text="{Binding NavigationTitle}" />
+                <Border Style="{StaticResource RuntimePanelStyle}" Height="116">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="3*" />
+                        </Grid.ColumnDefinitions>
+                        <DockPanel VerticalAlignment="Center">
+                            <TextBlock DockPanel.Dock="Left" MaxWidth="116" Margin="6,0" FontWeight="SemiBold"
+                                       Text="{Binding NavigationRootText}" TextWrapping="Wrap" />
+                            <Border Height="1" Background="{DynamicResource ControlStrokeColorDefaultBrush}">
                                 <Border.Style>
                                     <Style TargetType="Border">
-                                        <Setter Property="BorderBrush" Value="Transparent" />
-                                        <Setter Property="BorderThickness" Value="0" />
                                         <Style.Triggers>
-                                            <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected}" Value="True">
-                                                <Setter Property="BorderBrush" Value="{StaticResource SequenceSelectionBrush}" />
-                                                <Setter Property="BorderThickness" Value="2" />
+                                            <DataTrigger Binding="{Binding NavigationNodes.Count}" Value="0">
+                                                <Setter Property="Visibility" Value="Hidden" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </Border.Style>
+                            </Border>
+                        </DockPanel>
+                        <Grid Grid.Column="1" VerticalAlignment="Center">
+                            <Border Width="1" Margin="0,12,0,12" HorizontalAlignment="Left"
+                                    Background="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                            <ItemsControl ItemsSource="{Binding NavigationNodes}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Height="25">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="12" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
 
-                                <Border Padding="10,8"
-                                        Background="{Binding CardBackgroundBrush}"
-                                        BorderBrush="{Binding CardBorderBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="10">
-                                    <DockPanel LastChildFill="True"
-                                               HorizontalAlignment="Stretch">
-                                        <Ellipse Width="8"
-                                                 Height="8"
-                                                 Margin="0,5,10,0"
-                                                 VerticalAlignment="Top"
-                                                 Fill="{StaticResource RunningIndicatorBrush}"
-                                                 Visibility="{Binding IsCurrent, Converter={StaticResource BoolToVisibilityConverter}}"
-                                                 DockPanel.Dock="Left" />
+                                            <Border Height="1" Background="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                                            <Border Grid.Column="1" Margin="0,1" Padding="6,0" CornerRadius="4">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsTarget}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                                                <Setter Property="TextElement.Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                                                                <Setter Property="TextElement.FontWeight" Value="SemiBold" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="{Binding Label}" VerticalAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}" />
+                                            </Border>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </StackPanel>
 
-                                        <TextBlock Foreground="{Binding TitleBrush}"
-                                                   FontWeight="{Binding TitleWeight}"
-                                                   Text="{Binding Title}"
-                                                   TextAlignment="Left"
-                                                   TextWrapping="Wrap"
-                                                   HorizontalAlignment="Left"
-                                                   VerticalAlignment="Top" />
-                                    </DockPanel>
-                                </Border>
+            <DockPanel Grid.Row="4">
+                <TextBlock DockPanel.Dock="Top" Style="{StaticResource CardTitleTextStyle}" Text="{Binding SequenceTitle}" />
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <WrapPanel>
+                        <TextBlock Text="{Binding CurrentPhaseText}" ToolTip="{Binding CurrentActivityText}" />
+                        <TextBlock Margin="8,0" Text="{Binding CompletedStageCountTitle}" />
+                        <TextBlock Text="{Binding CompletedStageCountText}" />
+                        <TextBlock Margin="10,0,4,0" Text="{Binding RuntimeDurationTitle}" />
+                        <TextBlock Text="{Binding RuntimeDurationText}" />
+                    </WrapPanel>
+                    <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                               Text="{Binding ActivityStatusText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding ActivityStatusText}" />
+                    <ui:Button HorizontalAlignment="Left" Content="{Binding FailureArtifacts.Label}"
+                               Command="{Binding FailureArtifacts.OpenCommand}" ToolTip="{Binding FailureArtifacts.DirectoryPath}"
+                               Visibility="{Binding FailureArtifacts.IsVisible, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </StackPanel>
+                <ListBox x:Name="SequenceListBox" Margin="0,5,0,0" Style="{StaticResource FlatListBoxStyle}"
+                         ItemContainerStyle="{StaticResource TransparentListBoxItemStyle}" ItemsSource="{Binding Steps}"
+                         SelectedItem="{Binding SelectedStep, Mode=TwoWay}" SelectionChanged="OnSequenceListBoxSelectionChanged"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         VirtualizingPanel.ScrollUnit="Pixel" VirtualizingPanel.VirtualizationMode="Recycling">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Border Margin="0,1" Padding="8,4" CornerRadius="4" BorderThickness="2,0,0,0"
+                                    Background="{Binding CardBackgroundBrush}">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="BorderBrush" Value="Transparent" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding RelativeSource={RelativeSource AncestorType=ListBoxItem}, Path=IsSelected}" Value="True">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" FontWeight="{Binding TitleWeight}"
+                                           Text="{Binding Title}" TextWrapping="Wrap" />
                             </Border>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
-
-                <Grid Grid.Row="1"
-                      Grid.Column="2"
-                      Margin="0,10,0,0">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="*" />
-                    </Grid.RowDefinitions>
-
-                    <TextBlock Grid.Row="0"
-                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                               Text="{Binding StatusText}"
-                               TextAlignment="Left"
-                               TextWrapping="Wrap" />
-                </Grid>
-            </Grid>
-
-            <GridSplitter Grid.Row="5"
-                          Height="1"
-                          Margin="0,2,0,2"
-                          HorizontalAlignment="Stretch"
-                          VerticalAlignment="Center"
-                          Background="{DynamicResource ControlStrokeColorSecondaryBrush}"
-                          ResizeDirection="Rows"
-                          ResizeBehavior="PreviousAndNext"
-                          ShowsPreview="True"
-                          Opacity="0.65" />
-
-            <Grid Grid.Row="6">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-
-                <Grid Grid.Row="0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <TextBlock Grid.Column="0"
-                               Style="{StaticResource CardTitleTextStyle}"
-                               Text="{Binding ActivityTitle}"
-                               TextTrimming="CharacterEllipsis"
-                               TextWrapping="NoWrap"
-                               HorizontalAlignment="Left"
-                               TextAlignment="Left" />
-
-                    <StackPanel Grid.Column="1"
-                                HorizontalAlignment="Right"
-                                Orientation="Horizontal">
-                        <StackPanel Margin="0,0,18,0"
-                                    Orientation="Horizontal">
-                            <TextBlock VerticalAlignment="Center"
-                                       FontSize="12"
-                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                       Text="{Binding CompletedStageCountTitle}" />
-                            <TextBlock Margin="6,0,0,0"
-                                       VerticalAlignment="Center"
-                                       FontFamily="Consolas"
-                                       FontSize="12"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                       Text="{Binding CompletedStageCountText}" />
-                        </StackPanel>
-
-                        <StackPanel Orientation="Horizontal">
-                            <TextBlock VerticalAlignment="Center"
-                                       FontSize="12"
-                                       Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                                       Text="{Binding RuntimeDurationTitle}" />
-                            <TextBlock Margin="6,0,0,0"
-                                       VerticalAlignment="Center"
-                                       FontFamily="Consolas"
-                                       FontSize="12"
-                                       FontWeight="SemiBold"
-                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                       Text="{Binding RuntimeDurationText}" />
-                        </StackPanel>
-                    </StackPanel>
-                </Grid>
-
-                <Grid Grid.Row="1"
-                      Margin="0,10,0,0">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="92" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <TextBlock Grid.Row="0"
-                               Grid.Column="0"
-                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                               Text="{Binding CurrentPhaseLabel}" />
-                    <TextBlock Grid.Row="0"
-                               Grid.Column="1"
-                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                               Text="{Binding CurrentPhaseText}"
-                               TextWrapping="Wrap" />
-
-                    <TextBlock Grid.Row="1"
-                               Grid.Column="0"
-                               Margin="0,8,0,0"
-                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                               Text="{Binding CurrentActivityLabel}" />
-                    <TextBlock Grid.Row="1"
-                               Grid.Column="1"
-                               Margin="0,8,0,0"
-                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                               Text="{Binding CurrentActivityText}"
-                               TextWrapping="Wrap" />
-
-                    <TextBlock Grid.Row="2"
-                               Grid.Column="0"
-                               Margin="0,8,0,0"
-                               Foreground="{DynamicResource TextFillColorTertiaryBrush}"
-                               Text="{Binding ActivityStatusLabel}" />
-                    <StackPanel Grid.Row="2" Grid.Column="1" Margin="0,8,0,0">
-                        <TextBlock Foreground="{DynamicResource TextFillColorPrimaryBrush}" Text="{Binding ActivityStatusText}" TextWrapping="Wrap" />
-                        <ui:Button HorizontalAlignment="Left" Margin="0,4,0,0"
-                                   Content="{Binding FailureArtifacts.Label}"
-                                   Command="{Binding FailureArtifacts.OpenCommand}"
-                                   ToolTip="{Binding FailureArtifacts.DirectoryPath}"
-                                   Visibility="{Binding FailureArtifacts.IsVisible, Converter={StaticResource BoolToVisibilityConverter}}" />
-                    </StackPanel>
-                </Grid>
-            </Grid>
+            </DockPanel>
         </Grid>
     </Grid>
 </ui:FluentWindow>

@@ -114,7 +114,8 @@ public sealed class AutoTaskExecutionSession
             resetPauseRequested: false);
     }
 
-    public void UpdateUiSnapshot(GameUiSnapshot snapshot, string message)
+    public void UpdateUiSnapshot(GameUiSnapshot snapshot, string? message = null,
+        Btd6.AutoVision.VisionControl? navigationTarget = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
@@ -123,7 +124,9 @@ public sealed class AutoTaskExecutionSession
         {
             _progressSnapshot.CurrentUiState = snapshot.State;
             _progressSnapshot.LastUiSnapshot = snapshot;
-            _progressSnapshot.Message = message;
+            _progressSnapshot.NavigationTarget = navigationTarget;
+            if (message is not null)
+                _progressSnapshot.Message = message;
             _progressSnapshot.LastUpdatedAt = DateTimeOffset.UtcNow;
             progressSnapshot = _progressSnapshot.Clone();
         }
@@ -336,6 +339,7 @@ public sealed class AutoTaskExecutionSession
             _progressSnapshot.RunState = runState;
             _progressSnapshot.Phase = phase;
             _progressSnapshot.CurrentActivity = AutoTaskActivityKind.None;
+            _progressSnapshot.NavigationTarget = null;
             _progressSnapshot.CurrentCheckpoint = runState.ToString();
             _progressSnapshot.CurrentAttempt = 0;
             _progressSnapshot.IsPauseRequested = false;

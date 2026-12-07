@@ -73,6 +73,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
             var bounds = control.Bounds;
             var point = new Point(bounds.X + bounds.Width / 2d, bounds.Y + bounds.Height / 2d);
             _input.PrepareTargetWindowForInput();
+            state.NavigationTargetSelected?.Invoke(snapshot, control);
             if (scroll == 0) _input.ClickMouseAtScriptCoordinate(point);
             else
             {

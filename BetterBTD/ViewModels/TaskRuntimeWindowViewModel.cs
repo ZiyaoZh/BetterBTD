@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Text;
+using System.Text.Json;
+using Btd6.AutoVision;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -13,6 +14,10 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace BetterBTD.ViewModels;
+
+public sealed record RuntimeHudField(string Label, string Value);
+
+public sealed record RuntimeNavigationNode(string Label, bool IsTarget);
 
 public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
 {
@@ -44,7 +49,13 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
     private string _windowTitle = string.Empty;
     private string _taskDisplayName = string.Empty;
     private string _taskSummaryText = string.Empty;
-    private string _statusText = string.Empty;
+    private const string MissingValue = "—";
+    private GameUiSnapshot? _observedSnapshot;
+    private GameUiSnapshot? _targetSnapshot;
+    private VisionControl? _navigationTarget;
+    private IReadOnlyList<RuntimeHudField> _hudFields = [];
+    private IReadOnlyList<RuntimeNavigationNode> _navigationNodes = [];
+    private string _navigationRootText = MissingValue;
     private string _currentPhaseText = string.Empty;
     private string _currentActivityText = string.Empty;
     private string _activityStatusText = string.Empty;
@@ -89,7 +100,7 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
         _runtimeDurationTimer.Tick += OnRuntimeDurationTimerTick;
 
         UpdateTaskMetadata(taskDisplayName, taskSummaryText);
-        _statusText = BuildUiInfoText(null);
+        UpdateObservationDisplay();
         _currentPhaseText = _localizationService.T("Tasks.Runtime.NotStarted");
         _currentActivityText = _localizationService.T("Tasks.Runtime.NotStarted");
         _activityStatusText = _localizationService.T("Tasks.Runtime.NotStarted");
@@ -127,11 +138,15 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref _taskSummaryText, value);
     }
 
-    public string StatusText
-    {
-        get => _statusText;
-        private set => SetProperty(ref _statusText, value);
-    }
+    public IReadOnlyList<RuntimeHudField> HudFields => _hudFields;
+
+    public IReadOnlyList<RuntimeNavigationNode> NavigationNodes => _navigationNodes;
+
+    public string NavigationRootText => _navigationRootText;
+
+    public string InformationTitle => _localizationService.T("Tasks.Runtime.Status");
+
+    public string NavigationTitle => _localizationService.T("Tasks.Runtime.Navigation");
 
     public string CurrentPhaseText
     {
@@ -188,8 +203,6 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
     }
 
     public string SequenceTitle => _localizationService.T("Tasks.Runtime.Sequence");
-
-    public string StatusTitle => _localizationService.T("Tasks.Runtime.Status");
 
     public string ActivityTitle => _localizationService.T("Tasks.Runtime.ActivityTitle");
 
@@ -275,6 +288,13 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
             or AutoTaskRunState.Paused;
         IsRunning = isActiveRunState;
         UpdateRuntimeMetrics(snapshot, isActiveRunState);
+        var source = isActiveRunState && snapshot.NavigationTarget is not null ? snapshot.LastUiSnapshot : null;
+        if (!ReferenceEquals(_targetSnapshot, source) || !ReferenceEquals(_navigationTarget, snapshot.NavigationTarget))
+        {
+            _targetSnapshot = source;
+            _navigationTarget = source is null ? null : snapshot.NavigationTarget;
+            UpdateObservationDisplay();
+        }
 
         EnsureSequence(snapshot);
         UpdateSequenceProgress(snapshot);
@@ -322,7 +342,8 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
     internal void ApplyNavigationObservation(NavigationObservation observation)
     {
         ArgumentNullException.ThrowIfNull(observation);
-        StatusText = BuildUiInfoText(observation.Snapshot);
+        _observedSnapshot = observation.Snapshot;
+        UpdateObservationDisplay();
     }
 
     public FailureArtifactLink FailureArtifacts { get; } = new();
@@ -332,6 +353,7 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
         ArgumentNullException.ThrowIfNull(result);
 
         FailureArtifacts.DirectoryPath = result.FailureArtifactDirectory;
+        ClearNavigationTarget();
         StopAcceptingProgressSnapshots();
         StopObservingNavigationSnapshots();
         IsRunning = false;
@@ -361,6 +383,7 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
     {
         ArgumentNullException.ThrowIfNull(exception);
 
+        ClearNavigationTarget();
         StopAcceptingProgressSnapshots();
         StopObservingNavigationSnapshots();
         IsRunning = false;
@@ -458,7 +481,8 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
         CompletedStageCountText = _localizationService.T("Tasks.Runtime.Metrics.NotStarted");
         BeginRuntimeDuration();
         SetSequencePlaceholder(_localizationService.T("Tasks.Runtime.ScriptPending"));
-        StatusText = BuildUiInfoText(null);
+        _observedSnapshot = null;
+        ClearNavigationTarget();
         StopObservingNavigationSnapshots();
         _navigationObservationCancellationSource = new CancellationTokenSource();
         _ = ObserveNavigationSnapshotsAsync(
@@ -723,53 +747,133 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
             : progress.LastCompletedStepIndex);
     }
 
-    private string BuildUiInfoText(GameUiSnapshot? uiSnapshot)
+    private void ClearNavigationTarget()
     {
-        var builder = new StringBuilder();
-        var uiState = uiSnapshot?.State ?? GameUiStateId.Unknown;
-        AppendStatusLine(
-            builder,
-            _localizationService.T("Tasks.Runtime.Status.UiState"),
-            LocalizeEnum("CaptureTest.GameUiState", uiState));
-
-        if (uiSnapshot?.State == GameUiStateId.InLevel && uiSnapshot.StageState is { } stageState)
-        {
-            if (stageState.Gold.HasValue)
-            {
-                AppendStatusLine(
-                    builder,
-                    _localizationService.T("Tasks.Runtime.Status.Gold"),
-                    stageState.Gold.Value.ToString(CultureInfo.InvariantCulture));
-            }
-
-            if (stageState.Round.HasValue)
-            {
-                AppendStatusLine(
-                    builder,
-                    _localizationService.T("Tasks.Runtime.Status.Round"),
-                    stageState.Round.Value.ToString(CultureInfo.InvariantCulture));
-            }
-
-            AppendUpgradePanel(
-                builder,
-                _localizationService.T("Tasks.Runtime.Status.LeftUpgrade"),
-                stageState.LeftUpgradePanel);
-            AppendUpgradePanel(
-                builder,
-                _localizationService.T("Tasks.Runtime.Status.RightUpgrade"),
-                stageState.RightUpgradePanel);
-        }
-        else if (uiSnapshot?.State == GameUiStateId.MapSearch)
-        {
-            var recognizedMap = ResolveRecognizedMapText(uiSnapshot);
-            if (!string.IsNullOrWhiteSpace(recognizedMap))
-            {
-                AppendStatusLine(builder, _localizationService.T("Tasks.Runtime.Status.Map"), recognizedMap);
-            }
-        }
-
-        return builder.ToString().TrimEnd();
+        _targetSnapshot = null;
+        _navigationTarget = null;
+        UpdateObservationDisplay();
     }
+
+    private void UpdateObservationDisplay()
+    {
+        // Progress and periodic observations arrive independently. Render the newer frame so
+        // a late input notification cannot take the tree back to the previous page.
+        var snapshot = _observedSnapshot;
+        if (_targetSnapshot is { } source && (snapshot is null || source.CapturedAt > snapshot.CapturedAt))
+        {
+            snapshot = source;
+        }
+
+        var vision = snapshot?.Vision;
+        var root = vision?.Status switch
+        {
+            "transitioning" => _localizationService.T("Tasks.Runtime.Transitioning"),
+            "loading" => LocalizeVisionId("Page", "loading"),
+            "recognized" when vision.PageId is { } page => LocalizeVisionId("Page", page),
+            _ => LocalizeEnum("CaptureTest.GameUiState", snapshot?.State ?? GameUiStateId.Unknown)
+        };
+        if (vision is { Status: "recognized", PopupId: { } popup })
+        {
+            root += " › " + LocalizeVisionId("Page", popup);
+        }
+
+        SetProperty(ref _navigationRootText, root, nameof(NavigationRootText));
+        var isBattle = snapshot?.State == GameUiStateId.InLevel &&
+            (vision is null || vision is { Status: "recognized", PageId: "battle", PopupId: null });
+        UpdateHud(isBattle ? snapshot : null);
+        UpdateNavigationNodes(vision, snapshot?.State == GameUiStateId.MapSearch);
+    }
+
+    private void UpdateHud(GameUiSnapshot? battle)
+    {
+        var controls = battle?.Vision?.Controls;
+        var stage = battle?.StageState;
+        var lives = ReadNumber(controls?.FirstOrDefault(c => c.Id == "lives")?.Value);
+        var roundValue = controls?.FirstOrDefault(c => c.Id == "round")?.Value;
+        var roundText = FormatValue(stage?.Round);
+        if (stage?.Round is not null && roundValue is { ValueKind: JsonValueKind.Object } round &&
+            round.TryGetProperty("total", out var total) && ReadNumber(total) is { } roundLimit)
+        {
+            roundText += " / " + FormatValue(roundLimit);
+        }
+
+        var left = stage?.LeftUpgradePanel;
+        var right = stage?.RightUpgradePanel;
+        var panel = left?.IsVisible == true ? left : right?.IsVisible == true ? right : null;
+        var side = left?.IsVisible == true ? "Left" : right?.IsVisible == true ? "Right" :
+            left?.IsVisible == false && right?.IsVisible == false ? "Closed" : null;
+        var paths = panel is null ? MissingValue :
+            $"{FormatValue(panel.TopPathLevel)} / {FormatValue(panel.MiddlePathLevel)} / {FormatValue(panel.BottomPathLevel)}";
+        var hero = controls?.FirstOrDefault(c => c.Id == "heroLevel");
+        RuntimeHudField[] fields =
+        [
+            new(_localizationService.T("Tasks.Runtime.Status.UiState"), NavigationRootText),
+            new(_localizationService.T("Tasks.Runtime.Lives"), FormatValue(lives)),
+            new(_localizationService.T("Tasks.Runtime.Status.Gold"), FormatValue(stage?.Gold)),
+            new(_localizationService.T("Tasks.Runtime.Status.Round"), roundText),
+            new(_localizationService.T("Tasks.Runtime.Panel"), side is null ? MissingValue : _localizationService.T($"Tasks.Runtime.{side}")),
+            hero is null ? new(_localizationService.T("Tasks.Runtime.Paths"), paths) :
+                new(_localizationService.T("Tasks.Runtime.HeroLevel"), FormatValue(ReadNumber(hero.Value)))
+        ];
+        if (!_hudFields.SequenceEqual(fields))
+        {
+            SetProperty(ref _hudFields, fields, nameof(HudFields));
+        }
+    }
+
+    private void UpdateNavigationNodes(VisionSnapshot? vision, bool searchingMaps)
+    {
+        IReadOnlyList<VisionControl> controls = vision is { Status: "recognized" } ? vision.Controls : [];
+        var source = _targetSnapshot?.Vision;
+        var target = _navigationTarget;
+        VisionControl? matched = null;
+        if (target is not null && source?.PageId == vision?.PageId && source?.PopupId == vision?.PopupId)
+        {
+            matched = controls.FirstOrDefault(c => c.Id == target.Id && c.InstanceId == target.InstanceId &&
+                c.Bounds == target.Bounds && c.CanClick == target.CanClick);
+        }
+
+        const int visibleLimit = 4;
+        var visible = controls.OrderByDescending(c => ReferenceEquals(c, matched))
+            .ThenByDescending(c => searchingMaps && c.Id == "map")
+            .Take(visibleLimit)
+            .ToHashSet(ReferenceEqualityComparer.Instance);
+
+        var nodes = controls.Where(visible.Contains)
+            .Select(c => new RuntimeNavigationNode(ControlLabel(c), ReferenceEquals(c, matched))).ToArray();
+        if (!_navigationNodes.SequenceEqual(nodes))
+        {
+            SetProperty(ref _navigationNodes, nodes, nameof(NavigationNodes));
+        }
+    }
+
+    private string ControlLabel(VisionControl control)
+    {
+        if (control.Id == "map" && VisionGameElements.TryGetMap(control.InstanceId, out var map))
+        {
+            return GameElementCatalog.GetMapDisplayName(map);
+        }
+
+        if (control.Id == "heroCard" && Enum.TryParse<HeroType>(control.InstanceId, true, out var hero))
+        {
+            return GameElementCatalog.GetHeroDisplayName(hero);
+        }
+
+        var label = LocalizeVisionId("Control", control.Id);
+        return control.InstanceId is null ? label : $"{label} · {control.InstanceId}";
+    }
+
+    private string LocalizeVisionId(string kind, string id)
+    {
+        var key = $"Tasks.Runtime.{kind}.{id}";
+        var label = _localizationService.T(key);
+        return label == key ? id : label;
+    }
+
+    private static long? ReadNumber(JsonElement? value) =>
+        value is { ValueKind: JsonValueKind.Number } number && number.TryGetInt64(out var result) ? result : null;
+
+    private static string FormatValue(long? value) => value?.ToString(CultureInfo.InvariantCulture) ?? MissingValue;
 
     private static void ApplyStepVisual(
         ScriptExecutionStepItem step,
@@ -832,50 +936,6 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
             AutoTaskRunState.Failed => _localizationService.T("Tasks.Runtime.ActivityStatus.Failed"),
             _ => _localizationService.T("Tasks.Runtime.Unknown")
         };
-    }
-
-    private static string ResolveRecognizedMapText(GameUiSnapshot snapshot) =>
-        snapshot.SingleVisibleMap is { } map ? GameElementCatalog.GetMapDisplayName(map) : string.Empty;
-
-    private void AppendUpgradePanel(
-        StringBuilder builder,
-        string label,
-        GameStageUpgradePanelState panel)
-    {
-        if (panel.IsVisible != true)
-        {
-            return;
-        }
-
-        var levels = new List<string>(3);
-        AppendUpgradeLevel(levels, "CaptureTest.PathTop", panel.TopPathLevel);
-        AppendUpgradeLevel(levels, "CaptureTest.PathMiddle", panel.MiddlePathLevel);
-        AppendUpgradeLevel(levels, "CaptureTest.PathBottom", panel.BottomPathLevel);
-
-        if (levels.Count > 0)
-        {
-            AppendStatusLine(builder, label, string.Join(" / ", levels));
-        }
-    }
-
-    private void AppendUpgradeLevel(List<string> levels, string labelKey, int? level)
-    {
-        if (level.HasValue)
-        {
-            levels.Add($"{_localizationService.T(labelKey)} {level.Value.ToString(CultureInfo.InvariantCulture)}");
-        }
-    }
-
-    private static void AppendStatusLine(StringBuilder builder, string label, string? value)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            return;
-        }
-
-        builder.Append(label);
-        builder.Append(": ");
-        builder.AppendLine(value.Trim());
     }
 
     private string LocalizeEnum<T>(string keyPrefix, T value) where T : struct, Enum

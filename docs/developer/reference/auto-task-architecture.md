@@ -60,6 +60,8 @@ PreparingStage
 
 导航快照的 `Vision` 包含 AutoVision 页面、弹窗和活动控件。`SourceFrameSequence` 与 `CapturedAt` 标识源帧。动作完成后依赖更新的观察判断是否继续。[页面与控件观测](ui-state-rules.md)
 
+运行窗口复用后台导航观察绘制识别值和当前页面的控件树。执行器选定控件后，在发送输入前通过任务进度发布来源快照和 `NavigationTarget`。窗口据此区分同一页面上的多个地图卡等控件实例。
+
 ## 任务覆盖
 
 - 循环刷关按脚本目标选择地图、难度和玩法，通过战场与结算页面推进下一轮。
