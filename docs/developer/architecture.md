@@ -30,7 +30,7 @@ Windows 与游戏窗口
 
 ### 游戏捕获
 
-`GameWindowInfoService` 解析目标窗口，`GameCaptureService` 管理捕获会话。`AutoVisionFrames` 将同一捕获源的帧交给进程内视觉库。脚本和诊断可以读取单帧，导航按源帧序号获取稳定观察。游戏页面、弹窗、地图卡、英雄控件和战场 HUD 均来自 AutoVision。模型随应用发布在输出目录的 `data/`。[页面与控件观测](reference/ui-state-rules.md)
+`GameWindowInfoService` 解析目标窗口，`GameCaptureService` 管理捕获会话。`CaptureVisionSession` 将同一会话的帧交给进程内视觉库并管理识别缓存。脚本和诊断可以读取单帧，导航按源帧序号获取稳定观察。游戏页面、弹窗、地图卡、英雄控件和战场 HUD 均来自 AutoVision。模型随应用发布在输出目录的 `data/`。[页面与控件观测](reference/ui-state-rules.md)
 
 ### 脚本执行
 

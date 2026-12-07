@@ -118,21 +118,6 @@ public enum GameUiStateId
     NetworkUnavailableDialog
 }
 
-public enum GameUiActionKind
-{
-    None,
-    Wait,
-    OpenMapSelection,
-    SelectMapCategory,
-    SelectMap,
-    SelectDifficulty,
-    SelectMode,
-    ConfirmDialog,
-    CollectReward,
-    ReturnToHome,
-    RetryStage
-}
-
 public sealed class StageEntryTarget
 {
     public required GameMapType Map { get; init; }
@@ -142,13 +127,6 @@ public sealed class StageEntryTarget
     public required StageMode Mode { get; init; }
 }
 
-public enum MapSearchModeButtonPosition
-{
-    First,
-    Second,
-    Third
-}
-
 public sealed class AutoTaskRequest
 {
     public required AutoTaskKind Kind { get; init; }
@@ -156,8 +134,6 @@ public sealed class AutoTaskRequest
     public required StageEntryTarget StageTarget { get; init; }
 
     public string VariantKey { get; init; } = string.Empty;
-
-    public MapSearchModeButtonPosition MapSearchModeButtonPosition { get; init; } = MapSearchModeButtonPosition.Second;
 
     public int OperationIntervalMs { get; init; } = 200;
 
@@ -184,11 +160,6 @@ public sealed class GameUiSnapshot
 
     public GameUiStateId State { get; init; } = GameUiStateId.Unknown;
 
-    public double Confidence { get; init; }
-
-    [JsonIgnore]
-    public ulong? VisualFingerprint { get; init; }
-
     public GameStageStateSnapshot? StageState { get; init; }
 
     public IReadOnlyDictionary<string, object?> Facts { get; init; } =
@@ -205,17 +176,6 @@ public sealed class GameUiSnapshot
     }
 
     public string Summary { get; init; } = string.Empty;
-}
-
-public sealed class GameUiNavigationStep
-{
-    public required GameUiActionKind ActionKind { get; init; }
-
-    public string Description { get; init; } = string.Empty;
-
-    public int PostActionDelayMs { get; init; } = 400;
-
-    public IReadOnlyList<GameUiStateId> ExpectedNextStates { get; init; } = [];
 }
 
 public sealed class GameUiActionExecutionResult
@@ -347,26 +307,6 @@ public sealed class AutoTaskExecutionOptions
 
     public TimeSpan ScriptOffLevelGracePeriod { get; init; } = TimeSpan.FromSeconds(5);
 
-    public TimeSpan ScriptRecoveryTimeout { get; init; } = TimeSpan.FromSeconds(5);
-
-    public TimeSpan ScriptRecoveryClickInterval { get; init; } = TimeSpan.FromMilliseconds(800);
-
-    public GameUiRecoveryPoint ScriptRecoveryPoint { get; init; } = new(960, 540);
-
-    public static List<GameUiRecoveryPoint> CreateDefaultStuckRecoveryPoints()
-    {
-        return
-        [
-            new(960, 840),
-            new(960, 760),
-            new(1340, 850),
-            new(850, 810),
-            new(780, 730),
-            new(1140, 730),
-            new(80, 55)
-        ];
-    }
-
     /// <summary>
     /// Maximum number of UI decision loops to execute. A null value means no limit.
     /// </summary>
@@ -378,17 +318,8 @@ public sealed class AutoTaskExecutionOptions
 
     public TimeSpan StuckUiTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
-    public int VisualFingerprintDistanceTolerance { get; init; } = 6;
-
-    public int StuckRecoveryDelayMs { get; init; } = 800;
-
-    public IReadOnlyList<GameUiRecoveryPoint> StuckRecoveryPoints { get; init; } =
-        CreateDefaultStuckRecoveryPoints().AsReadOnly();
-
     public AutoTaskRuntimeServices? RuntimeServices { get; init; }
 }
-
-public readonly record struct GameUiRecoveryPoint(int X, int Y);
 
 public sealed class AutoTaskProgressSnapshot
 {

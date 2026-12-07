@@ -1,6 +1,17 @@
 # 页面与控件观测
 
-BetterBTD 从选定游戏窗口获取客户区画面，`AutoVisionFrames` 将 OpenCV 的 Mat 交给进程内 AutoVision 识别。导航观察按源帧序号去重并调用 `VisionReader.Observe`，诊断或脚本按需读取单帧。读不到新的捕获帧时，导航会清空稳定状态。识别器按 16:9 游戏画面布局工作，控件范围统一用 1920 × 1080 基准描述。
+窗口客户区 → `GameCaptureService` 发布帧 → `CaptureVisionSession` 读取或稳定识别 → 任务与脚本使用各自的状态。
+
+| 入口 | 消费者 | 语义 |
+| --- | --- | --- |
+| `ObserveLatest` | 导航、运行窗口、Robot 状态 | 针对同一会话的不同帧调用 `VisionReader.Observe`。重复读取复用结果。换窗、断帧或任务重置后，重新累积稳定状态。 |
+| `ReadLatest` | 脚本 HUD | 单帧读取当下可见的现金、回合与面板状态。 |
+| `ReadLatestPixel` | 脚本颜色等待 | 在指定坐标读取当帧 RGB。 |
+| `AutoVisionFrames.Read` | 截图测试窗口 | 分析预览窗口自己的帧，可独立测试候选窗口和后端。 |
+
+帧序号是 BetterBTD 发布有效画面时分配的递增序号，跨捕获会话保持递增。`CapturedAt` 对应产生该帧的时间，WGC 使用系统帧时间，DWM 和 BitBlt 使用开始采样的时间。`PublishedAt` 表示画面进入应用缓存的时间。动作确认同时要求序号前进、采集时间晚于发送输入。调试模式保留本次识别对应的画面、序号和时间。
+
+支持的游戏窗口比例为 16:9，控件范围统一使用 1920 × 1080 基准。
 
 | 视觉输出 | 用途 |
 | --- | --- |

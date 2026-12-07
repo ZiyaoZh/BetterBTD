@@ -18,24 +18,12 @@ public static class StageChallengeStateTransitions
                 StageChallengeState.Cancelled),
             [StageChallengeState.OffLevelGrace] = States(
                 StageChallengeState.InLevel,
-                StageChallengeState.PausingForRecovery,
+                StageChallengeState.PausingForHandoff,
                 StageChallengeState.NavigationFallback,
                 StageChallengeState.Failed,
                 StageChallengeState.Cancelled),
-            [StageChallengeState.PausingForRecovery] = States(
-                StageChallengeState.InLevel,
-                StageChallengeState.Recovering,
+            [StageChallengeState.PausingForHandoff] = States(
                 StageChallengeState.NavigationFallback,
-                StageChallengeState.Failed,
-                StageChallengeState.Cancelled),
-            [StageChallengeState.Recovering] = States(
-                StageChallengeState.InLevel,
-                StageChallengeState.Resuming,
-                StageChallengeState.NavigationFallback,
-                StageChallengeState.Failed,
-                StageChallengeState.Cancelled),
-            [StageChallengeState.Resuming] = States(
-                StageChallengeState.InLevel,
                 StageChallengeState.Failed,
                 StageChallengeState.Cancelled)
         };

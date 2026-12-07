@@ -1,5 +1,4 @@
 using BetterBTD.Core.Config;
-using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.ScriptExecution;
 
 namespace BetterBTD.Models;
@@ -41,18 +40,7 @@ public sealed class AppConfiguration
 
     public int AutoTaskMaxConsecutiveNavigationFailures { get; set; } = 5;
 
-    public string CollectionMapSearchModeButtonPositionName { get; set; } = nameof(MapSearchModeButtonPosition.Second);
-
-    public string GoldBalloonMapSearchModeButtonPositionName { get; set; } = nameof(MapSearchModeButtonPosition.Second);
-
     public int AutoTaskStuckUiTimeoutSeconds { get; set; } = 10;
-
-    public int AutoTaskVisualFingerprintDistanceTolerance { get; set; } = 6;
-
-    public int AutoTaskStuckRecoveryDelayMs { get; set; } = 800;
-
-    public List<GameUiRecoveryPoint> AutoTaskStuckRecoveryPoints { get; set; } =
-        AutoTaskExecutionOptions.CreateDefaultStuckRecoveryPoints();
 
     public KeyBindingsConfig KeyBindings { get; set; } = new();
 }

@@ -221,7 +221,6 @@ public sealed class RobotTaskRuntimeTests
             return Task.FromResult(new GameUiSnapshot
             {
                 State = GameUiStateId.InLevel,
-                Confidence = 1d
             });
         }
 

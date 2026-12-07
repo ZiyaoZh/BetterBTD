@@ -80,9 +80,6 @@ public sealed class AutoTaskSkeletonTests
         Assert.Null(options.MaxLoopIterations);
         Assert.Equal(TimeSpan.FromSeconds(5), options.WorkerAcknowledgementTimeout);
         Assert.Equal(TimeSpan.FromSeconds(5), options.ScriptOffLevelGracePeriod);
-        Assert.Equal(TimeSpan.FromSeconds(5), options.ScriptRecoveryTimeout);
-        Assert.Equal(TimeSpan.FromMilliseconds(800), options.ScriptRecoveryClickInterval);
-        Assert.Equal(new GameUiRecoveryPoint(960, 540), options.ScriptRecoveryPoint);
     }
 
     [Fact]
@@ -165,26 +162,6 @@ public sealed class AutoTaskSkeletonTests
         Assert.True(tracker.Observe(102));
     }
 
-    [Theory]
-    [InlineData(GameUiStateId.MainMenu, GameUiActionKind.OpenMapSelection)]
-    [InlineData(GameUiStateId.MapCategorySelect, GameUiActionKind.SelectMapCategory)]
-    [InlineData(GameUiStateId.MapGrid, GameUiActionKind.SelectMap)]
-    [InlineData(GameUiStateId.DifficultySelect, GameUiActionKind.SelectDifficulty)]
-    [InlineData(GameUiStateId.ModeSelect, GameUiActionKind.SelectMode)]
-    [InlineData(GameUiStateId.Loading, GameUiActionKind.Wait)]
-    [InlineData(GameUiStateId.InLevel, GameUiActionKind.None)]
-    [InlineData(GameUiStateId.Victory, GameUiActionKind.CollectReward)]
-    [InlineData(GameUiStateId.NetworkUnavailableDialog, GameUiActionKind.ConfirmDialog)]
-    public void Navigator_ReturnsExpectedAction(GameUiStateId state, GameUiActionKind expectedAction)
-    {
-        var target = CreateTarget();
-        var snapshot = new GameUiSnapshot { State = state };
-
-        var step = GameUiNavigator.Instance.GetNextStep(target, snapshot);
-
-        Assert.Equal(expectedAction, step.ActionKind);
-    }
-
     [Fact]
     public async Task Runner_StartsScriptImmediately_WhenAlreadyInLevel()
     {
@@ -229,7 +206,7 @@ public sealed class AutoTaskSkeletonTests
         Assert.Equal("custom-stage.json", scriptResolver.Queries[0].PreferredFilePath);
         Assert.Single(scriptExecutor.ExecutedFilePaths);
         Assert.Equal("custom-stage.json", scriptExecutor.ExecutedFilePaths[0]);
-        Assert.Empty(actionExecutor.ExecutedSteps);
+        Assert.Empty(actionExecutor.ObservedStates);
         Assert.Equal(1, result.FinalProgress.CompletedStageCount);
         Assert.Equal(0, uiStateService.CaptureCount);
         Assert.Equal(1, runtime.Navigation.StartCount);
@@ -271,15 +248,15 @@ public sealed class AutoTaskSkeletonTests
             });
 
         runtime.Navigation.Publish(GameUiStateId.MainMenu);
-        await WaitUntilAsync(() => actionExecutor.ExecutedSteps.Count == 1, TimeSpan.FromSeconds(2));
+        await WaitUntilAsync(() => actionExecutor.ObservedStates.Count == 1, TimeSpan.FromSeconds(2));
         runtime.Navigation.Publish(GameUiStateId.InLevel);
         await WaitUntilAsync(() => scriptExecutor.ExecutedFilePaths.Count == 1, TimeSpan.FromSeconds(2));
         runtime.Navigation.Publish(GameUiStateId.Victory);
 
         var result = await resultTask.WaitAsync(TimeSpan.FromSeconds(2));
         Assert.Equal(AutoTaskExecutionStatus.Completed, result.Status);
-        Assert.Single(actionExecutor.ExecutedSteps);
-        Assert.Equal(GameUiActionKind.OpenMapSelection, actionExecutor.ExecutedSteps[0].ActionKind);
+        Assert.Single(actionExecutor.ObservedStates);
+        Assert.Equal(GameUiStateId.MainMenu, actionExecutor.ObservedStates[0]);
         Assert.Single(scriptExecutor.ExecutedFilePaths);
         Assert.Equal(0, uiStateService.CaptureCount);
     }
@@ -480,7 +457,6 @@ public sealed class AutoTaskSkeletonTests
         var runtimeServices = new AutoTaskRuntimeServices
         {
             GameUiState = uiStateService,
-            Navigator = GameUiNavigator.Instance,
             UiActionExecutor = new RecordingGameUiActionExecutor(),
             ScriptResolver = new RecordingAutoTaskScriptResolver("custom-stage.json"),
             ScriptExecutor = scriptExecutor
@@ -600,64 +576,6 @@ public sealed class AutoTaskSkeletonTests
         Assert.Equal(new[] { GameUiStateId.StageSettlement }, strategy.InterruptedSnapshots);
     }
 
-    [Theory]
-    [InlineData(GameUiStateId.StageHint)]
-    [InlineData(GameUiStateId.ConfirmDialog)]
-    public async Task Runner_PausesAndResumesRaceScript_WhenPopupDetected(
-        GameUiStateId uiState)
-    {
-        var uiStateService = new QueueGameUiStateService(
-        [
-            new GameUiSnapshot { State = GameUiStateId.InLevel },
-            new GameUiSnapshot { State = GameUiStateId.RaceResult }
-        ]);
-        var strategy = new InterruptAwareRaceStrategy();
-        var scriptExecutor = new BlockingAutoTaskScriptExecutor();
-
-        await using var runtime = CreateRuntimeServices(
-            uiStateService,
-            new RecordingGameUiActionExecutor(),
-            new RecordingAutoTaskScriptResolver("race-stage.json"),
-            scriptExecutor,
-            new SuccessfulRecoveryExecutor());
-        var runtimeServices = runtime.Services;
-
-        var runner = new AutoTaskRunner(
-            new SingleStrategyRegistry(strategy),
-            runtimeServices,
-            AutoTaskRuntimeScriptPreviewService.Instance);
-
-        var resultTask = runner.ExecuteAsync(
-            new AutoTaskRequest
-            {
-                Kind = AutoTaskKind.Race,
-                StageTarget = CreateTarget(),
-                PreferredScriptPath = "race-stage.json"
-            },
-            new AutoTaskExecutionOptions
-            {
-                RuntimeServices = runtimeServices,
-                MaxLoopIterations = 10,
-                ScriptOffLevelGracePeriod = TimeSpan.Zero
-            });
-
-        runtime.Navigation.Publish(GameUiStateId.InLevel);
-        await scriptExecutor.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
-        runtime.Navigation.Publish(uiState);
-        await WaitUntilAsync(() => scriptExecutor.PauseRequestCount == 1, TimeSpan.FromSeconds(2));
-        runtime.Navigation.Publish(GameUiStateId.InLevel);
-        await WaitUntilAsync(() => scriptExecutor.ResumeCount == 1, TimeSpan.FromSeconds(2));
-        scriptExecutor.Complete(CreateSuccessfulScriptResult());
-        await WaitUntilAsync(
-            () => runtime.WorkerState == ScriptWorkerState.Completed,
-            TimeSpan.FromSeconds(2));
-        runtime.Navigation.Publish(GameUiStateId.RaceResult);
-
-        var result = await resultTask.WaitAsync(TimeSpan.FromSeconds(2));
-        Assert.Equal(AutoTaskExecutionStatus.Completed, result.Status);
-        Assert.Equal(new[] { GameUiStateId.RaceResult }, strategy.InterruptedSnapshots);
-    }
-
     [Fact]
     public async Task Runner_WaitsForResultAfterScriptWorkerCompletes()
     {
@@ -702,15 +620,13 @@ public sealed class AutoTaskSkeletonTests
         IGameUiStateService gameUiState,
         IGameUiActionExecutor actionExecutor,
         IAutoTaskScriptResolver scriptResolver,
-        IAutoTaskScriptExecutor scriptExecutor,
-        IGameUiStuckRecoveryExecutor? recoveryExecutor = null)
+        IAutoTaskScriptExecutor scriptExecutor)
     {
         return new TestAutoTaskRuntime(
             gameUiState,
             actionExecutor,
             scriptResolver,
-            scriptExecutor,
-            recoveryExecutor);
+            scriptExecutor);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
@@ -782,20 +698,18 @@ public sealed class AutoTaskSkeletonTests
 
     private sealed class RecordingGameUiActionExecutor : IGameUiActionExecutor
     {
-        public List<GameUiNavigationStep> ExecutedSteps { get; } = [];
+        public List<GameUiStateId> ObservedStates { get; } = [];
 
         public Task<GameUiActionExecutionResult> ExecuteAsync(
-            GameUiNavigationStep step,
             AutoTaskRuntimeState state,
             GameUiSnapshot snapshot,
             CancellationToken cancellationToken = default)
         {
-            ExecutedSteps.Add(step);
+            ObservedStates.Add(snapshot.State);
 
             return Task.FromResult(new GameUiActionExecutionResult
             {
                 Succeeded = true,
-                Message = step.Description,
                 RecommendedDelayMs = 0
             });
         }
@@ -1027,8 +941,7 @@ public sealed class AutoTaskSkeletonTests
             IGameUiStateService gameUiState,
             IGameUiActionExecutor actionExecutor,
             IAutoTaskScriptResolver scriptResolver,
-            IAutoTaskScriptExecutor scriptExecutor,
-            IGameUiStuckRecoveryExecutor? recoveryExecutor)
+            IAutoTaskScriptExecutor scriptExecutor)
         {
             Navigation = new TestNavigationObservationService();
             _worker = new ScriptTaskFlowWorker(
@@ -1038,9 +951,7 @@ public sealed class AutoTaskSkeletonTests
             {
                 GameUiState = gameUiState,
                 NavigationObservation = Navigation,
-                Navigator = GameUiNavigator.Instance,
                 UiActionExecutor = actionExecutor,
-                StuckRecoveryExecutor = recoveryExecutor,
                 ScriptResolver = scriptResolver,
                 ScriptExecutor = scriptExecutor,
                 ScriptWorker = _worker
@@ -1057,17 +968,6 @@ public sealed class AutoTaskSkeletonTests
         {
             await Navigation.StopAsync();
             await _worker.StopAsync();
-        }
-    }
-
-    private sealed class SuccessfulRecoveryExecutor : IGameUiStuckRecoveryExecutor
-    {
-        public Task<GameUiActionExecutionResult> ClickAsync(
-            GameUiRecoveryPoint point,
-            CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            return Task.FromResult(new GameUiActionExecutionResult { Succeeded = true });
         }
     }
 

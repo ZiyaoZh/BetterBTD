@@ -2,7 +2,6 @@ using Btd6.AutoVision;
 using BetterBTD.Services.Diagnostics;
 using BetterBTD.Core.AutoTasks.Runtime;
 using BetterBTD.Models.AutoTasks;
-using BetterBTD.Services.Start.Capture;
 using BetterBTD.Services.Tasks.CaptureAnalysis;
 
 namespace BetterBTD.Services.Tasks.AutoTasks;
@@ -19,7 +18,7 @@ public sealed class GameUiStateService : IGameUiStateService
         lock (_syncRoot)
         {
             _latest = null;
-            AutoVisionFrames.ResetObservation();
+            CaptureVisionSession.Shared.ResetObservation();
         }
     }
 
@@ -28,30 +27,17 @@ public sealed class GameUiStateService : IGameUiStateService
         lock (_syncRoot)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!GameCaptureService.Instance.TryReadFrame(_latest?.SourceFrameSequence, out var frame, out var sequence, out var capturedAt))
+            var vision = CaptureVisionSession.Shared.ObserveLatest(out var info);
+            if (vision is null)
             {
-                ExecutionObservationScope.Current?.FrameUnavailable();
-                AutoVisionFrames.ResetObservation();
                 _latest = null;
                 return Task.FromResult(new GameUiSnapshot { Summary = "No fresh game frame." });
             }
 
-            using (frame)
-            {
-                var debug = ExecutionObservationScope.Current;
-                if (frame is null)
-                {
-                    ArgumentNullException.ThrowIfNull(_latest);
-                    debug?.Describe(_latest.Summary);
-                    return Task.FromResult(_latest);
-                }
-
-                debug?.Capture(frame, sequence, capturedAt);
-                var vision = AutoVisionFrames.Observe(frame, sequence);
-                _latest = Observe(vision, sequence, capturedAt);
-                debug?.Describe(_latest.Summary);
-                return Task.FromResult(_latest);
-            }
+            if (_latest?.SourceFrameSequence != info.Sequence || !ReferenceEquals(_latest.Vision, vision))
+                _latest = Observe(vision, info.Sequence, info.CapturedAt);
+            ExecutionObservationScope.Current?.Describe(_latest.Summary);
+            return Task.FromResult(_latest);
         }
     }
 
@@ -64,7 +50,6 @@ public sealed class GameUiStateService : IGameUiStateService
             SourceFrameSequence = sequence,
             CapturedAt = capturedAt,
             State = state,
-            Confidence = state == GameUiStateId.Unknown ? 0 : 1,
             StageState = GameStageStateService.FromVision(vision, capturedAt),
             Summary = $"{vision.Status} {vision.PageId} {vision.PopupId}".Trim()
         };

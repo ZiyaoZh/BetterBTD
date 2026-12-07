@@ -10,6 +10,13 @@ public interface IGameCapture : IDisposable
 
     public Mat? Capture();
 
+    /// <summary>Returns the metadata of the returned pixels when the backend provides it.</summary>
+    public Mat? Capture(out GameCaptureFrameMetadata? metadata)
+    {
+        metadata = null;
+        return Capture();
+    }
+
     public void Stop();
 }
 

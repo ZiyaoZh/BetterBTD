@@ -212,7 +212,7 @@ public sealed class RobotGameStateSnapshot
             PageId = snapshot.Vision?.PageId,
             PopupId = snapshot.Vision?.PopupId,
             UiState = snapshot.State,
-            Confidence = snapshot.Confidence,
+            Confidence = snapshot.State == GameUiStateId.Unknown ? 0d : 1d,
             Summary = snapshot.Summary
         };
     }

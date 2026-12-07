@@ -40,15 +40,9 @@ public sealed class NavigationCoordinationContractTests
             (StageChallengeState.InLevel, StageChallengeState.OffLevelGrace),
             (StageChallengeState.InLevel, StageChallengeState.NavigationFallback),
             (StageChallengeState.OffLevelGrace, StageChallengeState.InLevel),
-            (StageChallengeState.OffLevelGrace, StageChallengeState.PausingForRecovery),
+            (StageChallengeState.OffLevelGrace, StageChallengeState.PausingForHandoff),
             (StageChallengeState.OffLevelGrace, StageChallengeState.NavigationFallback),
-            (StageChallengeState.PausingForRecovery, StageChallengeState.Recovering),
-            (StageChallengeState.PausingForRecovery, StageChallengeState.InLevel),
-            (StageChallengeState.PausingForRecovery, StageChallengeState.NavigationFallback),
-            (StageChallengeState.Recovering, StageChallengeState.Resuming),
-            (StageChallengeState.Recovering, StageChallengeState.InLevel),
-            (StageChallengeState.Recovering, StageChallengeState.NavigationFallback),
-            (StageChallengeState.Resuming, StageChallengeState.InLevel)
+            (StageChallengeState.PausingForHandoff, StageChallengeState.NavigationFallback),
         };
         var nonTerminalStates = Enum.GetValues<StageChallengeState>()
             .Except([StageChallengeState.NavigationFallback, StageChallengeState.Failed, StageChallengeState.Cancelled]);
@@ -74,13 +68,13 @@ public sealed class NavigationCoordinationContractTests
 
         var transition = StageChallengeStateTransitions.Create(
             StageChallengeState.OffLevelGrace,
-            StageChallengeState.PausingForRecovery,
+            StageChallengeState.PausingForHandoff,
             "level-up popup detected",
             occurredAt,
             23);
 
         Assert.Equal(StageChallengeState.OffLevelGrace, transition.PreviousState);
-        Assert.Equal(StageChallengeState.PausingForRecovery, transition.CurrentState);
+        Assert.Equal(StageChallengeState.PausingForHandoff, transition.CurrentState);
         Assert.Equal("level-up popup detected", transition.Reason);
         Assert.Equal(occurredAt, transition.OccurredAt);
         Assert.Equal(23, transition.NavigationSequence);

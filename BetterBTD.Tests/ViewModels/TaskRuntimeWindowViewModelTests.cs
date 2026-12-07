@@ -155,7 +155,6 @@ public sealed class TaskRuntimeWindowViewModelTests
         {
             CapturedAt = capturedAt,
             State = GameUiStateId.InLevel,
-            Confidence = 0.95,
             Summary = "Internal recognition summary",
             StageState = new GameStageStateSnapshot
             {

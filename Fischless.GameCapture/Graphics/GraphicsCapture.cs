@@ -270,6 +270,9 @@ public class GraphicsCapture(bool captureHdr = false) : IGameCapture, IGameCaptu
                 return;
             }
 
+            // WGC reports the timestamp of the captured surface on the system QPC clock.
+            var capturedAt = DateTimeOffset.UtcNow - (Stopwatch.GetElapsedTime(0) - frame.SystemRelativeTime);
+
             // 限制最高处理帧率为62fps
             if (_frameTimer.ElapsedMilliseconds - _lastFrameTime < 16)
             {
@@ -336,7 +339,7 @@ public class GraphicsCapture(bool captureHdr = false) : IGameCapture, IGameCaptu
                 _latestFrame?.Dispose();
                 _latestFrame = nextFrame;
                 nextFrame = null;
-                Volatile.Write(ref _lastFrameCapturedAtUnixMs, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                Volatile.Write(ref _lastFrameCapturedAtUnixMs, capturedAt.ToUnixTimeMilliseconds());
                 Interlocked.Increment(ref _sourceFrameSequence);
             }
             finally
@@ -350,8 +353,11 @@ public class GraphicsCapture(bool captureHdr = false) : IGameCapture, IGameCaptu
         }
     }
 
-    public Mat? Capture()
+    public Mat? Capture() => Capture(out _);
+
+    public Mat? Capture(out GameCaptureFrameMetadata? metadata)
     {
+        metadata = null;
         // 使用读锁获取最新帧
         if (!_frameAccessLock.TryEnterReadLock(FrameLockTimeout))
         {
@@ -361,7 +367,11 @@ public class GraphicsCapture(bool captureHdr = false) : IGameCapture, IGameCaptu
         try
         {
             // 返回最新帧的副本（这里我们必须克隆，因为Mat是不线程安全的）
-            return _latestFrame?.Clone();
+            if (_latestFrame is null)
+                return null;
+            metadata = new GameCaptureFrameMetadata(_sourceFrameSequence,
+                DateTimeOffset.FromUnixTimeMilliseconds(_lastFrameCapturedAtUnixMs));
+            return _latestFrame.Clone();
         }
         finally
         {
@@ -456,8 +466,6 @@ public class GraphicsCapture(bool captureHdr = false) : IGameCapture, IGameCaptu
         _hdrComputeShader = null;
         _d3dDevice?.Dispose();
         _d3dDevice = null;
-        Interlocked.Exchange(ref _sourceFrameSequence, 0);
-        Volatile.Write(ref _lastFrameCapturedAtUnixMs, 0);
 
         if (!_frameAccessLock.TryEnterWriteLock(StopLockTimeout))
         {
@@ -468,6 +476,8 @@ public class GraphicsCapture(bool captureHdr = false) : IGameCapture, IGameCaptu
         {
             _latestFrame?.Dispose();
             _latestFrame = null;
+            Interlocked.Exchange(ref _sourceFrameSequence, 0);
+            Volatile.Write(ref _lastFrameCapturedAtUnixMs, 0);
         }
         finally
         {

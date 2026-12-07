@@ -84,15 +84,14 @@ public sealed class GameStageStateService : IGameStageStateService
     public Task<GameStageStateSnapshot?> CaptureSnapshotAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var vision = AutoVisionFrames.ReadLatest(out var capturedAt);
+        var vision = CaptureVisionSession.Shared.ReadLatest(out var info);
         if (vision is null)
         {
-            ExecutionObservationScope.Current?.FrameUnavailable();
             return Task.FromResult<GameStageStateSnapshot?>(null);
         }
 
         var debug = ExecutionObservationScope.Current;
-        var snapshot = FromVision(vision, capturedAt);
+        var snapshot = FromVision(vision, info.CapturedAt);
         debug?.Describe($"{vision.Status} page={vision.PageId} popup={vision.PopupId} gold={snapshot.Gold} round={snapshot.Round} placing={snapshot.IsPlacingMonkey}");
         return Task.FromResult<GameStageStateSnapshot?>(snapshot);
     }
@@ -146,9 +145,8 @@ public sealed class GameStageStateService : IGameStageStateService
     {
         cancellationToken.ThrowIfCancellationRequested();
         var debug = ExecutionObservationScope.Current;
-        if (AutoVisionFrames.ReadLatestPixel(scriptCoordinate) is not { } sample)
+        if (CaptureVisionSession.Shared.ReadLatestPixel(scriptCoordinate) is not { } sample)
         {
-            debug?.FrameUnavailable();
             return Task.FromResult(false);
         }
 

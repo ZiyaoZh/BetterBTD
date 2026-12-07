@@ -5,6 +5,8 @@ using OpenCvSharp;
 
 namespace BetterBTD.Services.Start.Capture;
 
+internal readonly record struct CaptureFrameInfo(long Session, long Sequence, DateTimeOffset CapturedAt, DateTimeOffset PublishedAt);
+
 public sealed class GameCaptureService
 {
     private const int MinimumCaptureIntervalMs = 10;
@@ -26,6 +28,7 @@ public sealed class GameCaptureService
     private CancellationTokenSource? _captureLoopCancellationSource;
     private Task? _captureLoopTask;
     private Mat? _latestFrame;
+    private long _session;
     private long _captureAttemptSequence;
     private long _publishedFrameSequence;
     private long _latestFrameSequence;
@@ -269,8 +272,10 @@ public sealed class GameCaptureService
 
     public Mat GetLatestFrame(out long sequence, out DateTimeOffset capturedAt)
     {
-        if (TryCaptureFrame(out var frame, out sequence, out capturedAt))
+        if (TryReadFrame(null, out var frame, out var info) && frame is not null)
         {
+            sequence = info.Sequence;
+            capturedAt = info.CapturedAt;
             return frame;
         }
 
@@ -281,17 +286,18 @@ public sealed class GameCaptureService
 
     public bool TryCaptureFrame(out Mat frame, out long frameSequence, out DateTimeOffset publishedAt)
     {
-        var available = TryReadFrame(null, out var copy, out frameSequence, out publishedAt);
+        var available = TryReadFrame(null, out var copy, out var info);
+        frameSequence = info.Sequence;
+        publishedAt = info.PublishedAt;
         frame = copy!;
         return available;
     }
 
     // On a cache hit the frame is still fresh, but no pixel copy is needed.
-    internal bool TryReadFrame(long? cachedSequence, out Mat? frame, out long frameSequence, out DateTimeOffset publishedAt)
+    internal bool TryReadFrame(long? cachedSequence, out Mat? frame, out CaptureFrameInfo info)
     {
         frame = null;
-        frameSequence = 0;
-        publishedAt = default;
+        info = default;
         int width;
         int height;
         ulong fingerprint;
@@ -303,7 +309,7 @@ public sealed class GameCaptureService
             {
                 shouldRecordFailure = true;
             }
-            else if (DateTimeOffset.UtcNow - _latestFramePublishedAt > ResolveFreshFrameMaxAge(_currentOptions))
+            else if (DateTimeOffset.UtcNow - _latestFrameCapturedAt > ResolveFreshFrameMaxAge(_currentOptions))
             {
                 shouldRecordFailure = true;
             }
@@ -314,25 +320,24 @@ public sealed class GameCaptureService
                 return false;
             }
 
-            frameSequence = _latestFrameSequence;
-            publishedAt = _latestFramePublishedAt;
+            info = new(_session, _latestFrameSequence, _latestFrameCapturedAt, _latestFramePublishedAt);
             width = latestFrame!.Width;
             height = latestFrame.Height;
             fingerprint = _latestFrameFingerprint;
-            frame = CopyForObservation(latestFrame, frameSequence, publishedAt, cachedSequence);
+            frame = CopyForObservation(latestFrame, info.Sequence, info.CapturedAt, cachedSequence);
         }
 
-        _diagnosticsService.RecordFrameServed(frameSequence, publishedAt, width, height, fingerprint);
+        _diagnosticsService.RecordFrameServed(info.Sequence, info.PublishedAt, width, height, fingerprint);
         return true;
     }
 
-    internal static Mat? CopyForObservation(Mat latest, long sequence, DateTimeOffset publishedAt, long? cachedSequence)
+    internal static Mat? CopyForObservation(Mat latest, long sequence, DateTimeOffset capturedAt, long? cachedSequence)
     {
         if (sequence != cachedSequence)
             return latest.Clone();
 
         // A diagnostic step can start after this frame was recognized.
-        ExecutionObservationScope.Current?.Capture(latest, sequence, publishedAt);
+        ExecutionObservationScope.Current?.Capture(latest, sequence, capturedAt);
         return null;
     }
 
@@ -426,6 +431,7 @@ public sealed class GameCaptureService
                 _gameCapture = capture;
                 _captureLoopCancellationSource = captureLoopCancellationSource;
                 _captureLoopTask = captureLoopTask;
+                _session++;
                 _captureAttemptSequence = 0;
                 ResetLatestFrameStateUnderLock();
                 _recoveryRequested = false;
@@ -504,10 +510,12 @@ public sealed class GameCaptureService
                 var attemptId = Interlocked.Increment(ref _captureAttemptSequence);
                 _diagnosticsService.BeginCaptureAttempt(attemptId);
                 var captureStopwatch = System.Diagnostics.Stopwatch.StartNew();
+                var captureStartedAt = DateTimeOffset.UtcNow;
+                GameCaptureFrameMetadata? metadata = null;
                 Mat? capturedFrame = null;
                 try
                 {
-                    capturedFrame = capture.Capture();
+                    capturedFrame = capture.Capture(out metadata);
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
@@ -537,7 +545,7 @@ public sealed class GameCaptureService
                     }
                     else
                     {
-                        PublishLatestFrame(capture, capturedFrame, attemptId, captureStopwatch.Elapsed, options);
+                        PublishLatestFrame(capture, capturedFrame, metadata, captureStartedAt, attemptId, captureStopwatch.Elapsed, options);
                     }
                 }
                 else
@@ -565,6 +573,8 @@ public sealed class GameCaptureService
     private void PublishLatestFrame(
         IGameCapture capture,
         Mat capturedFrame,
+        GameCaptureFrameMetadata? metadata,
+        DateTimeOffset captureStartedAt,
         long attemptId,
         TimeSpan captureElapsed,
         GameCaptureOptions options)
@@ -574,9 +584,9 @@ public sealed class GameCaptureService
 
         var fingerprint = GameCaptureDiagnosticsService.CalculateFingerprint(capturedFrame);
         var publishedAt = DateTimeOffset.UtcNow;
-        var hasSourceMetadata = TryGetFrameMetadata(capture, out var sourceMetadata);
-        var sourceSequence = hasSourceMetadata ? sourceMetadata.SourceSequence : 0;
-        var capturedAt = hasSourceMetadata ? sourceMetadata.CapturedAt : publishedAt;
+        var hasSourceMetadata = metadata.HasValue;
+        var sourceSequence = metadata?.SourceSequence ?? 0;
+        var capturedAt = metadata?.CapturedAt ?? captureStartedAt;
         var discardReason = string.Empty;
         long frameSequence = 0;
         Mat? previousFrame = null;
@@ -672,6 +682,8 @@ public sealed class GameCaptureService
                 return;
             }
 
+            if (_latestFrame is not null)
+                _session++;
             frameToDispose = _latestFrame;
             _latestFrame = null;
             ResetLatestFrameStateUnderLock();
@@ -722,21 +734,6 @@ public sealed class GameCaptureService
             cancellationTokenSource?.Dispose();
             capture?.Dispose();
         }
-    }
-
-    private static bool TryGetFrameMetadata(
-        IGameCapture capture,
-        out GameCaptureFrameMetadata metadata)
-    {
-        if (capture is IGameCaptureFrameMetadataProvider metadataProvider &&
-            metadataProvider.TryGetFrameMetadata(out metadata) &&
-            metadata.SourceSequence > 0)
-        {
-            return true;
-        }
-
-        metadata = default;
-        return false;
     }
 
     private static TimeSpan ResolveFreshFrameMaxAge(GameCaptureOptions options)

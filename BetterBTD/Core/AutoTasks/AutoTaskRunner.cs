@@ -73,13 +73,11 @@ public sealed class AutoTaskRunner
                 nameof(options),
                 "Worker acknowledgement timeout must be positive.");
         }
-        if (options.ScriptOffLevelGracePeriod < TimeSpan.Zero ||
-            options.ScriptRecoveryTimeout <= TimeSpan.Zero ||
-            options.ScriptRecoveryClickInterval < TimeSpan.Zero)
+        if (options.ScriptOffLevelGracePeriod < TimeSpan.Zero)
         {
             throw new ArgumentOutOfRangeException(
                 nameof(options),
-                "Script recovery timings must be non-negative and the recovery timeout must be positive.");
+                "Script off-level grace period must be non-negative.");
         }
 
         var runtimeServices = options.RuntimeServices ?? _defaultRuntimeServices;
@@ -114,10 +112,8 @@ public sealed class AutoTaskRunner
     {
         var strategy = _strategyRegistry.GetRequiredStrategy(request.Kind);
         var state = new AutoTaskRuntimeState(request);
-        var stuckUiTracker = ShouldUseStuckUiRecovery(request.Kind)
-            ? new AutoTaskStuckUiTracker(
-                options.StuckUiTimeout,
-                options.VisualFingerprintDistanceTolerance)
+        var stuckUiTracker = ShouldTrackStuckUi(request.Kind)
+            ? new AutoTaskStuckUiTracker(options.StuckUiTimeout)
             : null;
         var observedStuckTrackingGeneration = Volatile.Read(ref _stuckTrackingGeneration);
         var session = new AutoTaskExecutionSession(
@@ -200,34 +196,11 @@ public sealed class AutoTaskRunner
 
                 if (stuckUiTracker?.Observe(snapshot, state.Phase, state.CompletedStageCount) == true)
                 {
-                    if (snapshot.Vision is not null || snapshot.State is GameUiStateId.Unknown or GameUiStateId.Loading)
-                    {
-                        return BuildFailedResult(
-                            session,
-                            state,
-                            "StuckUiRecovery",
-                            $"UI state '{snapshot.State}' did not change for {options.StuckUiTimeout.TotalSeconds:F1} seconds. No verified navigation target became available.");
-                    }
-
-                    var recoveryFailure = await TryRecoverStuckUiAsync(
-                            runtimeServices,
-                            session,
-                            snapshot,
-                            options,
-                            cancellationToken)
-                        .ConfigureAwait(false);
-                    if (recoveryFailure is not null)
-                    {
-                        return BuildFailedResult(
-                            session,
-                            state,
-                            "StuckUiRecovery",
-                            recoveryFailure,
-                            attempt: options.StuckRecoveryPoints.Count);
-                    }
-
-                    stuckUiTracker.Reset();
-                    continue;
+                    return BuildFailedResult(
+                        session,
+                        state,
+                        "StuckUiTimeout",
+                        $"UI state '{snapshot.State}' did not change for {options.StuckUiTimeout.TotalSeconds:F1} seconds. No verified navigation target became available.");
                 }
 
                 var decision = await strategy
@@ -257,18 +230,17 @@ public sealed class AutoTaskRunner
                         break;
 
                     case AutoTaskDecisionKind.Navigate:
-                        var step = runtimeServices.Navigator.GetNextStep(request.StageTarget, snapshot);
                         await session
                             .ReachCheckpointAsync(
                                 "Navigate",
                                 AutoTaskActivityKind.Navigating,
-                                step.Description,
+                                decision.Description,
                                 null,
                                 cancellationToken)
                             .ConfigureAwait(false);
 
                         var navigationResult = await runtimeServices.UiActionExecutor
-                            .ExecuteAsync(step, state, snapshot, cancellationToken)
+                            .ExecuteAsync(state, snapshot, cancellationToken)
                             .ConfigureAwait(false);
 
                         if (!navigationResult.Succeeded)
@@ -299,9 +271,8 @@ public sealed class AutoTaskRunner
                         break;
 
                     case AutoTaskDecisionKind.StartScriptExecution:
-                        if (snapshot.Vision is not null &&
-                            request.Kind is (AutoTaskKind.LoopStage or AutoTaskKind.BlackBorder or AutoTaskKind.GoldBalloon) &&
-                            !GameUiActionExecutor.HasExpectedStage(state))
+                        if (request.Kind is (AutoTaskKind.LoopStage or AutoTaskKind.BlackBorder or AutoTaskKind.GoldBalloon) &&
+                            !GameUiActionExecutor.HasExpectedStage(state, snapshot))
                         {
                             return BuildFailedResult(session, state, "StageEntry",
                                 "The current battle could not be linked to the requested map and mode. Start from the map picker.");
@@ -384,7 +355,6 @@ public sealed class AutoTaskRunner
                                 var controllerResult = await ExecuteScriptViaNavigationControllerAsync(
                                         navigationObservation,
                                         scriptWorker,
-                                        snapshot.Vision is null ? runtimeServices.StuckRecoveryExecutor : null,
                                         scriptResolution.FilePath,
                                         scriptExecutionOptions,
                                         options,
@@ -520,7 +490,6 @@ public sealed class AutoTaskRunner
     private static async Task<AutoTaskNavigationControllerResult> ExecuteScriptViaNavigationControllerAsync(
         INavigationObservationService observations,
         IScriptTaskFlowWorker worker,
-        IGameUiStuckRecoveryExecutor? recoveryExecutor,
         string scriptFilePath,
         ScriptExecutionOptions scriptOptions,
         AutoTaskExecutionOptions executionOptions,
@@ -529,66 +498,18 @@ public sealed class AutoTaskRunner
         var controller = new AutoTaskNavigationController(
             observations,
             worker,
-            recoveryExecutor,
             acknowledgementTimeout: executionOptions.WorkerAcknowledgementTimeout,
-            offLevelGracePeriod: executionOptions.ScriptOffLevelGracePeriod,
-            recoveryTimeout: executionOptions.ScriptRecoveryTimeout,
-            recoveryClickInterval: executionOptions.ScriptRecoveryClickInterval,
-            recoveryPoint: executionOptions.ScriptRecoveryPoint);
+            offLevelGracePeriod: executionOptions.ScriptOffLevelGracePeriod);
         return await controller.RunAsync(scriptFilePath, scriptOptions, cancellationToken).ConfigureAwait(false);
     }
 
-    private static bool ShouldUseStuckUiRecovery(AutoTaskKind kind)
+    private static bool ShouldTrackStuckUi(AutoTaskKind kind)
     {
         return kind is AutoTaskKind.Collection
             or AutoTaskKind.GoldBalloon
             or AutoTaskKind.BlackBorder
             or AutoTaskKind.LoopStage
             or AutoTaskKind.Race;
-    }
-
-    private static async Task<string?> TryRecoverStuckUiAsync(
-        AutoTaskRuntimeServices runtimeServices,
-        AutoTaskExecutionSession session,
-        GameUiSnapshot stuckSnapshot,
-        AutoTaskExecutionOptions options,
-        CancellationToken cancellationToken)
-    {
-        if (runtimeServices.StuckRecoveryExecutor is null)
-        {
-            return $"UI state '{stuckSnapshot.State}' is stuck, but no recovery executor is configured.";
-        }
-
-        if (options.StuckRecoveryPoints.Count == 0)
-        {
-            return $"UI state '{stuckSnapshot.State}' is stuck, but no recovery points are configured.";
-        }
-
-        for (var index = 0; index < options.StuckRecoveryPoints.Count; index++)
-        {
-            var point = options.StuckRecoveryPoints[index];
-            var attempt = index + 1;
-            await session
-                .ReachCheckpointAsync(
-                    "StuckUiRecovery",
-                    AutoTaskActivityKind.Navigating,
-                    $"Trying stuck-UI recovery point {attempt}/{options.StuckRecoveryPoints.Count} at ({point.X}, {point.Y}).",
-                    attempt,
-                    cancellationToken)
-                .ConfigureAwait(false);
-
-            await runtimeServices.StuckRecoveryExecutor
-                .ClickAsync(point, cancellationToken)
-                .ConfigureAwait(false);
-            if (index < options.StuckRecoveryPoints.Count - 1)
-            {
-                await session
-                    .DelayAsync(Math.Max(0, options.StuckRecoveryDelayMs), cancellationToken)
-                    .ConfigureAwait(false);
-            }
-        }
-
-        return null;
     }
 
     private static void UpdateStageCompletion(
@@ -607,126 +528,6 @@ public sealed class AutoTaskRunner
             session.MarkCompletedStageCount(
                 state.CompletedStageCount,
                 $"Recorded completed stage from result UI '{snapshot.State}'.");
-        }
-    }
-
-    private static bool ShouldInterruptStageScript(
-        AutoTaskRequest request,
-        AutoTaskRuntimeState runtimeState,
-        GameUiStateId state)
-    {
-        if (request.Kind == AutoTaskKind.LoopStage &&
-            request.LoopStageRunMode == LoopStageRunMode.FreeplayUntilRound)
-        {
-            var targetRoundReached = runtimeState.TryGetProperty<bool>(
-                LoopStageAutoTaskStateKeys.TargetRoundReached,
-                out var reached) && reached;
-            return runtimeState.TryGetProperty<LoopStageScriptRunState>(
-                       LoopStageAutoTaskStateKeys.ScriptRunState,
-                       out var runState) &&
-                   runState == LoopStageScriptRunState.RunningAfterBoundary &&
-                   (targetRoundReached || state is
-                       GameUiStateId.Defeat or
-                       GameUiStateId.LevelUp or
-                       GameUiStateId.InstaMonkeyReward or
-                       GameUiStateId.StageChallengeWithHint or
-                       GameUiStateId.StageHint or
-                       GameUiStateId.Reward or
-                       GameUiStateId.ChestOpened or
-                       GameUiStateId.TwoChests or
-                       GameUiStateId.ThreeChests or
-                       GameUiStateId.ConfirmDialog);
-        }
-
-        if (request.Kind == AutoTaskKind.Race)
-        {
-            return state is
-                GameUiStateId.StageSettlement or
-                GameUiStateId.StageHint or
-                GameUiStateId.Defeat or
-                GameUiStateId.StageSettings or
-                GameUiStateId.LevelUp or
-                GameUiStateId.InstaMonkeyReward;
-        }
-
-        return state is
-            GameUiStateId.Defeat or
-            GameUiStateId.Victory or
-            GameUiStateId.StageSettlement or
-            GameUiStateId.OdysseyStageVictory or
-            GameUiStateId.OdysseySettlement or
-            GameUiStateId.OdysseyReward;
-    }
-
-    private static bool HasDisplayableUiStateChanged(
-        GameUiSnapshot? previous,
-        GameUiSnapshot current)
-    {
-        if (previous is null || previous.State != current.State)
-        {
-            return true;
-        }
-
-        return current.State switch
-        {
-            GameUiStateId.InLevel => HasDisplayableStageStateChanged(previous.StageState, current.StageState),
-            GameUiStateId.MapSearch => previous.SingleVisibleMap != current.SingleVisibleMap,
-            _ => false
-        };
-    }
-
-    private static bool HasDisplayableStageStateChanged(
-        GameStageStateSnapshot? previous,
-        GameStageStateSnapshot? current)
-    {
-        return previous?.Gold != current?.Gold ||
-               previous?.Round != current?.Round ||
-               HasDisplayableUpgradePanelChanged(previous?.LeftUpgradePanel, current?.LeftUpgradePanel) ||
-               HasDisplayableUpgradePanelChanged(previous?.RightUpgradePanel, current?.RightUpgradePanel);
-    }
-
-    private static bool HasDisplayableUpgradePanelChanged(
-        GameStageUpgradePanelState? previous,
-        GameStageUpgradePanelState? current)
-    {
-        var wasVisible = previous?.IsVisible == true;
-        var isVisible = current?.IsVisible == true;
-        if (wasVisible != isVisible)
-        {
-            return true;
-        }
-
-        return isVisible &&
-               (previous?.TopPathLevel != current?.TopPathLevel ||
-                previous?.MiddlePathLevel != current?.MiddlePathLevel ||
-                previous?.BottomPathLevel != current?.BottomPathLevel);
-    }
-
-    private static void ObserveFreeplayTargetRound(
-        AutoTaskRequest request,
-        AutoTaskRuntimeState state,
-        GameUiSnapshot snapshot)
-    {
-        if (request.Kind != AutoTaskKind.LoopStage ||
-            request.LoopStageRunMode != LoopStageRunMode.FreeplayUntilRound ||
-            !state.TryGetProperty<LoopStageScriptRunState>(
-                LoopStageAutoTaskStateKeys.ScriptRunState,
-                out var runState) ||
-            runState != LoopStageScriptRunState.RunningAfterBoundary ||
-            (state.TryGetProperty<bool>(
-                 LoopStageAutoTaskStateKeys.TargetRoundReached,
-                 out var targetRoundReached) &&
-             targetRoundReached) ||
-            !state.TryGetProperty<LoopStageRoundProgressTracker>(
-                LoopStageAutoTaskStateKeys.RoundProgressTracker,
-                out var tracker))
-        {
-            return;
-        }
-
-        if (tracker.Observe(snapshot.StageState?.Round))
-        {
-            state.SetProperty(LoopStageAutoTaskStateKeys.TargetRoundReached, true);
         }
     }
 

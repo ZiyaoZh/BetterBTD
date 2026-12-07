@@ -219,7 +219,6 @@ public sealed class NavigationObservationService : INavigationObservationService
             {
                 CapturedAt = _timeProvider.GetUtcNow(),
                 State = GameUiStateId.Unknown,
-                Confidence = 0d,
                 Facts = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
                 {
                     ["navigationObservationFailure"] = true,
@@ -309,8 +308,6 @@ public sealed class NavigationObservationService : INavigationObservationService
             SourceFrameSequence = snapshot.SourceFrameSequence,
             Vision = snapshot.Vision,
             State = snapshot.State,
-            Confidence = snapshot.Confidence,
-            VisualFingerprint = snapshot.VisualFingerprint,
             StageState = CloneStageState(snapshot.StageState),
             Facts = snapshot.Facts.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase),
             Summary = snapshot.Summary

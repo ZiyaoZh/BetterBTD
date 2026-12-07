@@ -17,6 +17,8 @@ public sealed class RobotTaskCoordinatorTests
             State = GameUiStateId.FreeplayPrompt
         });
         var json = System.Text.Json.JsonSerializer.SerializeToElement(state, System.Text.Json.JsonSerializerOptions.Web);
+        Assert.Equal(1d, json.GetProperty("confidence").GetDouble());
+        Assert.Equal(0d, RobotGameStateSnapshot.From(new GameUiSnapshot()).Confidence);
         Assert.Equal(42, json.GetProperty("sourceFrameSequence").GetInt64());
         Assert.Equal("recognized", json.GetProperty("visionStatus").GetString());
         Assert.Equal("battle", json.GetProperty("pageId").GetString());
@@ -176,7 +178,6 @@ public sealed class RobotTaskCoordinatorTests
             new StaticGameUiStateService(new GameUiSnapshot
             {
                 State = GameUiStateId.InLevel,
-                Confidence = 1d,
                 Summary = "Test state."
             }),
             GameCaptureService.Instance,

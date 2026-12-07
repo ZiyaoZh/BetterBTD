@@ -45,66 +45,28 @@ public sealed class AutoTaskNavigationControllerTests
     }
 
     [Fact]
-    public async Task ActiveScript_UsesContinuousOffLevelGrace_ThenRecoversAndResumes()
+    public async Task PersistentOffLevelPage_WaitsForScriptCancellationBeforeHandoff()
     {
         var observations = new TestObservationService();
         var engine = new ControllableEngine();
         var worker = new ScriptTaskFlowWorker(engine, TimeProvider.System);
-        var recovery = new RecordingRecoveryExecutor();
-        var controller = CreateController(observations, worker, recovery);
+        var controller = CreateController(observations, worker);
         var startedAt = DateTimeOffset.UtcNow;
 
-        var runTask = controller.RunAsync("recovery.json", CreateOptions());
+        var runTask = controller.RunAsync("handoff.json", CreateOptions());
         observations.Publish(GameUiStateId.InLevel, startedAt);
         await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
-        observations.Publish(GameUiStateId.ConfirmDialog, startedAt.AddSeconds(1));
-        observations.Publish(GameUiStateId.StageHint, startedAt.AddSeconds(5.9));
-        observations.Publish(GameUiStateId.Unknown, startedAt.AddSeconds(6.5));
-        await Task.Delay(50);
-
-        Assert.Equal(0, engine.RequestPauseCallCount);
-        Assert.Empty(recovery.ClickedPoints);
-
-        observations.Publish(GameUiStateId.MainMenu, startedAt.AddSeconds(6));
-        await WaitUntilAsync(() => recovery.ClickedPoints.Count == 1);
-        Assert.Equal(new GameUiRecoveryPoint(960, 540), recovery.ClickedPoints[0]);
-        Assert.Equal(1, engine.RequestPauseCallCount);
-
-        observations.Publish(GameUiStateId.InLevel, startedAt.AddSeconds(6.1));
-        await WaitUntilAsync(() => engine.ResumeCallCount == 1);
-        Assert.Equal(1, engine.ExecuteCallCount);
-        Assert.False(runTask.IsCompleted);
-
-        engine.Complete(ScriptExecutionStatus.Completed);
-        await WaitUntilAsync(() => worker.State == ScriptWorkerState.Completed);
-        observations.Publish(GameUiStateId.Victory, startedAt.AddSeconds(7));
-        _ = await runTask.WaitAsync(TimeSpan.FromSeconds(2));
-        await worker.StopAsync();
-    }
-
-    [Fact]
-    public async Task RecoveryTimeout_WaitsForCancellationThenHandsLatestPageToNavigation()
-    {
-        var observations = new TestObservationService();
-        var engine = new ControllableEngine();
-        var worker = new ScriptTaskFlowWorker(engine, TimeProvider.System);
-        var recovery = new RecordingRecoveryExecutor();
-        var controller = CreateController(observations, worker, recovery, TimeSpan.FromSeconds(2));
-        var startedAt = DateTimeOffset.UtcNow;
-
-        var runTask = controller.RunAsync("cancel.json", CreateOptions());
-        observations.Publish(GameUiStateId.InLevel, startedAt);
-        await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
-        observations.Publish(GameUiStateId.ConfirmDialog, startedAt.AddSeconds(1));
-        observations.Publish(GameUiStateId.StageHint, startedAt.AddSeconds(6));
-        await WaitUntilAsync(() => recovery.ClickedPoints.Count == 1);
-        observations.Publish(GameUiStateId.MainMenu, startedAt.AddSeconds(8));
+        observations.Publish(GameUiStateId.StageHint, startedAt.AddSeconds(1));
+        observations.Publish(GameUiStateId.InLevel, startedAt.AddSeconds(2));
+        observations.Publish(GameUiStateId.StageHint, startedAt.AddSeconds(5));
+        observations.Publish(GameUiStateId.Unknown, startedAt.AddSeconds(7));
+        observations.Publish(GameUiStateId.MainMenu, startedAt.AddSeconds(10));
 
         var result = await runTask.WaitAsync(TimeSpan.FromSeconds(2));
-
         Assert.Equal(ScriptExecutionStatus.Cancelled, result.ScriptResult.Status);
         Assert.Equal(GameUiStateId.MainMenu, result.HandoffSnapshot?.State);
         Assert.Equal(ScriptWorkerState.Cancelled, worker.State);
+        Assert.Equal(1, engine.RequestPauseCallCount);
         Assert.True(engine.RequestStopCallCount > 0);
         await worker.StopAsync();
     }
@@ -146,18 +108,13 @@ public sealed class AutoTaskNavigationControllerTests
 
     private static AutoTaskNavigationController CreateController(
         TestObservationService observations,
-        ScriptTaskFlowWorker worker,
-        IGameUiStuckRecoveryExecutor? recovery = null,
-        TimeSpan? recoveryTimeout = null)
+        ScriptTaskFlowWorker worker)
     {
         return new AutoTaskNavigationController(
             observations,
             worker,
-            recovery,
             acknowledgementTimeout: TimeSpan.FromSeconds(1),
-            offLevelGracePeriod: TimeSpan.FromSeconds(5),
-            recoveryTimeout: recoveryTimeout ?? TimeSpan.FromSeconds(5),
-            recoveryClickInterval: TimeSpan.Zero);
+            offLevelGracePeriod: TimeSpan.FromSeconds(5));
     }
 
     private static ScriptExecutionOptions CreateOptions()
@@ -221,20 +178,6 @@ public sealed class AutoTaskNavigationControllerTests
                 capturedAt,
                 snapshot);
             Assert.True(_channel.Writer.TryWrite(LatestObservation));
-        }
-    }
-
-    private sealed class RecordingRecoveryExecutor : IGameUiStuckRecoveryExecutor
-    {
-        public List<GameUiRecoveryPoint> ClickedPoints { get; } = [];
-
-        public Task<GameUiActionExecutionResult> ClickAsync(
-            GameUiRecoveryPoint point,
-            CancellationToken cancellationToken = default)
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-            ClickedPoints.Add(point);
-            return Task.FromResult(new GameUiActionExecutionResult { Succeeded = true });
         }
     }
 

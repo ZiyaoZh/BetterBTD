@@ -14,55 +14,35 @@ public sealed class AutoTaskNavigationController
 {
     private readonly INavigationObservationService _observations;
     private readonly IScriptTaskFlowWorker _worker;
-    private readonly IGameUiStuckRecoveryExecutor? _recoveryExecutor;
     private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _acknowledgementTimeout;
     private readonly TimeSpan _offLevelGracePeriod;
-    private readonly TimeSpan _recoveryTimeout;
-    private readonly TimeSpan _recoveryClickInterval;
-    private readonly GameUiRecoveryPoint _recoveryPoint;
     private readonly object _syncRoot = new();
     private readonly List<StageChallengeStateTransition> _transitions = [];
     private readonly Dictionary<long, TaskCompletionSource<ScriptWorkerEvent>> _pendingAcknowledgements = [];
     private long _requestSequence;
     private Guid _runId;
     private bool _startRequested;
-    private bool _pausedForRecovery;
     private DateTimeOffset? _offLevelSince;
-    private DateTimeOffset? _recoveryStartedAt;
-    private DateTimeOffset? _lastRecoveryClickAt;
     private ScriptWorkerEvent? _terminalEvent;
 
     public AutoTaskNavigationController(
         INavigationObservationService observations,
         IScriptTaskFlowWorker worker,
-        IGameUiStuckRecoveryExecutor? recoveryExecutor = null,
         TimeProvider? timeProvider = null,
         TimeSpan? acknowledgementTimeout = null,
-        TimeSpan? offLevelGracePeriod = null,
-        TimeSpan? recoveryTimeout = null,
-        TimeSpan? recoveryClickInterval = null,
-        GameUiRecoveryPoint? recoveryPoint = null)
+        TimeSpan? offLevelGracePeriod = null)
     {
         _observations = observations ?? throw new ArgumentNullException(nameof(observations));
         _worker = worker ?? throw new ArgumentNullException(nameof(worker));
-        _recoveryExecutor = recoveryExecutor;
         _timeProvider = timeProvider ?? TimeProvider.System;
         _acknowledgementTimeout = acknowledgementTimeout ?? TimeSpan.FromSeconds(5);
         _offLevelGracePeriod = offLevelGracePeriod ?? TimeSpan.FromSeconds(5);
-        _recoveryTimeout = recoveryTimeout ?? TimeSpan.FromSeconds(5);
-        _recoveryClickInterval = recoveryClickInterval ?? TimeSpan.FromMilliseconds(800);
-        _recoveryPoint = recoveryPoint ?? new GameUiRecoveryPoint(960, 540);
 
         if (_acknowledgementTimeout <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(acknowledgementTimeout));
         if (_offLevelGracePeriod < TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(offLevelGracePeriod));
-        if (_recoveryTimeout <= TimeSpan.Zero)
-            throw new ArgumentOutOfRangeException(nameof(recoveryTimeout));
-        if (_recoveryClickInterval < TimeSpan.Zero)
-            throw new ArgumentOutOfRangeException(nameof(recoveryClickInterval));
-
         State = StageChallengeState.Navigating;
     }
 
@@ -100,8 +80,7 @@ public sealed class AutoTaskNavigationController
                 var result = await ProcessObservationAsync(
                         subscription.Current,
                         scriptFilePath,
-                        scriptOptions,
-                        cancellationToken)
+                        scriptOptions)
                     .ConfigureAwait(false);
                 if (result is not null)
                     return result;
@@ -140,10 +119,7 @@ public sealed class AutoTaskNavigationController
         _runId = Guid.NewGuid();
         _requestSequence = 0;
         _startRequested = false;
-        _pausedForRecovery = false;
         _offLevelSince = null;
-        _recoveryStartedAt = null;
-        _lastRecoveryClickAt = null;
         _terminalEvent = null;
         State = StageChallengeState.Navigating;
         lock (_syncRoot)
@@ -180,8 +156,7 @@ public sealed class AutoTaskNavigationController
     private async Task<AutoTaskNavigationControllerResult?> ProcessObservationAsync(
         NavigationObservation observation,
         string scriptFilePath,
-        ScriptExecutionOptions scriptOptions,
-        CancellationToken cancellationToken)
+        ScriptExecutionOptions scriptOptions)
     {
         var uiState = observation.Snapshot.State;
         if (_terminalEvent?.Kind == ScriptWorkerEventKind.Failed)
@@ -195,18 +170,7 @@ public sealed class AutoTaskNavigationController
         if (uiState == GameUiStateId.InLevel)
             return await ProcessInLevelAsync(observation, scriptFilePath, scriptOptions).ConfigureAwait(false);
 
-        if (uiState == GameUiStateId.Unknown)
-        {
-            if (_pausedForRecovery &&
-                _recoveryStartedAt is DateTimeOffset unknownRecoveryStartedAt &&
-                observation.CapturedAt - unknownRecoveryStartedAt >= _recoveryTimeout)
-            {
-                return await CancelAndHandoffAsync(observation).ConfigureAwait(false);
-            }
-            return null;
-        }
-
-        if (!_startRequested)
+        if (uiState == GameUiStateId.Unknown || !_startRequested)
             return null;
 
         if (_worker.CurrentRunId == _runId && IsTerminal(_worker.State))
@@ -218,38 +182,11 @@ public sealed class AutoTaskNavigationController
         if (observation.CapturedAt - _offLevelSince < _offLevelGracePeriod)
             return null;
 
-        if (!_pausedForRecovery)
-        {
-            TransitionIfAllowed(StageChallengeState.PausingForRecovery, "Non-level UI persisted beyond the recovery grace period.", observation.Sequence);
-            if (_worker.State != ScriptWorkerState.Running ||
-                !await PostAndWaitAsync(ScriptWorkerCommandKind.Pause, "Pause for in-level recovery", scriptOptions).ConfigureAwait(false))
-            {
-                return await CancelAndHandoffAsync(observation).ConfigureAwait(false);
-            }
+        TransitionIfAllowed(StageChallengeState.PausingForHandoff, "Off-level grace period elapsed.", observation.Sequence);
+        if (_worker.State == ScriptWorkerState.Running)
+            await PostAndWaitAsync(ScriptWorkerCommandKind.Pause, "Pause for navigation handoff", scriptOptions).ConfigureAwait(false);
 
-            _pausedForRecovery = true;
-            _recoveryStartedAt = observation.CapturedAt;
-            TransitionIfAllowed(StageChallengeState.Recovering, "Script paused at a safe checkpoint; recovery input is enabled.", observation.Sequence);
-        }
-
-        if (_recoveryStartedAt is DateTimeOffset recoveryStartedAt &&
-            observation.CapturedAt - recoveryStartedAt >= _recoveryTimeout)
-        {
-            return await CancelAndHandoffAsync(observation).ConfigureAwait(false);
-        }
-
-        if (_recoveryExecutor is null)
-            return await CancelAndHandoffAsync(observation).ConfigureAwait(false);
-
-        if (_lastRecoveryClickAt is null || observation.CapturedAt - _lastRecoveryClickAt >= _recoveryClickInterval)
-        {
-            var clickResult = await _recoveryExecutor.ClickAsync(_recoveryPoint, cancellationToken).ConfigureAwait(false);
-            if (!clickResult.Succeeded)
-                return await CancelAndHandoffAsync(observation).ConfigureAwait(false);
-            _lastRecoveryClickAt = observation.CapturedAt;
-        }
-
-        return null;
+        return await CancelAndHandoffAsync(observation).ConfigureAwait(false);
     }
 
     private async Task<AutoTaskNavigationControllerResult?> ProcessInLevelAsync(
@@ -258,8 +195,6 @@ public sealed class AutoTaskNavigationController
         ScriptExecutionOptions scriptOptions)
     {
         _offLevelSince = null;
-        _recoveryStartedAt = null;
-        _lastRecoveryClickAt = null;
 
         TransitionIfAllowed(StageChallengeState.InLevel, "In-level UI confirmed.", observation.Sequence);
         if (!_startRequested)
@@ -279,7 +214,6 @@ public sealed class AutoTaskNavigationController
 
         if (_worker.CurrentRunId == _runId && _worker.State == ScriptWorkerState.Completed)
         {
-            _pausedForRecovery = false;
             TransitionIfAllowed(StageChallengeState.InLevel, "Script completed while the level remained active.", observation.Sequence);
             return null;
         }
@@ -292,29 +226,12 @@ public sealed class AutoTaskNavigationController
                 null);
         }
 
-        if (_pausedForRecovery)
-        {
-            TransitionIfAllowed(StageChallengeState.Resuming, "In-level UI recovered.", observation.Sequence);
-            if (!await PostAndWaitAsync(ScriptWorkerCommandKind.Resume, "Resume after in-level recovery", scriptOptions).ConfigureAwait(false))
-            {
-                if (_worker.State == ScriptWorkerState.Completed)
-                {
-                    _pausedForRecovery = false;
-                    TransitionIfAllowed(StageChallengeState.InLevel, "Script completed during recovery.", observation.Sequence);
-                    return null;
-                }
-                TransitionIfAllowed(StageChallengeState.Failed, "Script resume was not acknowledged.", observation.Sequence);
-                return new AutoTaskNavigationControllerResult(ResolveScriptResult(ScriptExecutionStatus.Failed), null);
-            }
-            _pausedForRecovery = false;
-        }
-
         return null;
     }
 
     private async Task<AutoTaskNavigationControllerResult> CancelAndHandoffAsync(NavigationObservation observation)
     {
-        if (!await CancelWorkerAsync("In-level recovery failed").ConfigureAwait(false))
+        if (!await CancelWorkerAsync("Return input to navigation").ConfigureAwait(false))
         {
             TransitionIfAllowed(StageChallengeState.Failed, "Script cancellation was not acknowledged.", observation.Sequence);
             return new AutoTaskNavigationControllerResult(
@@ -323,7 +240,7 @@ public sealed class AutoTaskNavigationController
                     new TimeoutException("Script cancellation was not acknowledged.")),
                 null);
         }
-        TransitionIfAllowed(StageChallengeState.NavigationFallback, "Recovery failed; script stopped and navigation resumed.", observation.Sequence);
+        TransitionIfAllowed(StageChallengeState.NavigationFallback, "Script stopped and navigation resumed.", observation.Sequence);
         return new AutoTaskNavigationControllerResult(
             ResolveScriptResult(ScriptExecutionStatus.Cancelled),
             observation.Snapshot);

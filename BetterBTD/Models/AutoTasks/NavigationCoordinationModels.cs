@@ -7,9 +7,7 @@ public enum StageChallengeState
     Navigating,
     InLevel,
     OffLevelGrace,
-    PausingForRecovery,
-    Recovering,
-    Resuming,
+    PausingForHandoff,
     NavigationFallback,
     Failed,
     Cancelled

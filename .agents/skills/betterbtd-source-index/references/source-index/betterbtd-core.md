@@ -52,7 +52,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 
 | File | Description |
 | --- | --- |
-| [AutoTaskRuntimeServices.cs](../../../../../BetterBTD/Core/AutoTasks/Runtime/AutoTaskRuntimeServices.cs) | Automatic-task coordination, sessions, and registry; primary symbols: IGameUiStateService, INavigationObservationService, IGameUiNavigator, IGameUiActionExecutor, IGameUiStuckRecoveryExecutor |
+| [AutoTaskRuntimeServices.cs](../../../../../BetterBTD/Core/AutoTasks/Runtime/AutoTaskRuntimeServices.cs) | Automatic-task coordination, sessions, and registry; primary symbols: IGameUiStateService, INavigationObservationService, IGameUiActionExecutor, IAutoTaskFailureArtifactWriter, IAutoTaskScriptResolver |
 
 ### `BetterBTD/Core/AutoTasks/Strategies`
 

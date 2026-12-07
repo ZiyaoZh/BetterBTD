@@ -24,8 +24,8 @@ Capture, recognition, persistence, settings, editor, task adapters, and protocol
 | `BetterBTD/Services/Shell/Localization` | 16 |
 | `BetterBTD/Services/Start` | 1 |
 | `BetterBTD/Services/Start/Capture` | 4 |
-| `BetterBTD/Services/Tasks/AutoTasks` | 11 |
-| `BetterBTD/Services/Tasks/CaptureAnalysis` | 2 |
+| `BetterBTD/Services/Tasks/AutoTasks` | 8 |
+| `BetterBTD/Services/Tasks/CaptureAnalysis` | 3 |
 | `BetterBTD/Services/Tasks/Input` | 3 |
 | `BetterBTD/Services/Tasks/RobotControl` | 2 |
 | `BetterBTD/Services/Tasks/ScriptExecution` | 2 |
@@ -127,7 +127,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | File | Description |
 | --- | --- |
 | [CaptureTestStageStateDisplayService.cs](../../../../../BetterBTD/Services/Start/Capture/CaptureTestStageStateDisplayService.cs) | Target-window discovery, capture sessions, and capture diagnostics; primary symbols: CaptureTestStageStateDisplayService |
-| [GameCaptureService.cs](../../../../../BetterBTD/Services/Start/Capture/GameCaptureService.cs) | Target-window discovery, capture sessions, and capture diagnostics; primary symbols: GameCaptureService |
+| [GameCaptureService.cs](../../../../../BetterBTD/Services/Start/Capture/GameCaptureService.cs) | Target-window discovery, capture sessions, and capture diagnostics; primary symbols: struct, GameCaptureService |
 | [GameWindowInfoService.cs](../../../../../BetterBTD/Services/Start/Capture/GameWindowInfoService.cs) | Target-window discovery, capture sessions, and capture diagnostics; primary symbols: GameWindowInfoService |
 | [MaskWindowService.cs](../../../../../BetterBTD/Services/Start/Capture/MaskWindowService.cs) | Target-window discovery, capture sessions, and capture diagnostics; primary symbols: MaskWindowService |
 
@@ -139,12 +139,9 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [AutoTaskFailureArtifactService.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/AutoTaskFailureArtifactService.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: AutoTaskFailureArtifactService |
 | [AutoTaskRuntimeAdapters.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/AutoTaskRuntimeAdapters.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: ManagedAutoTaskScriptResolver, ScriptTaskFlowAutoTaskScriptExecutorAdapter, AutoTaskRuntimeServiceFactory |
 | [AutoTaskRuntimeScriptPreviewService.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/AutoTaskRuntimeScriptPreviewService.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: AutoTaskRuntimeScriptPreviewService, AutoTaskRuntimeScriptPreview |
-| [GameUiActionExecutor.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/GameUiActionExecutor.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: GameUiActionExecutor, LastInput, BattleRoute, Target |
-| [GameUiNavigator.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/GameUiNavigator.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: GameUiNavigator |
+| [GameUiActionExecutor.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/GameUiActionExecutor.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: GameUiActionExecutor, LastInput, StageEntry, BattleRoute, Target |
 | [GameUiStateService.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/GameUiStateService.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: GameUiStateService |
-| [GameUiStuckRecoveryExecutor.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/GameUiStuckRecoveryExecutor.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: GameUiStuckRecoveryExecutor |
 | [GoldBalloonFilterAttempt.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/GoldBalloonFilterAttempt.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: GoldBalloonFilterAttempt |
-| [IGameUiTaskActionHandler.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/IGameUiTaskActionHandler.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: IGameUiTaskActionHandler |
 | [NavigationObservationService.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/NavigationObservationService.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: NavigationObservationService |
 
 ### `BetterBTD/Services/Tasks/CaptureAnalysis`
@@ -152,6 +149,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | File | Description |
 | --- | --- |
 | [AutoVisionFrames.cs](../../../../../BetterBTD/Services/Tasks/CaptureAnalysis/AutoVisionFrames.cs) | Capture-frame conversion, game-state projection, and pixel sampling; primary symbols: AutoVisionFrames |
+| [CaptureVisionSession.cs](../../../../../BetterBTD/Services/Tasks/CaptureAnalysis/CaptureVisionSession.cs) | Capture-frame conversion, game-state projection, and pixel sampling; primary symbols: bool, CaptureVisionSession |
 | [GameStageStateService.cs](../../../../../BetterBTD/Services/Tasks/CaptureAnalysis/GameStageStateService.cs) | Capture-frame conversion, game-state projection, and pixel sampling; primary symbols: GameStageStateService |
 
 ### `BetterBTD/Services/Tasks/Input`

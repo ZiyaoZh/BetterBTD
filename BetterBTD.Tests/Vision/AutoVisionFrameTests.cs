@@ -78,6 +78,52 @@ public sealed class AutoVisionFrameTests
         Assert.Equal(1, values["round"].GetProperty("current").GetInt32());
     }
 
+    [Fact]
+    public void ObservationsRequireDistinctFramesFromOneCaptureSession()
+    {
+        using var source = OpenFixture("english-sandbox.png");
+        var now = DateTimeOffset.UtcNow;
+        var info = new CaptureFrameInfo(1, 1, now, now.AddMilliseconds(50));
+        bool available = true;
+        var session = new CaptureVisionSession(ReadFrame);
+
+        var raw = session.ReadLatest(out _);
+        Assert.Equal("battle", raw?.PageId);
+        Assert.Same(raw, session.ReadLatest(out _));
+        var first = session.ObserveLatest(out _);
+        Assert.Equal("transitioning", first?.Status);
+        Assert.Same(first, session.ObserveLatest(out _));
+
+        info = info with { Sequence = 2 };
+        Assert.Equal("recognized", session.ObserveLatest(out _)?.Status);
+
+        info = info with { Session = 2, Sequence = 3 };
+        Assert.Equal("transitioning", session.ObserveLatest(out _)?.Status);
+        info = info with { Sequence = 4 };
+        Assert.Equal("recognized", session.ObserveLatest(out _)?.Status);
+
+        available = false;
+        Assert.Null(session.ReadLatestPixel(default));
+        available = true;
+        info = info with { Sequence = 5 };
+        Assert.Equal("transitioning", session.ObserveLatest(out _)?.Status);
+
+        using var scope = ExecutionObservationScope.Begin(true, isolated: true);
+        Assert.NotNull(scope);
+        session.ObserveLatest(out _);
+        var evidence = scope.GetEvidence();
+        Assert.NotNull(evidence);
+        Assert.Equal(info.Sequence, evidence.Sequence);
+        Assert.Equal(info.CapturedAt, evidence.CapturedAt);
+
+        bool ReadFrame(long? cached, out Mat? frame, out CaptureFrameInfo metadata)
+        {
+            metadata = info;
+            frame = available ? GameCaptureService.CopyForObservation(source, info.Sequence, info.CapturedAt, cached) : null;
+            return available;
+        }
+    }
+
     private static Mat OpenFixture(string name) =>
         Cv2.ImRead(Path.Combine(AppContext.BaseDirectory, "Vision", "Fixtures", name), ImreadModes.Color);
 }

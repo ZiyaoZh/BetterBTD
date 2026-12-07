@@ -28,20 +28,20 @@ public partial class CaptureTestWindow : UiFluentWindow
     private IGameCapture? _capture;
     private Size _cachedFrameSize;
     private readonly Stopwatch _captureStatsUpdateTimer = new();
-    private readonly Stopwatch _ocrStatsUpdateTimer = new();
+    private readonly Stopwatch _visionStatsUpdateTimer = new();
     private long _captureElapsedMilliseconds;
     private long _transferElapsedMilliseconds;
-    private long _ocrElapsedMilliseconds;
+    private long _visionElapsedMilliseconds;
     private long _captureCount;
     private long _changedFrameCount;
     private long _unchangedFrameCount;
     private long _unchangedFrameStreak;
     private string _captureModeName = "Unknown";
     private string? _lastError;
-    private string? _lastOcrError;
+    private string? _lastVisionError;
     private string? _windowDisplayName;
     private bool _lastCaptureFailed = true;
-    private bool _lastOcrFailed = true;
+    private bool _lastVisionFailed = true;
     private int _lastFrameWidth;
     private int _lastFrameHeight;
     private GameStageStateSnapshot? _lastStageStateSnapshot;
@@ -68,7 +68,7 @@ public partial class CaptureTestWindow : UiFluentWindow
         _captureModeName = options.CaptureModeName;
         ResetCaptureDiagnostics();
         _captureStatsUpdateTimer.Restart();
-        _ocrStatsUpdateTimer.Restart();
+        _visionStatsUpdateTimer.Restart();
         ApplyLocalization();
 
         _capture = GameCaptureFactory.Create(ParseCaptureMode(options.CaptureModeName));
@@ -86,7 +86,7 @@ public partial class CaptureTestWindow : UiFluentWindow
             EmptyStateTextBlock.Text = _lastError;
             EmptyStateTextBlock.Visibility = Visibility.Visible;
             CaptureStatsTextBlock.Text = $"{_localizationService.T("CaptureTest.Mode")}: {_captureModeName} | {_localizationService.T("CaptureTest.StartFailed")}";
-            UpdateOcrStatsText(failed: true, force: true);
+            UpdateVisionStatsText(failed: true, force: true);
             throw;
         }
 
@@ -100,11 +100,13 @@ public partial class CaptureTestWindow : UiFluentWindow
             return;
         }
 
+        var capturedAt = DateTimeOffset.UtcNow;
         Mat? capturedFrame = null;
         var captureStopwatch = Stopwatch.StartNew();
         try
         {
-            capturedFrame = _capture.Capture();
+            capturedFrame = _capture.Capture(out var metadata);
+            capturedAt = metadata?.CapturedAt ?? capturedAt;
         }
         catch (Exception ex)
         {
@@ -114,7 +116,7 @@ public partial class CaptureTestWindow : UiFluentWindow
             EmptyStateTextBlock.Text = _lastError;
             EmptyStateTextBlock.Visibility = Visibility.Visible;
             UpdateStatsText(failed: true);
-            UpdateOcrStatsText(failed: true);
+            UpdateVisionStatsText(failed: true);
             return;
         }
 
@@ -131,7 +133,7 @@ public partial class CaptureTestWindow : UiFluentWindow
                     ? _localizationService.T("CaptureTest.WaitingOrFailed")
                     : _lastError;
                 UpdateStatsText(failed: true);
-                UpdateOcrStatsText(failed: true);
+                UpdateVisionStatsText(failed: true);
                 CaptureOverlayCanvas.Children.Clear();
                 return;
             }
@@ -146,7 +148,7 @@ public partial class CaptureTestWindow : UiFluentWindow
             _reading = true;
             try
             {
-                await ReadVisionAsync(capturedFrame);
+                await ReadVisionAsync(capturedFrame, capturedAt);
                 if (_capture is null)
                 {
                     return;
@@ -172,7 +174,7 @@ public partial class CaptureTestWindow : UiFluentWindow
             _transferElapsedMilliseconds += transferStopwatch.ElapsedMilliseconds;
 
             UpdateStatsText(failed: false, width: capturedFrame.Width, height: capturedFrame.Height);
-            UpdateOcrStatsText(_lastOcrFailed);
+            UpdateVisionStatsText(_lastVisionFailed);
             UpdateOverlayRegions(capturedFrame);
         }
     }
@@ -182,27 +184,26 @@ public partial class CaptureTestWindow : UiFluentWindow
         return _captureCount == 0 ? 0d : totalMilliseconds / (double)_captureCount;
     }
 
-    private async Task ReadVisionAsync(Mat frame)
+    private async Task ReadVisionAsync(Mat frame, DateTimeOffset capturedAt)
     {
         var timer = Stopwatch.StartNew();
-        var capturedAt = DateTimeOffset.UtcNow;
         try
         {
             _vision = await Task.Run(() => AutoVisionFrames.Read(frame));
             _lastStageStateSnapshot = GameStageStateService.FromVision(_vision, capturedAt);
-            _lastOcrFailed = false;
-            _lastOcrError = null;
+            _lastVisionFailed = false;
+            _lastVisionError = null;
         }
         catch (Exception ex)
         {
             _vision = null;
             _lastStageStateSnapshot = null;
-            _lastOcrFailed = true;
-            _lastOcrError = ex.Message;
+            _lastVisionFailed = true;
+            _lastVisionError = ex.Message;
         }
         finally
         {
-            _ocrElapsedMilliseconds += timer.ElapsedMilliseconds;
+            _visionElapsedMilliseconds += timer.ElapsedMilliseconds;
         }
     }
 
@@ -223,7 +224,7 @@ public partial class CaptureTestWindow : UiFluentWindow
         }
 
         UpdateStatsText(_lastCaptureFailed, _lastFrameWidth, _lastFrameHeight, force: true);
-        UpdateOcrStatsText(_lastOcrFailed, force: true);
+        UpdateVisionStatsText(_lastVisionFailed, force: true);
     }
 
     private void UpdateStatsText(bool failed, int width = 0, int height = 0, bool force = false)
@@ -251,20 +252,20 @@ public partial class CaptureTestWindow : UiFluentWindow
               $"Sig: 0x{_currentFrameSignature:X16}";
     }
 
-    private void UpdateOcrStatsText(bool failed, bool force = false)
+    private void UpdateVisionStatsText(bool failed, bool force = false)
     {
-        if (!force && _ocrStatsUpdateTimer.IsRunning && _ocrStatsUpdateTimer.ElapsedMilliseconds < 250)
+        if (!force && _visionStatsUpdateTimer.IsRunning && _visionStatsUpdateTimer.ElapsedMilliseconds < 250)
         {
             return;
         }
 
-        _ocrStatsUpdateTimer.Restart();
+        _visionStatsUpdateTimer.Restart();
         var displayModel = _captureTestStageStateDisplayService.Build(
             _localizationService,
             failed,
-            _lastOcrError,
+            _lastVisionError,
             _lastStageStateSnapshot,
-            AverageMilliseconds(_ocrElapsedMilliseconds),
+            AverageMilliseconds(_visionElapsedMilliseconds),
             _vision);
 
         StageStateDetailsTextBlock.Text = displayModel.SummaryText + Environment.NewLine + displayModel.DetailsText;
@@ -324,7 +325,7 @@ public partial class CaptureTestWindow : UiFluentWindow
         _cachedFrameSize = default;
         _captureElapsedMilliseconds = 0;
         _transferElapsedMilliseconds = 0;
-        _ocrElapsedMilliseconds = 0;
+        _visionElapsedMilliseconds = 0;
         _captureCount = 0;
         _changedFrameCount = 0;
         _unchangedFrameCount = 0;
@@ -332,9 +333,9 @@ public partial class CaptureTestWindow : UiFluentWindow
         _lastFrameSignature = null;
         _currentFrameSignature = 0;
         _lastError = null;
-        _lastOcrError = null;
+        _lastVisionError = null;
         _lastCaptureFailed = true;
-        _lastOcrFailed = true;
+        _lastVisionFailed = true;
         _lastFrameWidth = 0;
         _lastFrameHeight = 0;
         _lastStageStateSnapshot = null;
@@ -410,7 +411,7 @@ public partial class CaptureTestWindow : UiFluentWindow
         _capture = null;
         ResetCaptureDiagnostics();
         _captureStatsUpdateTimer.Stop();
-        _ocrStatsUpdateTimer.Stop();
+        _visionStatsUpdateTimer.Stop();
         CaptureOverlayCanvas.Children.Clear();
     }
 

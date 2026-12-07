@@ -26,24 +26,11 @@ public interface INavigationObservationService
     Task StopAsync();
 }
 
-public interface IGameUiNavigator
-{
-    GameUiNavigationStep GetNextStep(StageEntryTarget target, GameUiSnapshot snapshot);
-}
-
 public interface IGameUiActionExecutor
 {
     Task<GameUiActionExecutionResult> ExecuteAsync(
-        GameUiNavigationStep step,
         AutoTaskRuntimeState state,
         GameUiSnapshot snapshot,
-        CancellationToken cancellationToken = default);
-}
-
-public interface IGameUiStuckRecoveryExecutor
-{
-    Task<GameUiActionExecutionResult> ClickAsync(
-        GameUiRecoveryPoint point,
         CancellationToken cancellationToken = default);
 }
 
@@ -100,11 +87,7 @@ public sealed class AutoTaskRuntimeServices
     /// <summary>Shared navigation observation stream owned by the task runner and consumed by navigation clients.</summary>
     public INavigationObservationService? NavigationObservation { get; init; }
 
-    public required IGameUiNavigator Navigator { get; init; }
-
     public required IGameUiActionExecutor UiActionExecutor { get; init; }
-
-    public IGameUiStuckRecoveryExecutor? StuckRecoveryExecutor { get; init; }
 
     public IAutoTaskFailureArtifactWriter? FailureArtifactWriter { get; init; }
 

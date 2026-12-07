@@ -1,4 +1,3 @@
-using System.Numerics;
 using BetterBTD.Models.AutoTasks;
 
 namespace BetterBTD.Core.AutoTasks;
@@ -6,13 +5,11 @@ namespace BetterBTD.Core.AutoTasks;
 internal sealed class AutoTaskStuckUiTracker
 {
     private readonly TimeSpan _timeout;
-    private readonly int _visualFingerprintDistanceTolerance;
     private Observation? _baseline;
 
-    public AutoTaskStuckUiTracker(TimeSpan timeout, int visualFingerprintDistanceTolerance = 6)
+    public AutoTaskStuckUiTracker(TimeSpan timeout)
     {
         _timeout = timeout < TimeSpan.Zero ? TimeSpan.Zero : timeout;
-        _visualFingerprintDistanceTolerance = Math.Clamp(visualFingerprintDistanceTolerance, 0, 64);
     }
 
     public bool Observe(
@@ -33,7 +30,6 @@ internal sealed class AutoTaskStuckUiTracker
             phase,
             completedStageCount,
             GetObservedControlsHash(snapshot),
-            snapshot.VisualFingerprint,
             snapshot.CapturedAt);
 
         if (_baseline is null || !IsSameInterface(_baseline.Value, current) ||
@@ -73,17 +69,7 @@ internal sealed class AutoTaskStuckUiTracker
         return baseline.State == current.State &&
                baseline.Phase == current.Phase &&
                baseline.CompletedStageCount == current.CompletedStageCount &&
-               baseline.ObservedControlsHash == current.ObservedControlsHash &&
-               AreVisualFingerprintsEquivalent(
-                   baseline.VisualFingerprint,
-                   current.VisualFingerprint,
-                   _visualFingerprintDistanceTolerance);
-    }
-
-    private static bool AreVisualFingerprintsEquivalent(ulong? baseline, ulong? current, int tolerance)
-    {
-        return !baseline.HasValue || !current.HasValue ||
-               BitOperations.PopCount(baseline.Value ^ current.Value) <= tolerance;
+               baseline.ObservedControlsHash == current.ObservedControlsHash;
     }
 
     private readonly record struct Observation(
@@ -91,6 +77,5 @@ internal sealed class AutoTaskStuckUiTracker
         AutoTaskPhase Phase,
         int CompletedStageCount,
         int? ObservedControlsHash,
-        ulong? VisualFingerprint,
         DateTimeOffset CapturedAt);
 }

@@ -2,8 +2,6 @@
 
 本文描述当前自动任务运行时的职责边界。用户配置方法见 [自动任务指南](../../user/auto-tasks.md)。
 
-> 迁移说明：本文保留现有实现的背景和兼容约束。导航线程持续拥有界面状态机、脚本 Worker 独立受控运行的目标设计，以及后续分阶段实施要求，统一以[导航线程与脚本 Worker 协同架构](navigation-script-coordination.md)和[阶段实施提示](../navigation-script-refactor-stages.md)为准。
-
 ## 设计目标
 
 - 将画面识别、通用导航、任务策略和脚本执行分开。
@@ -19,9 +17,8 @@
 | 协调 | `AutoTaskCoordinator` | 拒绝并发任务，管理当前运行实例 |
 | 生命周期 | `AutoTaskRunner`、`AutoTaskExecutionSession` | 驱动主循环、阶段、暂停、取消和进度 |
 | 策略 | `IAutoTaskStrategy`、`AutoTaskStrategyRegistry` | 根据任务类型和当前快照决定等待、导航、执行脚本、完成或失败 |
-| 识别 | `GameUiStateService`、`AutoVisionFrames` | 截图并生成 `GameUiSnapshot` |
-| 导航 | `GameUiNavigator` | 将目标关卡和当前 UI 状态转换为下一导航步骤 |
-| 动作 | `GameUiActionExecutor` | 执行点击、返回、领奖和任务特有动作 |
+| 识别 | `CaptureVisionSession`、`GameUiStateService` | 读取捕获会话的观察并生成 `GameUiSnapshot` |
+| 动作 | `GameUiActionExecutor` | 根据任务目标和活动控件执行下一步输入 |
 | 脚本 | `IAutoTaskScriptResolver`、`IAutoTaskScriptExecutor` | 解析脚本槽位并复用脚本执行器 |
 
 ## 主循环
@@ -57,9 +54,8 @@ PreparingStage
 `GameUiSnapshot` 包含：
 
 - `State`：规范化 UI 状态，例如主菜单、难度选择、关卡内、胜利或奖励页。
-- `Confidence`：识别置信度。
+- Robot HTTP 摘要的 `confidence` 为兼容字段，未知状态取 0，已分类状态取 1。
 - `StageState`：关卡内金币、回合、升级面板等状态。
-- `Facts`：地图、英雄或任务处理器需要的附加事实。
 - `Summary`：运行窗口和日志使用的摘要。
 
 导航快照的 `Vision` 包含 AutoVision 页面、弹窗和活动控件。`SourceFrameSequence` 与 `CapturedAt` 标识源帧。动作完成后依赖更新的观察判断是否继续。[页面与控件观测](ui-state-rules.md)

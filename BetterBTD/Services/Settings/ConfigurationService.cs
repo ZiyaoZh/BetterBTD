@@ -12,15 +12,6 @@ public sealed class ConfigurationService
 {
     private static readonly Lazy<ConfigurationService> InstanceHolder = new(() => new ConfigurationService());
 
-    private static readonly GameUiRecoveryPoint[] LegacyDefaultAutoTaskRecoveryPoints =
-    [
-        new(960, 840),
-        new(960, 760),
-        new(1340, 850),
-        new(850, 810),
-        new(80, 55)
-    ];
-
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true
@@ -79,18 +70,8 @@ public sealed class ConfigurationService
             configuration.ScriptExecutionCommonOperationIntervalMs);
         Current.AutoTaskMaxConsecutiveNavigationFailures = NormalizeAutoTaskNavigationFailureLimit(
             configuration.AutoTaskMaxConsecutiveNavigationFailures);
-        Current.CollectionMapSearchModeButtonPositionName = NormalizeMapSearchModeButtonPositionName(
-            configuration.CollectionMapSearchModeButtonPositionName);
-        Current.GoldBalloonMapSearchModeButtonPositionName = NormalizeMapSearchModeButtonPositionName(
-            configuration.GoldBalloonMapSearchModeButtonPositionName);
         Current.AutoTaskStuckUiTimeoutSeconds = NormalizeAutoTaskStuckTimeoutSeconds(
             configuration.AutoTaskStuckUiTimeoutSeconds);
-        Current.AutoTaskVisualFingerprintDistanceTolerance = NormalizeAutoTaskVisualFingerprintDistanceTolerance(
-            configuration.AutoTaskVisualFingerprintDistanceTolerance);
-        Current.AutoTaskStuckRecoveryDelayMs = NormalizeAutoTaskRecoveryDelay(
-            configuration.AutoTaskStuckRecoveryDelayMs);
-        Current.AutoTaskStuckRecoveryPoints = NormalizeAutoTaskRecoveryPoints(
-            configuration.AutoTaskStuckRecoveryPoints);
         Current.KeyBindings = configuration.KeyBindings ?? Current.KeyBindings;
         Current.KeyBindings ??= new BetterBTD.Core.Config.KeyBindingsConfig();
 
@@ -127,10 +108,6 @@ public sealed class ConfigurationService
                 Current.AutoTaskMaxConsecutiveNavigationFailures),
             StuckUiTimeout = TimeSpan.FromSeconds(NormalizeAutoTaskStuckTimeoutSeconds(
                 Current.AutoTaskStuckUiTimeoutSeconds)),
-            VisualFingerprintDistanceTolerance = NormalizeAutoTaskVisualFingerprintDistanceTolerance(
-                Current.AutoTaskVisualFingerprintDistanceTolerance),
-            StuckRecoveryDelayMs = NormalizeAutoTaskRecoveryDelay(Current.AutoTaskStuckRecoveryDelayMs),
-            StuckRecoveryPoints = NormalizeAutoTaskRecoveryPoints(Current.AutoTaskStuckRecoveryPoints).AsReadOnly()
         };
     }
 
@@ -159,18 +136,8 @@ public sealed class ConfigurationService
                 config.ScriptExecutionCommonOperationIntervalMs);
             config.AutoTaskMaxConsecutiveNavigationFailures = NormalizeAutoTaskNavigationFailureLimit(
                 config.AutoTaskMaxConsecutiveNavigationFailures);
-            config.CollectionMapSearchModeButtonPositionName = NormalizeMapSearchModeButtonPositionName(
-                config.CollectionMapSearchModeButtonPositionName);
-            config.GoldBalloonMapSearchModeButtonPositionName = NormalizeMapSearchModeButtonPositionName(
-                config.GoldBalloonMapSearchModeButtonPositionName);
             config.AutoTaskStuckUiTimeoutSeconds = NormalizeAutoTaskStuckTimeoutSeconds(
                 config.AutoTaskStuckUiTimeoutSeconds);
-            config.AutoTaskVisualFingerprintDistanceTolerance = NormalizeAutoTaskVisualFingerprintDistanceTolerance(
-                config.AutoTaskVisualFingerprintDistanceTolerance);
-            config.AutoTaskStuckRecoveryDelayMs = NormalizeAutoTaskRecoveryDelay(
-                config.AutoTaskStuckRecoveryDelayMs);
-            config.AutoTaskStuckRecoveryPoints = MigrateAutoTaskRecoveryPoints(
-                config.AutoTaskStuckRecoveryPoints);
             return config;
         }
         catch (Exception ex) when (ex is IOException or JsonException)
@@ -201,14 +168,6 @@ public sealed class ConfigurationService
         return Math.Clamp(intervalMs <= 0 ? 200 : intervalMs, 50, 1000);
     }
 
-    private static string NormalizeMapSearchModeButtonPositionName(string? positionName)
-    {
-        return Enum.TryParse<MapSearchModeButtonPosition>(positionName, ignoreCase: true, out var position) &&
-            Enum.IsDefined(position)
-                ? position.ToString()
-                : nameof(MapSearchModeButtonPosition.Second);
-    }
-
     internal static int NormalizeAutoTaskNavigationFailureLimit(int value)
     {
         return Math.Clamp(value <= 0 ? 5 : value, 1, 20);
@@ -217,36 +176,6 @@ public sealed class ConfigurationService
     internal static int NormalizeAutoTaskStuckTimeoutSeconds(int value)
     {
         return Math.Clamp(value <= 0 ? 10 : value, 1, 300);
-    }
-
-    internal static int NormalizeAutoTaskRecoveryDelay(int value)
-    {
-        return Math.Clamp(value, 0, 10000);
-    }
-
-    internal static int NormalizeAutoTaskVisualFingerprintDistanceTolerance(int value)
-    {
-        return Math.Clamp(value, 0, 64);
-    }
-
-    internal static List<GameUiRecoveryPoint> NormalizeAutoTaskRecoveryPoints(
-        IEnumerable<GameUiRecoveryPoint>? points)
-    {
-        return points?
-            .Select(point => new GameUiRecoveryPoint(
-                Math.Clamp(point.X, 0, 1919),
-                Math.Clamp(point.Y, 0, 1079)))
-            .Take(20)
-            .ToList() ?? AutoTaskExecutionOptions.CreateDefaultStuckRecoveryPoints();
-    }
-
-    private static List<GameUiRecoveryPoint> MigrateAutoTaskRecoveryPoints(
-        IEnumerable<GameUiRecoveryPoint>? points)
-    {
-        var normalized = NormalizeAutoTaskRecoveryPoints(points);
-        return normalized.SequenceEqual(LegacyDefaultAutoTaskRecoveryPoints)
-            ? AutoTaskExecutionOptions.CreateDefaultStuckRecoveryPoints()
-            : normalized;
     }
 
     private static string NormalizeGameInstallPath(string? installPath)

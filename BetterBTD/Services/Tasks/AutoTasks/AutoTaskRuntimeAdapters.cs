@@ -172,9 +172,7 @@ public static class AutoTaskRuntimeServiceFactory
         {
             GameUiState = GameUiStateService.Instance,
             NavigationObservation = NavigationObservationService.Instance,
-            Navigator = GameUiNavigator.Instance,
             UiActionExecutor = GameUiActionExecutor.Instance,
-            StuckRecoveryExecutor = GameUiStuckRecoveryExecutor.Instance,
             FailureArtifactWriter = AutoTaskFailureArtifactService.Instance,
             ScriptResolver = ManagedAutoTaskScriptResolver.Instance,
             ScriptExecutor = ScriptTaskFlowAutoTaskScriptExecutorAdapter.Instance,

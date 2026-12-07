@@ -16,6 +16,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
     private const string HeroScrollKey = "Vision.HeroScroll";
 
     private sealed record LastInput(long Sequence, DateTimeOffset At, string Screen, string State, string Target, int Attempts);
+    private sealed record StageEntry(Target Target, long Sequence, DateTimeOffset AppliedAt);
     private sealed record BattleRoute(GameMapType Map, StageDifficulty Difficulty, StageMode Mode, VisionNavigator Planner);
     private sealed record Target(GameMapType Map, StageDifficulty Difficulty, StageMode Mode, HeroType Hero, string HeroKey);
 
@@ -23,7 +24,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
 
     public static GameUiActionExecutor Instance { get; } = new(ScriptInputSimulationService.Instance);
 
-    public Task<GameUiActionExecutionResult> ExecuteAsync(GameUiNavigationStep step, AutoTaskRuntimeState state,
+    public Task<GameUiActionExecutionResult> ExecuteAsync(AutoTaskRuntimeState state,
         GameUiSnapshot snapshot, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -32,7 +33,8 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
 
     private GameUiActionExecutionResult Execute(AutoTaskRuntimeState state, GameUiSnapshot snapshot)
     {
-        if (snapshot.State is GameUiStateId.Unknown or GameUiStateId.Loading || snapshot.Vision is not { } vision)
+        if (snapshot.SourceFrameSequence <= 0 || snapshot.State is GameUiStateId.Unknown or GameUiStateId.Loading ||
+            snapshot.Vision is not { Status: "recognized" } vision)
             return Wait("Waiting for a stable AutoVision page.");
 
         var screen = $"{vision.PageId}/{vision.PopupId}";
@@ -43,6 +45,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         if (state.Request.Kind is not (AutoTaskKind.LoopStage or AutoTaskKind.BlackBorder or AutoTaskKind.GoldBalloon))
             return Fail($"AutoVision navigation is unavailable for {state.Request.Kind}.");
 
+        var target = ResolveTarget(state);
         VisionControl? Find(string id) => vision.Controls.FirstOrDefault(c => c.Id == id);
         var signature = vision.PageId switch
         {
@@ -79,7 +82,9 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
 
             state.SetProperty(LastInputKey, new LastInput(snapshot.SourceFrameSequence, DateTimeOffset.UtcNow, screen, signature, id, attempts));
             applied?.Invoke();
-            return Wait($"Applied {screen} action {id}. Waiting for confirmation.");
+            var goal = target is null ? state.Request.Kind.ToString() : $"{state.Request.Kind} {target.Map}/{target.Difficulty}/{target.Mode}";
+            var controlName = control.InstanceId is null ? control.Id : $"{control.Id}[{control.InstanceId}]";
+            return Wait($"{goal} ({state.Phase}) applied {screen} {controlName} from frame {snapshot.SourceFrameSequence}. Waiting for confirmation.");
         }
 
         GameUiActionExecutionResult Click(string id, Action? applied = null) => Apply(Find(id), id, applied);
@@ -124,6 +129,13 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         if (vision.PageId == "bloons_tube") return Click("close");
         if (vision.PageId == "review") return Click("returnToResult");
 
+        if (vision.PageId == "maps")
+        {
+            if (last?.Screen != screen || !last.Target.StartsWith("map.", StringComparison.Ordinal))
+                state.RemoveProperty("Vision.SelectedMap");
+            state.RemoveProperty("Vision.StartedMode");
+        }
+
         if (vision.PageId == "maps" && state.Request.Kind == AutoTaskKind.GoldBalloon)
         {
             if (snapshot.State != GameUiStateId.MapSearch) return Click("search");
@@ -141,7 +153,6 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
             return Apply(card, $"map.{found}", () => state.SetProperty("Vision.SelectedMap", found));
         }
 
-        var target = ResolveTarget(state);
         if (target is null) return Fail("The active task has no resolved stage metadata.");
         bool correctMap = state.TryGetProperty<GameMapType>("Vision.SelectedMap", out var selectedMap) && selectedMap == target.Map;
         if ((vision.PageId is "difficulty" or "easy" or "medium" or "hard") && !correctMap)
@@ -175,7 +186,8 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
                 return Click("back");
             if (!state.TryGetProperty<bool>(target.HeroKey, out var selected) || !selected)
                 return Click("changeHero");
-            return Click(VisionGameElements.ModeId(target.Mode), () => state.SetProperty("Vision.StartedMode", target));
+            return Click(VisionGameElements.ModeId(target.Mode), () => state.SetProperty("Vision.StartedMode",
+                new StageEntry(target, snapshot.SourceFrameSequence, DateTimeOffset.UtcNow)));
         }
 
         if (vision.PageId == "difficulty") return Click(target.Difficulty.ToString().ToLowerInvariant());
@@ -195,6 +207,8 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
                 var decision = route.Planner.Next(vision, Environment.TickCount64);
                 if (decision.Target is not { } control)
                     return decision.WaitForPlayer ? Fail(decision.Waiting ?? "Player input required.") : Wait(decision.Waiting ?? "Waiting for map selection.");
+                if (control.Id == "map" && (!VisionGameElements.TryGetMap(control.InstanceId, out var map) || map != target.Map))
+                    return Fail($"The observed map card does not match the requested map {target.Map}.");
                 if (control.Id == "map" && state.Request.Kind == AutoTaskKind.BlackBorder)
                 {
                     if (control.Value.ValueKind != JsonValueKind.Object || !control.Value.TryGetProperty("medals", out _))
@@ -219,8 +233,11 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         return Fail($"Unsupported AutoVision page {screen}.");
     }
 
-    internal static bool HasExpectedStage(AutoTaskRuntimeState state) =>
-        state.TryGetProperty<Target>("Vision.StartedMode", out var started) && started == ResolveTarget(state);
+    internal static bool HasExpectedStage(AutoTaskRuntimeState state, GameUiSnapshot snapshot) =>
+        snapshot.Vision is { Status: "recognized", PageId: "battle", PopupId: null } &&
+        state.TryGetProperty<StageEntry>("Vision.StartedMode", out var entry) &&
+        entry.Target == ResolveTarget(state) &&
+        snapshot.SourceFrameSequence > entry.Sequence && snapshot.CapturedAt > entry.AppliedAt;
 
     private static Target? ResolveTarget(AutoTaskRuntimeState state)
     {

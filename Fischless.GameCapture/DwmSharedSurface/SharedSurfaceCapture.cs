@@ -83,8 +83,11 @@ public partial class SharedSurfaceCapture : IGameCapture, IGameCaptureFrameMetad
         return region;
     }
 
-    public Mat? Capture()
+    public Mat? Capture() => Capture(out _);
+
+    public Mat? Capture(out GameCaptureFrameMetadata? metadata)
     {
+        metadata = null;
         lock (LockObject)
         {
             if (_d3dDevice == null)
@@ -93,6 +96,7 @@ public partial class SharedSurfaceCapture : IGameCapture, IGameCaptureFrameMetad
                 return null;
             }
 
+            var capturedAt = DateTimeOffset.UtcNow;
             if (!DwmGetDxSharedSurface(_hWnd, out var phSurface, out _, out _, out _, out var updateId))
             {
                 return null;
@@ -130,8 +134,8 @@ public partial class SharedSurfaceCapture : IGameCapture, IGameCaptureFrameMetad
                 if (mat is not null && !mat.Empty())
                 {
                     _lastNativeUpdateId = nativeUpdateId;
-                    Volatile.Write(ref _lastFrameCapturedAtUnixMs, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                    Interlocked.Increment(ref _sourceFrameSequence);
+                    Volatile.Write(ref _lastFrameCapturedAtUnixMs, capturedAt.ToUnixTimeMilliseconds());
+                    metadata = new GameCaptureFrameMetadata(Interlocked.Increment(ref _sourceFrameSequence), capturedAt, nativeUpdateId);
                 }
 
                 return mat;
