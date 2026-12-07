@@ -2,9 +2,7 @@ using System.Text.Json;
 using BetterBTD.Services.Diagnostics;
 using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Models.ScriptExecution;
-using BetterBTD.Services.Start.Capture;
 using Btd6.AutoVision;
-using OpenCvSharp;
 using WpfPoint = System.Windows.Point;
 
 namespace BetterBTD.Services.Tasks.CaptureAnalysis;
@@ -147,29 +145,16 @@ public sealed class GameStageStateService : IGameStageStateService
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        if (!GameCaptureService.Instance.TryCaptureFrame(out var frame, out var sequence, out var capturedAt))
+        var debug = ExecutionObservationScope.Current;
+        if (AutoVisionFrames.ReadLatestPixel(scriptCoordinate) is not { } sample)
         {
-            ExecutionObservationScope.Current?.FrameUnavailable();
+            debug?.FrameUnavailable();
             return Task.FromResult(false);
         }
 
-        using var captured = frame;
-        var debug = ExecutionObservationScope.Current;
-        debug?.Capture(frame, sequence, capturedAt);
-        var x = Math.Clamp((int)Math.Round(scriptCoordinate.X / 1920 * frame.Width), 0, frame.Width - 1);
-        var y = Math.Clamp((int)Math.Round(scriptCoordinate.Y / 1080 * frame.Height), 0, frame.Height - 1);
-        var (r, g, b) = frame.Channels() switch
-        {
-            1 => (frame.At<byte>(y, x), frame.At<byte>(y, x), frame.At<byte>(y, x)),
-            3 => ToRgb(frame.At<Vec3b>(y, x)),
-            4 => ToRgb(frame.At<Vec4b>(y, x)),
-            _ => throw new NotSupportedException($"Unsupported frame channel count: {frame.Channels()}.")
-        };
-        debug?.Describe($"Pixel ({x},{y}) expected RGB({expectedR},{expectedG},{expectedB}) ±{tolerance}, observed RGB({r},{g},{b})");
-        return Task.FromResult(Math.Abs(r - expectedR) <= tolerance &&
-            Math.Abs(g - expectedG) <= tolerance && Math.Abs(b - expectedB) <= tolerance);
+        var color = sample.Color;
+        debug?.Describe($"Pixel ({sample.Position.X},{sample.Position.Y}) expected RGB({expectedR},{expectedG},{expectedB}) ±{tolerance}, observed RGB({color.R},{color.G},{color.B})");
+        return Task.FromResult(Math.Abs(color.R - expectedR) <= tolerance &&
+            Math.Abs(color.G - expectedG) <= tolerance && Math.Abs(color.B - expectedB) <= tolerance);
     }
-
-    private static (byte, byte, byte) ToRgb(Vec3b p) => (p.Item2, p.Item1, p.Item0);
-    private static (byte, byte, byte) ToRgb(Vec4b p) => (p.Item2, p.Item1, p.Item0);
 }

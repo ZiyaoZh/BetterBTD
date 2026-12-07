@@ -7,6 +7,20 @@ namespace BetterBTD.Tests.Vision;
 
 public sealed class AutoVisionFrameTests
 {
+    [Theory]
+    [InlineData(1, 9, 9, 9)]
+    [InlineData(3, 201, 37, 9)]
+    [InlineData(4, 201, 37, 9)]
+    public void ScriptPixelReadsScaledCoordinateAcrossCaptureFormats(int channels, int red, int green, int blue)
+    {
+        using var frame = new Mat(2, 4, MatType.CV_8UC(channels), Scalar.All(0));
+        using var point = new Mat(frame, new Rect(2, 0, 1, 1));
+        point.SetTo(new Scalar(9, 37, 201, 0));
+        var sample = AutoVisionFrames.ReadPixel(frame, new System.Windows.Point(720, 270));
+        Assert.Equal(new System.Drawing.Point(2, 0), sample.Position);
+        Assert.Equal((red, green, blue), ((int)sample.Color.R, (int)sample.Color.G, (int)sample.Color.B));
+    }
+
     [Fact]
     public void FrameCopyIsSkippedOnlyForAnAlreadyObservedSequence()
     {

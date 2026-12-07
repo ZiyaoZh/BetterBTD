@@ -14,6 +14,15 @@ public sealed record VisionSnapshot(string Status, string? PageId, string? Popup
 /// <summary>Processes caller-owned frames from one capture session. Call serially in capture order.</summary>
 public sealed class VisionReader
 {
+    /// <summary>Samples a 1920 × 1080 script coordinate, rounded to the nearest pixel and clamped to the frame.</summary>
+    public static (Point Position, Color Color) ReadPixel(Bitmap frame, double x, double y)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        var px = (int)Math.Clamp(Math.Round(x / Area.ReferenceWidth * frame.Width), 0, frame.Width - 1);
+        var py = (int)Math.Clamp(Math.Round(y / Area.ReferenceHeight * frame.Height), 0, frame.Height - 1);
+        return (new Point(px, py), frame.GetPixel(px, py));
+    }
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
