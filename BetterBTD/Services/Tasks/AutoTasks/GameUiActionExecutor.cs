@@ -100,7 +100,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
                 "player_level_up" => Click("advance"),
                 "monkey_unlock" => Click("unlock"),
                 "exit_game_confirm" => Click("cancel"),
-                "overwrite_save" => Fail("The map has an existing save. Resolve the overwrite dialog in the game to continue."),
+                "overwrite_save" => Click("confirm"),
                 _ => Fail($"AutoVision navigation requires player input for {popup}.")
             };
         }

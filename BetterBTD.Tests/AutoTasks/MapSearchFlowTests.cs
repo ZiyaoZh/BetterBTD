@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Text.Json;
 using Btd6.AutoVision;
+using BetterBTD.Core.AutoTasks.Strategies;
 using BetterBTD.Core.Simulator;
 using BetterBTD.Helpers;
 using BetterBTD.Models;
@@ -104,7 +105,30 @@ public sealed class MapSearchFlowTests
         Assert.False(GameUiActionExecutor.HasExpectedStage(state, new GameUiSnapshot()));
         Assert.False(GameUiActionExecutor.HasExpectedStage(state, GameUiStateService.Observe(battle, 3, at.AddSeconds(3))));
         Assert.False(GameUiActionExecutor.HasExpectedStage(state, GameUiStateService.Observe(battle, 4, DateTimeOffset.UnixEpoch)));
-        Assert.True(GameUiActionExecutor.HasExpectedStage(state, GameUiStateService.Observe(battle, 4, at.AddSeconds(3))));
+
+        var strategy = new GoldBalloonAutoTaskStrategy();
+        var popup = new VisionSnapshot("recognized", "easy", "overwrite_save", []);
+        var pending = GameUiStateService.Observe(popup, 4, at.AddSeconds(3));
+        var commandCount = dispatcher.Commands.Count;
+        Assert.True((await executor.ExecuteAsync(state, pending)).Succeeded);
+        Assert.Equal(commandCount, dispatcher.Commands.Count);
+
+        var confirm = new VisionControl("confirm", null, new Rectangle(800, 600, 80, 40), "available", true, default);
+        var ready = GameUiStateService.Observe(popup with { Controls = [confirm] }, 5, at.AddSeconds(4));
+        Assert.Equal(AutoTaskDecisionKind.Navigate, (await strategy.DecideNextAsync(state, ready)).Kind);
+        Assert.True((await executor.ExecuteAsync(state, ready)).Succeeded);
+        await executor.ExecuteAsync(state, ready);
+        var move = Assert.Single(dispatcher.Commands.Skip(commandCount),
+            command => command.Type == InputSimulationCommandType.MoveMouseToVirtualDesktop);
+        Assert.Equal(840, move.X);
+        Assert.Equal(620, move.Y);
+
+        var loading = GameUiStateService.Observe(new VisionSnapshot("recognized", "loading", null, []), 6, at.AddSeconds(5));
+        Assert.Equal(AutoTaskDecisionKind.Wait, (await strategy.DecideNextAsync(state, loading)).Kind);
+        var arrival = GameUiStateService.Observe(battle, 7, at.AddSeconds(6));
+        Assert.True(GameUiActionExecutor.HasExpectedStage(state, arrival));
+        Assert.Equal(AutoTaskDecisionKind.StartScriptExecution, (await strategy.DecideNextAsync(state, arrival)).Kind);
+        Assert.Equal(AutoTaskDecisionKind.Wait, (await strategy.DecideNextAsync(state, arrival)).Kind);
     }
 
     private static (GameUiActionExecutor Executor, AutoTaskRuntimeState State, RecordingInputSimulationCommandDispatcher Dispatcher) CreateNavigation(AutoTaskKind kind = AutoTaskKind.LoopStage)
