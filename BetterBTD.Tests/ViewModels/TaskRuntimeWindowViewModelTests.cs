@@ -11,6 +11,34 @@ namespace BetterBTD.Tests.ViewModels;
 public sealed class TaskRuntimeWindowViewModelTests
 {
     [Fact]
+    public void ScriptWindowDisplaysLatestObservedHudAndClearsItOnRestart()
+    {
+        var script = new ScriptExecutionWindowViewModel(LocalizationService.Instance, "Example", "example.btd", [],
+            static (_, _) => Task.CompletedTask, static () => { });
+        var initialFields = script.HudFields;
+        script.MarkStarting(0);
+        script.PostHudSnapshot(new GameUiSnapshot
+        {
+            State = GameUiStateId.InLevel,
+            StageState = new GameStageStateSnapshot { Gold = 750, Round = 7 }
+        });
+        script.ApplyProgressSnapshot(new ScriptExecutionProgressSnapshot { RunState = ScriptExecutionRunState.Running });
+        Assert.Equal("750", script.HudFields[2].Value);
+        Assert.Equal("7", script.HudFields[3].Value);
+
+        script.PostHudSnapshot(new GameUiSnapshot { State = GameUiStateId.Victory });
+        script.ApplyResult(new ScriptExecutionResult
+        {
+            Status = ScriptExecutionStatus.Completed, ExecutedStepCount = 0, LastCompletedStepIndex = -1
+        });
+        Assert.Equal(LocalizationService.Instance.T("CaptureTest.GameUiState.Victory"), script.HudFields[0].Value);
+        Assert.Equal("—", script.HudFields[2].Value);
+
+        script.MarkStarting(0);
+        Assert.Equal(initialFields.ToArray(), script.HudFields.ToArray());
+    }
+
+    [Fact]
     public void ApplyProgressSnapshot_MapsCompletedStageCountAndFormatsLongRuntimeDuration()
     {
         var timeProvider = new ManualTimeProvider(new DateTimeOffset(2026, 8, 10, 14, 32, 8, TimeSpan.Zero));

@@ -2,6 +2,7 @@ using Btd6.AutoVision;
 using BetterBTD.Services.Diagnostics;
 using BetterBTD.Core.AutoTasks.Runtime;
 using BetterBTD.Models.AutoTasks;
+using BetterBTD.Models.ScriptExecution;
 using BetterBTD.Services.Tasks.CaptureAnalysis;
 
 namespace BetterBTD.Services.Tasks.AutoTasks;
@@ -41,7 +42,8 @@ public sealed class GameUiStateService : IGameUiStateService
         }
     }
 
-    internal static GameUiSnapshot Observe(VisionSnapshot vision, long sequence, DateTimeOffset capturedAt)
+    internal static GameUiSnapshot Observe(VisionSnapshot vision, long sequence, DateTimeOffset capturedAt,
+        GameStageStateSnapshot? stageState = null)
     {
         var state = Classify(vision);
         return new GameUiSnapshot
@@ -50,7 +52,7 @@ public sealed class GameUiStateService : IGameUiStateService
             SourceFrameSequence = sequence,
             CapturedAt = capturedAt,
             State = state,
-            StageState = GameStageStateService.FromVision(vision, capturedAt),
+            StageState = stageState ?? GameStageStateService.FromVision(vision, capturedAt),
             Summary = $"{vision.Status} {vision.PageId} {vision.PopupId}".Trim()
         };
     }

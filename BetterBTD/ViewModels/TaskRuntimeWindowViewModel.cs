@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Text.Json;
 using Btd6.AutoVision;
 using System.Windows;
 using System.Windows.Media;
@@ -14,8 +13,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
 namespace BetterBTD.ViewModels;
-
-public sealed record RuntimeHudField(string Label, string Value);
 
 public sealed record RuntimeNavigationNode(string Label, bool IsTarget);
 
@@ -764,61 +761,14 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
             snapshot = source;
         }
 
-        var vision = snapshot?.Vision;
-        var root = vision?.Status switch
-        {
-            "transitioning" => _localizationService.T("Tasks.Runtime.Transitioning"),
-            "loading" => LocalizeVisionId("Page", "loading"),
-            "recognized" when vision.PageId is { } page => LocalizeVisionId("Page", page),
-            _ => LocalizeEnum("CaptureTest.GameUiState", snapshot?.State ?? GameUiStateId.Unknown)
-        };
-        if (vision is { Status: "recognized", PopupId: { } popup })
-        {
-            root += " › " + LocalizeVisionId("Page", popup);
-        }
-
-        SetProperty(ref _navigationRootText, root, nameof(NavigationRootText));
-        var isBattle = snapshot?.State == GameUiStateId.InLevel &&
-            (vision is null || vision is { Status: "recognized", PageId: "battle", PopupId: null });
-        UpdateHud(isBattle ? snapshot : null);
-        UpdateNavigationNodes(vision, snapshot?.State == GameUiStateId.MapSearch);
-    }
-
-    private void UpdateHud(GameUiSnapshot? battle)
-    {
-        var controls = battle?.Vision?.Controls;
-        var stage = battle?.StageState;
-        var lives = ReadNumber(controls?.FirstOrDefault(c => c.Id == "lives")?.Value);
-        var roundValue = controls?.FirstOrDefault(c => c.Id == "round")?.Value;
-        var roundText = FormatValue(stage?.Round);
-        if (stage?.Round is not null && roundValue is { ValueKind: JsonValueKind.Object } round &&
-            round.TryGetProperty("total", out var total) && ReadNumber(total) is { } roundLimit)
-        {
-            roundText += " / " + FormatValue(roundLimit);
-        }
-
-        var left = stage?.LeftUpgradePanel;
-        var right = stage?.RightUpgradePanel;
-        var panel = left?.IsVisible == true ? left : right?.IsVisible == true ? right : null;
-        var side = left?.IsVisible == true ? "Left" : right?.IsVisible == true ? "Right" :
-            left?.IsVisible == false && right?.IsVisible == false ? "Closed" : null;
-        var paths = panel is null ? MissingValue :
-            $"{FormatValue(panel.TopPathLevel)} / {FormatValue(panel.MiddlePathLevel)} / {FormatValue(panel.BottomPathLevel)}";
-        var hero = controls?.FirstOrDefault(c => c.Id == "heroLevel");
-        RuntimeHudField[] fields =
-        [
-            new(_localizationService.T("Tasks.Runtime.Status.UiState"), NavigationRootText),
-            new(_localizationService.T("Tasks.Runtime.Lives"), FormatValue(lives)),
-            new(_localizationService.T("Tasks.Runtime.Status.Gold"), FormatValue(stage?.Gold)),
-            new(_localizationService.T("Tasks.Runtime.Status.Round"), roundText),
-            new(_localizationService.T("Tasks.Runtime.Panel"), side is null ? MissingValue : _localizationService.T($"Tasks.Runtime.{side}")),
-            hero is null ? new(_localizationService.T("Tasks.Runtime.Paths"), paths) :
-                new(_localizationService.T("Tasks.Runtime.HeroLevel"), FormatValue(ReadNumber(hero.Value)))
-        ];
+        var fields = RuntimeHudField.FromSnapshot(_localizationService, snapshot, out var pageLabel);
+        SetProperty(ref _navigationRootText, pageLabel, nameof(NavigationRootText));
         if (!_hudFields.SequenceEqual(fields))
         {
             SetProperty(ref _hudFields, fields, nameof(HudFields));
         }
+
+        UpdateNavigationNodes(snapshot?.Vision, snapshot?.State == GameUiStateId.MapSearch);
     }
 
     private void UpdateNavigationNodes(VisionSnapshot? vision, bool searchingMaps)
@@ -859,21 +809,9 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
             return GameElementCatalog.GetHeroDisplayName(hero);
         }
 
-        var label = LocalizeVisionId("Control", control.Id);
+        var label = RuntimeHudField.LocalizeVisionId(_localizationService, "Control", control.Id);
         return control.InstanceId is null ? label : $"{label} · {control.InstanceId}";
     }
-
-    private string LocalizeVisionId(string kind, string id)
-    {
-        var key = $"Tasks.Runtime.{kind}.{id}";
-        var label = _localizationService.T(key);
-        return label == key ? id : label;
-    }
-
-    private static long? ReadNumber(JsonElement? value) =>
-        value is { ValueKind: JsonValueKind.Number } number && number.TryGetInt64(out var result) ? result : null;
-
-    private static string FormatValue(long? value) => value?.ToString(CultureInfo.InvariantCulture) ?? MissingValue;
 
     private static void ApplyStepVisual(
         ScriptExecutionStepItem step,

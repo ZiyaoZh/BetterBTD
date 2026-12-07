@@ -2,6 +2,8 @@ using System.Text.Json;
 using BetterBTD.Services.Diagnostics;
 using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Models.ScriptExecution;
+using BetterBTD.Models.AutoTasks;
+using BetterBTD.Services.Tasks.AutoTasks;
 using Btd6.AutoVision;
 using WpfPoint = System.Windows.Point;
 
@@ -12,6 +14,8 @@ public sealed class GameStageStateService : IGameStageStateService
     private GameStageStateService() { }
 
     public static GameStageStateService Instance { get; } = new();
+
+    internal event Action<GameUiSnapshot>? SnapshotObserved;
 
     public bool IsAvailable => true;
 
@@ -87,11 +91,13 @@ public sealed class GameStageStateService : IGameStageStateService
         var vision = CaptureVisionSession.Shared.ReadLatest(out var info);
         if (vision is null)
         {
+            SnapshotObserved?.Invoke(new GameUiSnapshot());
             return Task.FromResult<GameStageStateSnapshot?>(null);
         }
 
         var debug = ExecutionObservationScope.Current;
         var snapshot = FromVision(vision, info.CapturedAt);
+        SnapshotObserved?.Invoke(GameUiStateService.Observe(vision, info.Sequence, info.CapturedAt, snapshot));
         debug?.Describe($"{vision.Status} page={vision.PageId} popup={vision.PopupId} gold={snapshot.Gold} round={snapshot.Round} placing={snapshot.IsPlacingMonkey}");
         return Task.FromResult<GameStageStateSnapshot?>(snapshot);
     }

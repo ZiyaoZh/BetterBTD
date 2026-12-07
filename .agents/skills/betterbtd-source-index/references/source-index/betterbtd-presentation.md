@@ -14,7 +14,7 @@ WPF pages, windows, controls, ViewModels, and presentation support.
 
 | Directory | Files |
 | --- | ---: |
-| `BetterBTD/ViewModels` | 16 |
+| `BetterBTD/ViewModels` | 17 |
 | `BetterBTD/Views/Behavior` | 1 |
 | `BetterBTD/Views/Controls` | 4 |
 | `BetterBTD/Views/Controls/ChildSession` | 1 |
@@ -29,7 +29,7 @@ WPF pages, windows, controls, ViewModels, and presentation support.
 | `BetterBTD/Views/Controls/WpfUi` | 1 |
 | `BetterBTD/Views/Converters` | 11 |
 | `BetterBTD/Views/Pages` | 12 |
-| `BetterBTD/Views/Theming` | 1 |
+| `BetterBTD/Views/Theming` | 2 |
 | `BetterBTD/Views/Windows` | 26 |
 | `BetterBTD/Views/Windows/Overlay` | 6 |
 
@@ -50,11 +50,12 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [KeyBindingsPageViewModel.cs](../../../../../BetterBTD/ViewModels/KeyBindingsPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: KeyBindingsSettingsPageViewModel, KeyBindingsPageViewModel |
 | [MainWindowViewModel.cs](../../../../../BetterBTD/ViewModels/MainWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: MainWindowViewModel |
 | [MyScriptsPageViewModel.cs](../../../../../BetterBTD/ViewModels/MyScriptsPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: MyScriptsPageViewModel, ManagedScriptListItemViewModel |
+| [RuntimeHudField.cs](../../../../../BetterBTD/ViewModels/RuntimeHudField.cs) | Page, window, and tool binding state and commands; primary symbols: RuntimeHudField |
 | [ScriptEditorPageViewModel.cs](../../../../../BetterBTD/ViewModels/ScriptEditorPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: ScriptEditorPageViewModel, CoordinateSelectionTarget |
 | [ScriptExecutionWindowViewModel.cs](../../../../../BetterBTD/ViewModels/ScriptExecutionWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: ScriptExecutionWindowViewModel, struct, ScriptExecutionStepItem, ScriptExecutionOperationIntervalStrategyItem |
 | [SettingsPageViewModel.cs](../../../../../BetterBTD/ViewModels/SettingsPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: SettingsPageViewModel |
 | [StartPageViewModel.cs](../../../../../BetterBTD/ViewModels/StartPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: StartPageViewModel |
-| [TaskRuntimeWindowViewModel.cs](../../../../../BetterBTD/ViewModels/TaskRuntimeWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: TaskRuntimeWindowViewModel |
+| [TaskRuntimeWindowViewModel.cs](../../../../../BetterBTD/ViewModels/TaskRuntimeWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: RuntimeNavigationNode, TaskRuntimeWindowViewModel |
 | [TextFileEditorWindowViewModel.cs](../../../../../BetterBTD/ViewModels/TextFileEditorWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: TextFileEditorWindowViewModel |
 | [ToolsPageViewModel.cs](../../../../../BetterBTD/ViewModels/ToolsPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: ToolsPageViewModel |
 
@@ -193,6 +194,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | File | Description |
 | --- | --- |
 | [ApplicationStyles.xaml](../../../../../BetterBTD/Views/Theming/ApplicationStyles.xaml) | WPF views and interface components; primary symbols: ResourceDictionary |
+| [RuntimeWindowStyles.xaml](../../../../../BetterBTD/Views/Theming/RuntimeWindowStyles.xaml) | WPF views and interface components; primary symbols: ResourceDictionary |
 
 ### `BetterBTD/Views/Windows`
 

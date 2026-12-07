@@ -3,6 +3,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
+using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.ScriptEditor;
 using BetterBTD.Models.ScriptExecution;
 using BetterBTD.Services;
@@ -42,6 +43,8 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
     private readonly Queue<ScriptExecutionRuntimeLogEntry> _pendingRuntimeLogEntries = new();
     private readonly List<ScriptExecutionDisplayLogLine> _displayLogLines = [];
 
+    private GameUiSnapshot? _pendingHudSnapshot;
+    private IReadOnlyList<RuntimeHudField> _hudFields;
     private string _windowTitle = string.Empty;
     private string _scriptDisplayName = string.Empty;
     private string _scriptSourcePath = string.Empty;
@@ -80,6 +83,7 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
         _startExecutionAsync = startExecutionAsync ?? throw new ArgumentNullException(nameof(startExecutionAsync));
         _requestStop = requestStop ?? throw new ArgumentNullException(nameof(requestStop));
         _persistSettings = persistSettings;
+        _hudFields = RuntimeHudField.FromSnapshot(_localizationService, null, out _);
 
         _scriptDisplayName = string.IsNullOrWhiteSpace(scriptDisplayName)
             ? _localizationService.T("Editor.Runtime.UntitledScript")
@@ -240,6 +244,10 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
 
     public string IntervalStrategyLabel => _localizationService.T("Editor.Runtime.IntervalStrategy");
 
+    public IReadOnlyList<RuntimeHudField> HudFields => _hudFields;
+
+    public string InformationTitle => _localizationService.T("Tasks.Runtime.Status");
+
     public string StartText => _localizationService.T("Editor.Debug.Run");
 
     public string StopText => _localizationService.T("Editor.Debug.Stop");
@@ -248,6 +256,8 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
     {
         FailureArtifacts.DirectoryPath = null;
         BeginAcceptingProgressSnapshots();
+        Interlocked.Exchange(ref _pendingHudSnapshot, null);
+        UpdateHud(null);
         _activeStartStepIndex = NormalizeStepIndex(startStepIndex);
         ResetDisplayedLogs();
         SetAllStepsToPending();
@@ -261,6 +271,28 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
             AppendLog(string.Format(
                 _localizationService.T("Editor.Runtime.StartingFromStep"),
                 _activeStartStepIndex + 1));
+        }
+    }
+
+    internal void PostHudSnapshot(GameUiSnapshot snapshot)
+    {
+        Interlocked.Exchange(ref _pendingHudSnapshot, snapshot);
+    }
+
+    private void ApplyPendingHudSnapshot()
+    {
+        if (Interlocked.Exchange(ref _pendingHudSnapshot, null) is { } snapshot)
+        {
+            UpdateHud(snapshot);
+        }
+    }
+
+    private void UpdateHud(GameUiSnapshot? snapshot)
+    {
+        var fields = RuntimeHudField.FromSnapshot(_localizationService, snapshot, out _);
+        if (!_hudFields.SequenceEqual(fields))
+        {
+            SetProperty(ref _hudFields, fields, nameof(HudFields));
         }
     }
 
@@ -325,6 +357,7 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
+        ApplyPendingHudSnapshot();
         EnsureRuntimeLogPathLogged(snapshot);
         IsRunning = snapshot.RunState is ScriptExecutionRunState.Running
             or ScriptExecutionRunState.PauseRequested
@@ -344,6 +377,7 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
         ArgumentNullException.ThrowIfNull(result);
 
         FailureArtifacts.DirectoryPath = result.Failure?.ArtifactDirectory;
+        ApplyPendingHudSnapshot();
         StopAcceptingProgressSnapshots();
         IsRunning = false;
         UpdateStepsFromResult(result);
@@ -372,6 +406,7 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
     {
         ArgumentNullException.ThrowIfNull(exception);
 
+        ApplyPendingHudSnapshot();
         StopAcceptingProgressSnapshots();
         IsRunning = false;
         StatusText = string.Format(_localizationService.T("Editor.Runtime.UnexpectedError"), _localizationService.FormatScriptError(exception));

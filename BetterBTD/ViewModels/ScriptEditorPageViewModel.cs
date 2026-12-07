@@ -1224,6 +1224,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         EventHandler<ScriptExecutionRuntimeLogEntry> runtimeLogHandler = (_, entry) =>
             runtimeWindowViewModel.PostRuntimeLogEntry(entry);
 
+        GameStageStateService.Instance.SnapshotObserved += runtimeWindowViewModel.PostHudSnapshot;
         _scriptTaskFlowExecutor.ProgressChanged += progressHandler;
         _scriptTaskFlowExecutor.RuntimeLogEmitted += runtimeLogHandler;
 
@@ -1248,6 +1249,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         }
         finally
         {
+            GameStageStateService.Instance.SnapshotObserved -= runtimeWindowViewModel.PostHudSnapshot;
             _scriptTaskFlowExecutor.ProgressChanged -= progressHandler;
             _scriptTaskFlowExecutor.RuntimeLogEmitted -= runtimeLogHandler;
             _scriptExecutionCancellationTokenSource?.Dispose();

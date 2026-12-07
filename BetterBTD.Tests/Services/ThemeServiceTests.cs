@@ -2,6 +2,8 @@ using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
+using BetterBTD.Models.ScriptEditor;
+using BetterBTD.ViewModels;
 using BetterBTD.Views.Windows;
 using Wpf.Ui.Appearance;
 using Wpf.Ui.Controls;
@@ -113,6 +115,7 @@ public sealed class ThemeServiceTests
                             Message = "Theme test", PrimaryButtonText = "Close"
                         }), language == "zh-CN" ? 760 : 860);
                         VerifyPopup(() => new KeyBindingsWindow(), language == "zh-CN" ? 760 : 1100);
+                        VerifyScriptRuntimeLayoutAndStartSelection();
                     }
                 }
 
@@ -189,6 +192,52 @@ public sealed class ThemeServiceTests
 
     private static void PumpDispatcher() =>
         Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+    private static void VerifyScriptRuntimeLayoutAndStartSelection()
+    {
+        var startIndices = new List<int>();
+        var viewModel = new ScriptExecutionWindowViewModel(
+            LocalizationService.Instance, "Test", "test.btd",
+            [
+                new ScriptInstructionInstance(ScriptCommandType.MouseClick, "", ""),
+                new ScriptInstructionInstance(ScriptCommandType.Wait, "", "")
+            ],
+            (_, index) =>
+            {
+                startIndices.Add(index);
+                return Task.CompletedTask;
+            },
+            static () => { });
+        var window = new ScriptExecutionWindow(viewModel);
+        try
+        {
+            var list = Assert.IsAssignableFrom<System.Windows.Controls.ListBox>(window.FindName("SequenceListBox"));
+            var content = Assert.IsAssignableFrom<FrameworkElement>(window.Content);
+            var padding = Assert.IsType<Thickness>(window.FindResource("WindowContentPadding"));
+            PumpDispatcher();
+            foreach (var size in new[] { new Size(window.MinWidth, window.MinHeight), new Size(window.Width, window.Height) })
+            {
+                content.Measure(size);
+                content.Arrange(new Rect(size));
+                content.UpdateLayout();
+                var origin = list.TranslatePoint(new Point(), content);
+                Assert.Equal(Visibility.Visible, list.Visibility);
+                Assert.True(list.ActualHeight >= 64, $"Instruction list height at {size} was {list.ActualHeight}.");
+                Assert.InRange(Math.Abs(origin.X - padding.Left), 0d, 1d);
+                Assert.InRange(Math.Abs(origin.X + list.ActualWidth - (size.Width - padding.Right)), 0d, 1d);
+                Assert.InRange(Math.Abs(origin.Y + list.ActualHeight - (size.Height - padding.Bottom)), 0d, 1d);
+            }
+            Assert.Equal(-1, list.SelectedIndex);
+            viewModel.StartCommand.Execute(null);
+            list.SelectedIndex = 1;
+            viewModel.StartCommand.Execute(null);
+            Assert.Equal(new[] { 0, 1 }, startIndices);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
 
     private sealed class ThemeTestPage : System.Windows.Controls.Page;
 
