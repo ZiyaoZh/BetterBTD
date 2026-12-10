@@ -125,6 +125,9 @@ public sealed class AutoTaskRunner
         var navigationObservation = runtimeServices.NavigationObservation;
         IAsyncEnumerator<NavigationObservation>? navigationSnapshots = null;
         var lastNavigationSequence = navigationObservation?.LatestObservation?.Sequence ?? 0;
+        var handlesSharedActivityResults = GameUiActionExecutor.SupportsStageNavigation(request.Kind);
+        var handlingSharedActivityResult = false;
+        (ScriptExecutionResult Result, AutoTaskScriptQuery Query, int StartStepIndex, long FrameSequence)? interruptedScript = null;
 
         runtimeServices.GameUiState.ResetStabilizationState();
         _currentSession = session;
@@ -188,7 +191,6 @@ public sealed class AutoTaskRunner
 
                 state.RecordUiSnapshot(snapshot);
                 session.UpdateUiSnapshot(snapshot, $"Detected UI state '{snapshot.State}'.");
-                UpdateStageCompletion(state, session, snapshot);
 
                 var currentStuckTrackingGeneration = Volatile.Read(ref _stuckTrackingGeneration);
                 if (observedStuckTrackingGeneration != currentStuckTrackingGeneration)
@@ -206,9 +208,50 @@ public sealed class AutoTaskRunner
                         $"UI state '{snapshot.State}' did not change for {options.StuckUiTimeout.TotalSeconds:F1} seconds. No verified navigation target became available.");
                 }
 
-                var decision = await strategy
-                    .DecideNextAsync(state, snapshot, cancellationToken)
-                    .ConfigureAwait(false);
+                AutoTaskScriptQuery? resumeScript = null;
+                var resumeStepIndex = 0;
+                var isSharedActivityResult = handlesSharedActivityResults && GameUiActionExecutor.IsSharedActivityResult(snapshot);
+                if (isSharedActivityResult)
+                    handlingSharedActivityResult = true;
+
+                AutoTaskDecision decision;
+                if (handlingSharedActivityResult &&
+                    ((interruptedScript is { } handoff && snapshot.SourceFrameSequence < handoff.FrameSequence) ||
+                     !GameUiActionExecutor.IsFrameAfterLastInput(state, snapshot) ||
+                     snapshot.Vision is not { Status: "recognized" }))
+                {
+                    decision = AutoTaskDecision.Wait("Waiting for a fresh frame after the activity result.", options.DefaultDecisionDelayMs);
+                }
+                else if (handlingSharedActivityResult &&
+                         (isSharedActivityResult || snapshot.State == GameUiStateId.Reward))
+                {
+                    decision = AutoTaskDecision.Navigate("Handle the shared activity result or its reward.");
+                }
+                else
+                {
+                    handlingSharedActivityResult = false;
+                    if (interruptedScript is { } interrupted)
+                    {
+                        interruptedScript = null;
+                        if (interrupted.Result.Status == ScriptExecutionStatus.Cancelled &&
+                            snapshot.State == GameUiStateId.InLevel)
+                        {
+                            resumeScript = interrupted.Query;
+                            resumeStepIndex = Math.Max(interrupted.StartStepIndex, interrupted.Result.LastCompletedStepIndex + 1);
+                        }
+                        else
+                        {
+                            if (interrupted.Result.Status == ScriptExecutionStatus.Cancelled)
+                                state.SetProperty(LoopStageAutoTaskStateKeys.InterruptedUiState, snapshot.State);
+                            state.RecordScriptExecutionResult(interrupted.Result);
+                        }
+                    }
+
+                    UpdateStageCompletion(state, session, snapshot);
+                    decision = resumeScript is not null
+                        ? AutoTaskDecision.StartScript(resumeScript, "Resume the interrupted stage script.", AutoTaskPhase.ExecutingScript)
+                        : await strategy.DecideNextAsync(state, snapshot, cancellationToken).ConfigureAwait(false);
+                }
 
                 if (decision.NextPhase.HasValue && state.Phase != decision.NextPhase.Value)
                 {
@@ -274,7 +317,7 @@ public sealed class AutoTaskRunner
                         break;
 
                     case AutoTaskDecisionKind.StartScriptExecution:
-                        if (request.Kind is (AutoTaskKind.LoopStage or AutoTaskKind.BlackBorder or AutoTaskKind.GoldBalloon) &&
+                        if (handlesSharedActivityResults &&
                             !GameUiActionExecutor.HasExpectedStage(state, snapshot))
                         {
                             return BuildFailedResult(session, state, "StageEntry",
@@ -299,34 +342,38 @@ public sealed class AutoTaskRunner
                                 cancellationToken)
                             .ConfigureAwait(false);
 
-                        var scriptResolution = await runtimeServices.ScriptResolver
-                            .ResolveAsync(decision.ScriptQuery, state, cancellationToken)
-                            .ConfigureAwait(false);
+                        var scriptResolution = resumeScript is not null
+                            ? state.ActiveScript
+                            : await runtimeServices.ScriptResolver
+                                .ResolveAsync(decision.ScriptQuery, state, cancellationToken)
+                                .ConfigureAwait(false);
 
-                        if (!scriptResolution.IsResolved || string.IsNullOrWhiteSpace(scriptResolution.FilePath))
+                        if (scriptResolution is not { IsResolved: true } || string.IsNullOrWhiteSpace(scriptResolution.FilePath))
                         {
                             return BuildFailedResult(
                                 session,
                                 state,
                                 "ResolveScript",
-                                string.IsNullOrWhiteSpace(scriptResolution.Message)
+                                string.IsNullOrWhiteSpace(scriptResolution?.Message)
                                     ? "Script resolver did not return a runnable script."
                                     : scriptResolution.Message);
                         }
 
-                        state.RecordScriptResolution(scriptResolution);
-                        state.BeginStageAttempt();
-
-                        var scriptPreview = TryLoadScriptPreview(scriptResolution.FilePath);
-                        session.UpdateActiveScript(
-                            scriptResolution.FilePath,
-                            scriptPreview.DisplayName,
-                            scriptPreview.Steps,
-                            "Resolved auto-task script.");
+                        if (resumeScript is null)
+                        {
+                            state.RecordScriptResolution(scriptResolution);
+                            state.BeginStageAttempt();
+                            var scriptPreview = TryLoadScriptPreview(scriptResolution.FilePath);
+                            session.UpdateActiveScript(
+                                scriptResolution.FilePath,
+                                scriptPreview.DisplayName,
+                                scriptPreview.Steps,
+                                "Resolved auto-task script.");
+                        }
 
                         var scriptExecutionOptions = new ScriptExecutionOptions
                         {
-                            StartStepIndex = decision.ScriptQuery.StartStepIndex,
+                            StartStepIndex = resumeScript is null ? decision.ScriptQuery.StartStepIndex : resumeStepIndex,
                             EndStepIndexExclusive = decision.ScriptQuery.EndStepIndexExclusive,
                             IntervalStrategy = ScriptExecutionOperationIntervalStrategy.CommonOperationInterval,
                             CommonOperationIntervalMs = Math.Max(0, request.OperationIntervalMs),
@@ -361,6 +408,7 @@ public sealed class AutoTaskRunner
                                         scriptResolution.FilePath,
                                         scriptExecutionOptions,
                                         options,
+                                        handlesSharedActivityResults,
                                         cancellationToken)
                                     .ConfigureAwait(false);
                                 scriptResult = controllerResult.ScriptResult;
@@ -378,6 +426,17 @@ public sealed class AutoTaskRunner
                         finally
                         {
                             runtimeServices.ScriptExecutor.ProgressChanged -= scriptProgressHandler;
+                        }
+
+                        if (handlesSharedActivityResults && !cancellationToken.IsCancellationRequested &&
+                            scriptResult.Status is (ScriptExecutionStatus.Cancelled or ScriptExecutionStatus.Completed) &&
+                            scriptInterruptedSnapshot is { } activityPopup &&
+                            GameUiActionExecutor.IsSharedActivityResult(activityPopup))
+                        {
+                            handlingSharedActivityResult = true;
+                            interruptedScript = (scriptResult, decision.ScriptQuery,
+                                scriptExecutionOptions.StartStepIndex, activityPopup.SourceFrameSequence);
+                            break;
                         }
 
                         if (scriptResult.Status == ScriptExecutionStatus.Cancelled)
@@ -496,13 +555,15 @@ public sealed class AutoTaskRunner
         string scriptFilePath,
         ScriptExecutionOptions scriptOptions,
         AutoTaskExecutionOptions executionOptions,
+        bool handlesSharedActivityResults,
         CancellationToken cancellationToken)
     {
         var controller = new AutoTaskNavigationController(
             observations,
             worker,
             acknowledgementTimeout: executionOptions.WorkerAcknowledgementTimeout,
-            offLevelGracePeriod: executionOptions.ScriptOffLevelGracePeriod);
+            offLevelGracePeriod: executionOptions.ScriptOffLevelGracePeriod,
+            handlesSharedActivityResults: handlesSharedActivityResults);
         return await controller.RunAsync(scriptFilePath, scriptOptions, cancellationToken).ConfigureAwait(false);
     }
 

@@ -3,6 +3,7 @@ using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.ScriptExecution;
 using BetterBTD.Services.Diagnostics;
+using BetterBTD.Services.Tasks.AutoTasks;
 
 namespace BetterBTD.Core.AutoTasks;
 
@@ -17,6 +18,7 @@ public sealed class AutoTaskNavigationController
     private readonly TimeProvider _timeProvider;
     private readonly TimeSpan _acknowledgementTimeout;
     private readonly TimeSpan _offLevelGracePeriod;
+    private readonly bool _handlesSharedActivityResults;
     private readonly object _syncRoot = new();
     private readonly List<StageChallengeStateTransition> _transitions = [];
     private readonly Dictionary<long, TaskCompletionSource<ScriptWorkerEvent>> _pendingAcknowledgements = [];
@@ -31,13 +33,15 @@ public sealed class AutoTaskNavigationController
         IScriptTaskFlowWorker worker,
         TimeProvider? timeProvider = null,
         TimeSpan? acknowledgementTimeout = null,
-        TimeSpan? offLevelGracePeriod = null)
+        TimeSpan? offLevelGracePeriod = null,
+        bool handlesSharedActivityResults = false)
     {
         _observations = observations ?? throw new ArgumentNullException(nameof(observations));
         _worker = worker ?? throw new ArgumentNullException(nameof(worker));
         _timeProvider = timeProvider ?? TimeProvider.System;
         _acknowledgementTimeout = acknowledgementTimeout ?? TimeSpan.FromSeconds(5);
         _offLevelGracePeriod = offLevelGracePeriod ?? TimeSpan.FromSeconds(5);
+        _handlesSharedActivityResults = handlesSharedActivityResults;
 
         if (_acknowledgementTimeout <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(acknowledgementTimeout));
@@ -170,6 +174,10 @@ public sealed class AutoTaskNavigationController
         if (uiState == GameUiStateId.InLevel)
             return await ProcessInLevelAsync(observation, scriptFilePath, scriptOptions).ConfigureAwait(false);
 
+        var sharedActivityResult = _handlesSharedActivityResults &&
+            GameUiActionExecutor.IsSharedActivityResult(observation.Snapshot);
+        if (!_startRequested && sharedActivityResult)
+            return new AutoTaskNavigationControllerResult(ResolveScriptResult(ScriptExecutionStatus.Cancelled), observation.Snapshot);
         if (uiState == GameUiStateId.Unknown || !_startRequested)
             return null;
 
@@ -179,10 +187,12 @@ public sealed class AutoTaskNavigationController
         _offLevelSince ??= observation.CapturedAt;
         TransitionIfAllowed(StageChallengeState.OffLevelGrace, $"Script is active while UI is '{uiState}'.", observation.Sequence);
 
-        if (observation.CapturedAt - _offLevelSince < _offLevelGracePeriod)
+        if (!sharedActivityResult && observation.CapturedAt - _offLevelSince < _offLevelGracePeriod)
             return null;
 
-        TransitionIfAllowed(StageChallengeState.PausingForHandoff, "Off-level grace period elapsed.", observation.Sequence);
+        TransitionIfAllowed(StageChallengeState.PausingForHandoff,
+            sharedActivityResult ? "Shared activity result blocked the battle." : "Off-level grace period elapsed.",
+            observation.Sequence);
         if (_worker.State == ScriptWorkerState.Running)
             await PostAndWaitAsync(ScriptWorkerCommandKind.Pause, "Pause for navigation handoff", scriptOptions).ConfigureAwait(false);
 

@@ -8,7 +8,7 @@ internal abstract class SelectionPage(string id) : GamePage(id)
 
 internal sealed class MapsPage() : SelectionPage("maps")
 {
-    public override IReadOnlyList<GamePopup> Popups => [GamePopups.MapLocked];
+    protected override IReadOnlyList<GamePopup> DeclaredPopups => [GamePopups.MapLocked];
 
     public TextField SearchQuery { get; } = new("searchQuery", "地图名称输入框", "搜索输入框");
     public MapCard Card { get; } = new();
@@ -56,7 +56,7 @@ internal sealed class DifficultyPage() : SelectionPage("difficulty")
 internal sealed class ModePage(string id, Difficulty difficulty, params ModeButton[] specialModes)
     : SelectionPage(id)
 {
-    public override IReadOnlyList<GamePopup> Popups => [GamePopups.Overwrite];
+    protected override IReadOnlyList<GamePopup> DeclaredPopups => [GamePopups.Overwrite];
 
     public Difficulty Difficulty { get; } = difficulty;
     public IReadOnlyList<ModeButton> Options { get; } = [new("standard", "标准"), .. specialModes];

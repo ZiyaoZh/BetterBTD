@@ -1,6 +1,6 @@
 internal sealed class BattlePage() : GamePage("battle")
 {
-    public override IReadOnlyList<GamePopup> Popups => GamePopups.Battle;
+    protected override IReadOnlyList<GamePopup> DeclaredPopups => GamePopups.Battle;
 
     public Button Pause { get; } = new("pause", "暂停");
     public StateButton ReturnToTowers { get; } = new("returnToTowers", "返回猴子栏");

@@ -1,6 +1,6 @@
 internal sealed class HomePage() : GamePage("home")
 {
-    public override IReadOnlyList<GamePopup> Popups => [GamePopups.Exit];
+    protected override IReadOnlyList<GamePopup> DeclaredPopups => [GamePopups.Exit];
 
     public Button Play { get; } = new("play", "开始");
     public Button Heroes { get; } = new("heroes", "英雄");

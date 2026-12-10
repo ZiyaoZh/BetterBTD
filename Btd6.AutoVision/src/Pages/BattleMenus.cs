@@ -1,6 +1,6 @@
 internal sealed class PausePage() : GamePage("pause")
 {
-    public override IReadOnlyList<GamePopup> Popups => [GamePopups.Restart];
+    protected override IReadOnlyList<GamePopup> DeclaredPopups => [GamePopups.Restart];
 
     public Button Home { get; } = new("home", "主页");
     public Toggle AutoStart { get; } = new("autoStart", "自动开始");
@@ -44,7 +44,7 @@ internal sealed class GameOverStatsPage() : GamePage("freeplay_stats")
 
 internal sealed class DefeatPage() : GamePage("defeat")
 {
-    public override IReadOnlyList<GamePopup> Popups => [GamePopups.Restart, GamePopups.Continue, GamePopups.RetryRace, GamePopups.InsufficientFunds];
+    protected override IReadOnlyList<GamePopup> DeclaredPopups => [GamePopups.Restart, GamePopups.Continue, GamePopups.RetryRace, GamePopups.InsufficientFunds];
 
     public Button Home { get; } = new("home", "主页");
 

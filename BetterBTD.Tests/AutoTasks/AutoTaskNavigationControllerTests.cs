@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+using Btd6.AutoVision;
 using BetterBTD.Core.AutoTasks;
 using BetterBTD.Core.AutoTasks.Runtime;
 using BetterBTD.Core.ScriptExecution;
@@ -41,6 +42,31 @@ public sealed class AutoTaskNavigationControllerTests
         Assert.Equal(StageChallengeState.NavigationFallback, controller.State);
         Assert.Equal(0, observations.StartCount);
         Assert.Equal(0, observations.StopCount);
+        await worker.StopAsync();
+    }
+
+    [Fact]
+    public async Task SharedActivityResult_HandsOffWithoutWaitingForOffLevelGrace()
+    {
+        var observations = new TestObservationService();
+        var engine = new ControllableEngine();
+        var worker = new ScriptTaskFlowWorker(engine, TimeProvider.System);
+        var controller = new AutoTaskNavigationController(observations, worker,
+            offLevelGracePeriod: TimeSpan.FromMinutes(1), handlesSharedActivityResults: true);
+        var at = DateTimeOffset.UtcNow;
+        var runTask = controller.RunAsync("shared-result.json", CreateOptions());
+        observations.Publish(GameUiStateId.InLevel, at);
+        await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        var popup = new VisionSnapshot("recognized", null, "boss_results", []);
+
+        observations.Publish(GameUiStateId.ConfirmDialog, at.AddSeconds(1), popup);
+        var result = await runTask.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Same(popup, result.HandoffSnapshot?.Vision);
+        Assert.Equal(ScriptExecutionStatus.Cancelled, result.ScriptResult.Status);
+        Assert.Equal(0, result.ScriptResult.LastCompletedStepIndex);
+        Assert.Equal(1, engine.RequestPauseCallCount);
+        Assert.False(engine.IsRunning);
         await worker.StopAsync();
     }
 
@@ -170,9 +196,9 @@ public sealed class AutoTaskNavigationControllerTests
             return Task.CompletedTask;
         }
 
-        public void Publish(GameUiStateId state, DateTimeOffset capturedAt)
+        public void Publish(GameUiStateId state, DateTimeOffset capturedAt, VisionSnapshot? vision = null)
         {
-            var snapshot = new GameUiSnapshot { State = state, CapturedAt = capturedAt };
+            var snapshot = new GameUiSnapshot { State = state, CapturedAt = capturedAt, Vision = vision };
             LatestObservation = new NavigationObservation(
                 Interlocked.Increment(ref _sequence),
                 capturedAt,

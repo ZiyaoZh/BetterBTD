@@ -82,6 +82,34 @@ public sealed class MapSearchFlowTests
         Assert.Equal(2, dispatcher.Commands.Count(command => command.Type == InputSimulationCommandType.MoveMouseToVirtualDesktop));
     }
 
+    [Theory]
+    [InlineData("race_results", "maps")]
+    [InlineData("boss_rush_results", null)]
+    [InlineData("boss_results", null)]
+    public async Task SharedActivityResult_UsesClickableDismissAndFreshFrames(string popupId, string? host)
+    {
+        var targets = new List<string>();
+        var (executor, state, _) = CreateNavigation(targetSelected: (_, target) => targets.Add(target.Id));
+        var at = DateTimeOffset.UtcNow.AddSeconds(10);
+        var dismiss = new VisionControl("dismiss", null, new Rectangle(800, 600, 80, 40), "available", true, default);
+        var popup = new VisionSnapshot("recognized", host, popupId, [dismiss]);
+        var reward = new VisionSnapshot("recognized", "reward", null, [dismiss with { Id = "ok" }]);
+        var home = new VisionSnapshot("recognized", "home", null, [dismiss with { Id = "play" }]);
+
+        await executor.ExecuteAsync(state, GameUiStateService.Observe(popup with { Status = "transitioning" }, 1, at));
+        await executor.ExecuteAsync(state, GameUiStateService.Observe(popup with { Controls = [] }, 2, at));
+        Assert.Empty(targets);
+
+        var ready = GameUiStateService.Observe(popup, 3, at.AddSeconds(1));
+        Assert.True((await executor.ExecuteAsync(state, ready)).Succeeded);
+        await executor.ExecuteAsync(state, ready);
+        Assert.Equal(["dismiss"], targets);
+
+        await executor.ExecuteAsync(state, GameUiStateService.Observe(reward, 4, at.AddSeconds(2)));
+        await executor.ExecuteAsync(state, GameUiStateService.Observe(home, 5, at.AddSeconds(3)));
+        Assert.Equal(["dismiss", "ok", "play"], targets);
+    }
+
     [Fact]
     public async Task StageEntry_RequiresMatchingMapCardAndBattleCapturedAfterModeInput()
     {

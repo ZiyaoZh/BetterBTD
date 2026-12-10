@@ -24,6 +24,16 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
 
     public static GameUiActionExecutor Instance { get; } = new(ScriptInputSimulationService.Instance);
 
+    internal static bool SupportsStageNavigation(AutoTaskKind kind) =>
+        kind is AutoTaskKind.LoopStage or AutoTaskKind.BlackBorder or AutoTaskKind.GoldBalloon;
+
+    internal static bool IsSharedActivityResult(GameUiSnapshot snapshot) =>
+        snapshot.Vision is { Status: "recognized", PopupId: "race_results" or "boss_rush_results" or "boss_results" };
+
+    internal static bool IsFrameAfterLastInput(AutoTaskRuntimeState state, GameUiSnapshot snapshot) =>
+        !state.TryGetProperty<LastInput>(LastInputKey, out var last) ||
+        (snapshot.SourceFrameSequence > last.Sequence && snapshot.CapturedAt > last.At);
+
     public Task<GameUiActionExecutionResult> ExecuteAsync(AutoTaskRuntimeState state,
         GameUiSnapshot snapshot, CancellationToken cancellationToken = default)
     {
@@ -38,16 +48,18 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
             return Wait("Waiting for a stable AutoVision page.");
 
         var screen = $"{vision.PageId}/{vision.PopupId}";
-        if (state.TryGetProperty<LastInput>(LastInputKey, out var last) &&
-            (snapshot.SourceFrameSequence <= last.Sequence || snapshot.CapturedAt <= last.At))
+        if (!IsFrameAfterLastInput(state, snapshot))
             return Wait("Waiting for a game frame captured after input.");
 
-        if (state.Request.Kind is not (AutoTaskKind.LoopStage or AutoTaskKind.BlackBorder or AutoTaskKind.GoldBalloon))
+        if (!SupportsStageNavigation(state.Request.Kind))
             return Fail($"AutoVision navigation is unavailable for {state.Request.Kind}.");
 
+        state.TryGetProperty<LastInput>(LastInputKey, out var last);
+        var sharedActivityResult = IsSharedActivityResult(snapshot);
+        if (sharedActivityResult) screen = $"/{vision.PopupId}";
         var target = ResolveTarget(state);
         VisionControl? Find(string id) => vision.Controls.FirstOrDefault(c => c.Id == id);
-        var signature = vision.PageId switch
+        var signature = sharedActivityResult ? screen : vision.PageId switch
         {
             "maps" => GoldBalloonFilterAttempt.CardSignature(vision) + "/" + snapshot.State,
             "heroes" => string.Join("|", vision.Controls.Select(c => $"{c.Id}.{c.InstanceId}.{c.Value}.{c.Bounds.Y}")),
@@ -89,6 +101,8 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         }
 
         GameUiActionExecutionResult Click(string id, Action? applied = null) => Apply(Find(id), id, applied);
+
+        if (sharedActivityResult) return Click("dismiss");
 
         if (vision.PopupId is { } popup)
         {

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Btd6.AutoVision;
 using BetterBTD.Core.AutoTasks;
 using BetterBTD.Core.AutoTasks.Runtime;
 using BetterBTD.Core.ScriptExecution;
@@ -19,6 +20,35 @@ namespace BetterBTD.Tests.AutoTasks;
 
 public sealed class AutoTaskSkeletonTests
 {
+    [Fact]
+    public async Task Runner_KeepsActivityRewardOutOfStageProgress()
+    {
+        var actions = new RecordingGameUiActionExecutor();
+        await using var runtime = CreateRuntimeServices(
+            new QueueGameUiStateService([]), actions,
+            new RecordingAutoTaskScriptResolver("unused.btd"),
+            new RecordingAutoTaskScriptExecutor(CreateSuccessfulScriptResult()));
+        var strategy = new StageProgressStrategy();
+        var runner = new AutoTaskRunner(new SingleStrategyRegistry(strategy), runtime.Services,
+            AutoTaskRuntimeScriptPreviewService.Instance);
+        var run = runner.ExecuteAsync(new AutoTaskRequest { Kind = strategy.Kind, StageTarget = CreateTarget() });
+        var timeout = TimeSpan.FromSeconds(2);
+
+        runtime.Navigation.Publish(GameUiStateId.MapSearch);
+        await WaitUntilAsync(() => actions.ObservedStates.Count == 1, timeout);
+        runtime.Navigation.Publish(GameUiStateId.ConfirmDialog, new VisionSnapshot("recognized", null, "boss_results", []));
+        await WaitUntilAsync(() => actions.ObservedStates.Count == 2, timeout);
+        runtime.Navigation.Publish(GameUiStateId.Reward, new VisionSnapshot("recognized", "reward", null, []));
+        await WaitUntilAsync(() => actions.ObservedStates.Count == 3, timeout);
+        Assert.Equal(0, runner.CurrentSession?.GetSnapshot().CompletedStageCount);
+
+        runtime.Navigation.Publish(GameUiStateId.Victory, new VisionSnapshot("recognized", "victory", null, []));
+        var result = await run.WaitAsync(timeout);
+        Assert.Equal(AutoTaskExecutionStatus.Completed, result.Status);
+        Assert.Equal(1, result.FinalProgress.CompletedStageCount);
+        Assert.Equal([GameUiStateId.MapSearch, GameUiStateId.Victory], strategy.ObservedStates);
+    }
+
     [Fact]
     public async Task Runner_PreservesScriptFailureForLocalization_WithoutChangingSerializedFailure()
     {
@@ -1056,13 +1086,14 @@ public sealed class AutoTaskSkeletonTests
             return Task.CompletedTask;
         }
 
-        public void Publish(GameUiStateId state)
+        public void Publish(GameUiStateId state, VisionSnapshot? vision = null)
         {
             var capturedAt = DateTimeOffset.UtcNow;
             var snapshot = new GameUiSnapshot
             {
                 CapturedAt = capturedAt,
-                State = state
+                State = state,
+                Vision = vision
             };
             var observation = new NavigationObservation(
                 Interlocked.Increment(ref _sequence),
@@ -1183,6 +1214,25 @@ public sealed class AutoTaskSkeletonTests
             }
 
             return Task.FromResult(AutoTaskDecision.Navigate("Advance race test flow."));
+        }
+    }
+
+    private sealed class StageProgressStrategy : IAutoTaskStrategy
+    {
+        public AutoTaskKind Kind => AutoTaskKind.GoldBalloon;
+        public List<GameUiStateId> ObservedStates { get; } = [];
+
+        public Task<AutoTaskDecision> DecideNextAsync(AutoTaskRuntimeState state, GameUiSnapshot snapshot,
+            CancellationToken cancellationToken = default)
+        {
+            ObservedStates.Add(snapshot.State);
+            if (snapshot.State == GameUiStateId.MapSearch)
+            {
+                state.RecordScriptExecutionResult(CreateSuccessfulScriptResult());
+                return Task.FromResult(AutoTaskDecision.Navigate("Continue to stage outcome."));
+            }
+
+            return Task.FromResult(AutoTaskDecision.Complete("Stage outcome observed."));
         }
     }
 
