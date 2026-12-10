@@ -57,6 +57,9 @@ public sealed class GameUiStateService : IGameUiStateService
         };
     }
 
+    internal static bool IsBattleMapConfirmation(VisionSnapshot vision) =>
+        vision is { Status: "recognized", PageId: "battle", PopupId: "battle_map_confirm" };
+
     private static GameUiStateId Classify(VisionSnapshot vision)
     {
         if (vision.PopupId is not null)

@@ -26,7 +26,9 @@ public sealed class GameStageStateService : IGameStageStateService
             return new GameStageStateSnapshot
             {
                 CapturedAt = capturedAt,
-                IsInLevel = vision.Status is "recognized" or "loading" ? false : null
+                IsInLevel = GameUiStateService.IsBattleMapConfirmation(vision)
+                    ? true
+                    : vision.Status is "recognized" or "loading" ? false : null
             };
         }
 

@@ -20,6 +20,81 @@ namespace BetterBTD.Tests.AutoTasks;
 
 public sealed class AutoTaskSkeletonTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Runner_WaitsForStableBattleAgainAfterDismissingModeIntro(bool popupDuringResolution)
+    {
+        var strategy = new StageEntryStrategy();
+        var dispatcher = new RecordingInputSimulationCommandDispatcher();
+        var input = new ScriptInputSimulationService(new FakeScriptInputSimulationEnvironment(
+            new GameWindowInfo((nint)123, "test", new NativeWindowBounds(0, 0, 1920, 1080),
+                new NativeWindowBounds(0, 0, 1920, 1080), 1d)), dispatcher);
+        var resolver = new RecordingAutoTaskScriptResolver("stage.btd");
+        var scriptExecutor = new RecordingAutoTaskScriptExecutor(CreateSuccessfulScriptResult());
+        await using var runtime = CreateRuntimeServices(new QueueGameUiStateService([]),
+            new GameUiActionExecutor(input), resolver, scriptExecutor);
+        var runner = new AutoTaskRunner(new SingleStrategyRegistry(strategy), runtime.Services,
+            AutoTaskRuntimeScriptPreviewService.Instance);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var run = runner.ExecuteAsync(new AutoTaskRequest { Kind = strategy.Kind, StageTarget = CreateTarget() },
+            cancellationToken: cancellation.Token);
+
+        var waitingFrames = new System.Collections.Concurrent.ConcurrentDictionary<DateTimeOffset, byte>();
+        var session = Assert.IsType<AutoTaskExecutionSession>(runner.CurrentSession);
+        session.ProgressChanged += (_, progress) =>
+        {
+            if (progress is { CurrentActivity: AutoTaskActivityKind.Waiting, LastUiSnapshot.CapturedAt: var observedAt })
+                waitingFrames.TryAdd(observedAt, 0);
+        };
+
+        var timeout = TimeSpan.FromSeconds(2);
+        var at = DateTimeOffset.UtcNow.AddSeconds(5);
+        var control = new VisionControl("standard", null, new System.Drawing.Rectangle(20, 20, 20, 20),
+            "available", true, default);
+        runtime.Navigation.Publish(GameUiStateId.EasyModeSelect, new VisionSnapshot("recognized", "easy", null, [control]), at);
+        await WaitUntilAsync(() => runner.CurrentSession?.GetSnapshot().NavigationTarget?.Id == "standard", timeout);
+        var battle = new VisionSnapshot("recognized", "battle", null, []);
+        var intro = new VisionSnapshot("recognized", "battle", "deflation_intro", [control with { Id = "dismiss" }]);
+
+        async Task PublishBattleAndWaitAsync(int milliseconds, int expectedResolutions)
+        {
+            var capturedAt = at.AddMilliseconds(milliseconds);
+            runtime.Navigation.Publish(GameUiStateId.InLevel, battle, capturedAt);
+            await WaitUntilAsync(() => waitingFrames.ContainsKey(capturedAt), timeout);
+            Assert.Equal(expectedResolutions, resolver.Queries.Count);
+            Assert.Empty(scriptExecutor.ExecutedFilePaths);
+        }
+
+        await PublishBattleAndWaitAsync(100, 0);
+        await PublishBattleAndWaitAsync(500, 0);
+        if (popupDuringResolution)
+        {
+            resolver.Resolving = () =>
+                runtime.Navigation.Publish(GameUiStateId.StageHint, intro, at.AddMilliseconds(1150));
+            await PublishBattleAndWaitAsync(900, 0);
+            runtime.Navigation.Publish(GameUiStateId.InLevel, battle, at.AddMilliseconds(1100));
+        }
+        else
+        {
+            runtime.Navigation.Publish(GameUiStateId.StageHint, intro, at.AddMilliseconds(600));
+        }
+        await WaitUntilAsync(() => runner.CurrentSession?.GetSnapshot().NavigationTarget?.Id == "dismiss", timeout);
+
+        var expectedResolutions = popupDuringResolution ? 1 : 0;
+        await PublishBattleAndWaitAsync(1300, expectedResolutions);
+        await PublishBattleAndWaitAsync(1700, expectedResolutions);
+        await PublishBattleAndWaitAsync(2100, expectedResolutions);
+        runtime.Navigation.Publish(GameUiStateId.InLevel, battle, at.AddMilliseconds(2300));
+        await WaitUntilAsync(() => runtime.WorkerState == ScriptWorkerState.Completed, timeout);
+        runtime.Navigation.Publish(GameUiStateId.Victory, new VisionSnapshot("recognized", "victory", null, []),
+            at.AddMilliseconds(2400));
+
+        Assert.Equal(AutoTaskExecutionStatus.Completed, (await run.WaitAsync(timeout)).Status);
+        Assert.Single(resolver.Queries);
+        Assert.Single(scriptExecutor.ExecutedFilePaths);
+    }
+
     [Fact]
     public async Task Runner_KeepsActivityRewardOutOfStageProgress()
     {
@@ -756,12 +831,15 @@ public sealed class AutoTaskSkeletonTests
 
         public List<AutoTaskScriptQuery> Queries { get; } = [];
 
+        public Action? Resolving { get; set; }
+
         public Task<AutoTaskScriptResolution> ResolveAsync(
             AutoTaskScriptQuery query,
             AutoTaskRuntimeState state,
             CancellationToken cancellationToken = default)
         {
             Queries.Add(query);
+            Resolving?.Invoke();
 
             return Task.FromResult(new AutoTaskScriptResolution
             {
@@ -1086,17 +1164,19 @@ public sealed class AutoTaskSkeletonTests
             return Task.CompletedTask;
         }
 
-        public void Publish(GameUiStateId state, VisionSnapshot? vision = null)
+        public void Publish(GameUiStateId state, VisionSnapshot? vision = null, DateTimeOffset? frameTime = null)
         {
-            var capturedAt = DateTimeOffset.UtcNow;
+            var capturedAt = frameTime ?? DateTimeOffset.UtcNow;
+            var sequence = Interlocked.Increment(ref _sequence);
             var snapshot = new GameUiSnapshot
             {
                 CapturedAt = capturedAt,
                 State = state,
-                Vision = vision
+                Vision = vision,
+                SourceFrameSequence = frameTime.HasValue ? sequence : 0
             };
             var observation = new NavigationObservation(
-                Interlocked.Increment(ref _sequence),
+                sequence,
                 capturedAt,
                 snapshot);
             lock (_syncRoot)
@@ -1214,6 +1294,33 @@ public sealed class AutoTaskSkeletonTests
             }
 
             return Task.FromResult(AutoTaskDecision.Navigate("Advance race test flow."));
+        }
+    }
+
+    private sealed class StageEntryStrategy : IAutoTaskStrategy
+    {
+        public AutoTaskKind Kind => AutoTaskKind.GoldBalloon;
+
+        public Task<AutoTaskDecision> DecideNextAsync(AutoTaskRuntimeState state, GameUiSnapshot snapshot,
+            CancellationToken cancellationToken = default)
+        {
+            if (snapshot.State == GameUiStateId.EasyModeSelect)
+            {
+                state.SetProperty(GoldBalloonAutoTaskStateKeys.ResolvedScriptContext, new GoldBalloonAutoTaskScriptContext
+                {
+                    Map = GameMapType.MonkeyMeadow, Difficulty = StageDifficulty.Easy, Mode = StageMode.Standard,
+                    Hero = HeroType.Quincy, FilePath = "stage.btd"
+                });
+                state.SetProperty(GoldBalloonAutoTaskStateKeys.HeroSelected, true);
+                state.SetProperty("Vision.SelectedMap", GameMapType.MonkeyMeadow);
+            }
+
+            return Task.FromResult(snapshot.State switch
+            {
+                GameUiStateId.InLevel => AutoTaskDecision.StartScript(new AutoTaskScriptQuery { Kind = Kind }, "Run stage."),
+                GameUiStateId.Victory => AutoTaskDecision.Complete("Stage outcome observed."),
+                _ => AutoTaskDecision.Navigate("Navigate to stage.")
+            });
         }
     }
 

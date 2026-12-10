@@ -172,11 +172,25 @@ public sealed class AutoTaskNavigationController
         }
 
         if (uiState == GameUiStateId.InLevel)
+        {
+            if (!_startRequested && _observations.LatestObservation is { } latest &&
+                latest.Sequence > observation.Sequence)
+                return null;
             return await ProcessInLevelAsync(observation, scriptFilePath, scriptOptions).ConfigureAwait(false);
+        }
 
-        var sharedActivityResult = _handlesSharedActivityResults &&
-            GameUiActionExecutor.IsSharedActivityResult(observation.Snapshot);
-        if (!_startRequested && sharedActivityResult)
+        if (_startRequested && observation.Snapshot.Vision is { } vision &&
+            GameUiStateService.IsBattleMapConfirmation(vision))
+        {
+            _offLevelSince = null;
+            TransitionIfAllowed(StageChallengeState.InLevel, "The script owns the map interaction.", observation.Sequence);
+            return null;
+        }
+
+        var navigationPopup = _handlesSharedActivityResults &&
+            (GameUiActionExecutor.IsSharedActivityResult(observation.Snapshot) ||
+             GameUiActionExecutor.IsBattleIntro(observation.Snapshot));
+        if (!_startRequested && navigationPopup)
             return new AutoTaskNavigationControllerResult(ResolveScriptResult(ScriptExecutionStatus.Cancelled), observation.Snapshot);
         if (uiState == GameUiStateId.Unknown || !_startRequested)
             return null;
@@ -187,11 +201,11 @@ public sealed class AutoTaskNavigationController
         _offLevelSince ??= observation.CapturedAt;
         TransitionIfAllowed(StageChallengeState.OffLevelGrace, $"Script is active while UI is '{uiState}'.", observation.Sequence);
 
-        if (!sharedActivityResult && observation.CapturedAt - _offLevelSince < _offLevelGracePeriod)
+        if (!navigationPopup && observation.CapturedAt - _offLevelSince < _offLevelGracePeriod)
             return null;
 
         TransitionIfAllowed(StageChallengeState.PausingForHandoff,
-            sharedActivityResult ? "Shared activity result blocked the battle." : "Off-level grace period elapsed.",
+            navigationPopup ? "A navigation popup blocked the battle." : "Off-level grace period elapsed.",
             observation.Sequence);
         if (_worker.State == ScriptWorkerState.Running)
             await PostAndWaitAsync(ScriptWorkerCommandKind.Pause, "Pause for navigation handoff", scriptOptions).ConfigureAwait(false);

@@ -12,6 +12,8 @@ namespace BetterBTD.Core.AutoTasks;
 
 public sealed class AutoTaskRunner
 {
+    private static readonly TimeSpan BattleStabilityDuration = TimeSpan.FromSeconds(1);
+    private static readonly TimeSpan MaximumBattleObservationGap = TimeSpan.FromMilliseconds(500);
     private readonly IAutoTaskStrategyRegistry _strategyRegistry;
     private readonly AutoTaskRuntimeServices _defaultRuntimeServices;
     private readonly AutoTaskRuntimeScriptPreviewService _scriptPreviewService;
@@ -128,6 +130,9 @@ public sealed class AutoTaskRunner
         var handlesSharedActivityResults = GameUiActionExecutor.SupportsStageNavigation(request.Kind);
         var handlingSharedActivityResult = false;
         (ScriptExecutionResult Result, AutoTaskScriptQuery Query, int StartStepIndex, long FrameSequence)? interruptedScript = null;
+        DateTimeOffset? battleStableSince = null;
+        DateTimeOffset previousBattleFrameAt = default;
+        long previousBattleFrameSequence = 0;
 
         runtimeServices.GameUiState.ResetStabilizationState();
         _currentSession = session;
@@ -187,6 +192,7 @@ public sealed class AutoTaskRunner
                         cancellationToken)
                     .ConfigureAwait(false);
 
+                var previousNavigationSequence = lastNavigationSequence;
                 var snapshot = await ObserveNextUiSnapshotAsync(cancellationToken).ConfigureAwait(false);
 
                 state.RecordUiSnapshot(snapshot);
@@ -196,6 +202,7 @@ public sealed class AutoTaskRunner
                 if (observedStuckTrackingGeneration != currentStuckTrackingGeneration)
                 {
                     stuckUiTracker?.Reset();
+                    battleStableSince = null;
                     observedStuckTrackingGeneration = currentStuckTrackingGeneration;
                 }
 
@@ -208,6 +215,41 @@ public sealed class AutoTaskRunner
                         $"UI state '{snapshot.State}' did not change for {options.StuckUiTimeout.TotalSeconds:F1} seconds. No verified navigation target became available.");
                 }
 
+                if (handlesSharedActivityResults &&
+                    GameUiActionExecutor.HasExpectedStage(state, snapshot))
+                {
+                    var isFresh = GameUiActionExecutor.IsFrameAfterLastInput(state, snapshot);
+                    // The observation stream can drop frames when the runner is busy.
+                    if (!isFresh || lastNavigationSequence > previousNavigationSequence + 1 ||
+                        snapshot.SourceFrameSequence <= previousBattleFrameSequence ||
+                        snapshot.CapturedAt <= previousBattleFrameAt ||
+                        snapshot.CapturedAt - previousBattleFrameAt > MaximumBattleObservationGap)
+                    {
+                        battleStableSince = null;
+                    }
+                    if (isFresh)
+                        battleStableSince ??= snapshot.CapturedAt;
+                    previousBattleFrameSequence = snapshot.SourceFrameSequence;
+                    previousBattleFrameAt = snapshot.CapturedAt;
+
+                    if (!state.HasPendingScriptOutcome &&
+                        (battleStableSince is not { } stableSince ||
+                         snapshot.CapturedAt - stableSince < BattleStabilityDuration))
+                    {
+                        await session.ReachCheckpointAsync(
+                            "Wait",
+                            AutoTaskActivityKind.Waiting,
+                            "Waiting for UI change",
+                            null,
+                            cancellationToken).ConfigureAwait(false);
+                        continue;
+                    }
+                }
+                else
+                {
+                    battleStableSince = null;
+                }
+
                 AutoTaskScriptQuery? resumeScript = null;
                 var resumeStepIndex = 0;
                 var isSharedActivityResult = handlesSharedActivityResults && GameUiActionExecutor.IsSharedActivityResult(snapshot);
@@ -215,17 +257,18 @@ public sealed class AutoTaskRunner
                     handlingSharedActivityResult = true;
 
                 AutoTaskDecision decision;
-                if (handlingSharedActivityResult &&
+                if ((handlingSharedActivityResult || interruptedScript is not null) &&
                     ((interruptedScript is { } handoff && snapshot.SourceFrameSequence < handoff.FrameSequence) ||
                      !GameUiActionExecutor.IsFrameAfterLastInput(state, snapshot) ||
                      snapshot.Vision is not { Status: "recognized" }))
                 {
-                    decision = AutoTaskDecision.Wait("Waiting for a fresh frame after the activity result.", options.DefaultDecisionDelayMs);
+                    decision = AutoTaskDecision.Wait("Waiting for a fresh frame after the blocking popup.", options.DefaultDecisionDelayMs);
                 }
-                else if (handlingSharedActivityResult &&
-                         (isSharedActivityResult || snapshot.State == GameUiStateId.Reward))
+                else if ((handlingSharedActivityResult &&
+                          (isSharedActivityResult || snapshot.State == GameUiStateId.Reward)) ||
+                         (interruptedScript is not null && GameUiActionExecutor.IsBattleIntro(snapshot)))
                 {
-                    decision = AutoTaskDecision.Navigate("Handle the shared activity result or its reward.");
+                    decision = AutoTaskDecision.Navigate("Handle the blocking popup or activity reward.");
                 }
                 else
                 {
@@ -431,9 +474,11 @@ public sealed class AutoTaskRunner
                         if (handlesSharedActivityResults && !cancellationToken.IsCancellationRequested &&
                             scriptResult.Status is (ScriptExecutionStatus.Cancelled or ScriptExecutionStatus.Completed) &&
                             scriptInterruptedSnapshot is { } activityPopup &&
-                            GameUiActionExecutor.IsSharedActivityResult(activityPopup))
+                            (GameUiActionExecutor.IsSharedActivityResult(activityPopup) ||
+                             GameUiActionExecutor.IsBattleIntro(activityPopup)))
                         {
-                            handlingSharedActivityResult = true;
+                            battleStableSince = null;
+                            handlingSharedActivityResult = GameUiActionExecutor.IsSharedActivityResult(activityPopup);
                             interruptedScript = (scriptResult, decision.ScriptQuery,
                                 scriptExecutionOptions.StartStepIndex, activityPopup.SourceFrameSequence);
                             break;

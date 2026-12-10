@@ -30,6 +30,10 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
     internal static bool IsSharedActivityResult(GameUiSnapshot snapshot) =>
         snapshot.Vision is { Status: "recognized", PopupId: "race_results" or "boss_rush_results" or "boss_results" };
 
+    internal static bool IsBattleIntro(GameUiSnapshot snapshot) =>
+        snapshot.State == GameUiStateId.StageHint &&
+        snapshot.Vision is { Status: "recognized", PageId: "battle" };
+
     internal static bool IsFrameAfterLastInput(AutoTaskRuntimeState state, GameUiSnapshot snapshot) =>
         !state.TryGetProperty<LastInput>(LastInputKey, out var last) ||
         (snapshot.SourceFrameSequence > last.Sequence && snapshot.CapturedAt > last.At);
@@ -103,6 +107,9 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         GameUiActionExecutionResult Click(string id, Action? applied = null) => Apply(Find(id), id, applied);
 
         if (sharedActivityResult) return Click("dismiss");
+
+        if (GameUiStateService.IsBattleMapConfirmation(vision))
+            return Wait("Waiting for the script to handle the map interaction.");
 
         if (vision.PopupId is { } popup)
         {

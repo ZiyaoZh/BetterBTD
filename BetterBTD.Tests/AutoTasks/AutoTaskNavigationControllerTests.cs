@@ -71,6 +71,57 @@ public sealed class AutoTaskNavigationControllerTests
     }
 
     [Fact]
+    public async Task ModeIntroBeforeWorkerStart_IsHandedBackToNavigation()
+    {
+        var observations = new TestObservationService();
+        var engine = new ControllableEngine();
+        var worker = new ScriptTaskFlowWorker(engine, TimeProvider.System);
+        var controller = new AutoTaskNavigationController(observations, worker, handlesSharedActivityResults: true);
+        var popup = new VisionSnapshot("recognized", "battle", "deflation_intro", []);
+        var runTask = controller.RunAsync("intro.json", CreateOptions());
+
+        observations.Publish(GameUiStateId.StageHint, DateTimeOffset.UtcNow, popup);
+        var result = await runTask.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Same(popup, result.HandoffSnapshot?.Vision);
+        Assert.Equal(ScriptExecutionStatus.Cancelled, result.ScriptResult.Status);
+        Assert.Equal(-1, result.ScriptResult.LastCompletedStepIndex);
+        Assert.Equal(0, engine.ExecuteCallCount);
+        await worker.StopAsync();
+    }
+
+    [Fact]
+    public async Task BattleMapConfirmation_KeepsInputWithTheRunningScript()
+    {
+        var observations = new TestObservationService();
+        var engine = new ControllableEngine();
+        var worker = new ScriptTaskFlowWorker(engine, TimeProvider.System);
+        var controller = CreateController(observations, worker);
+        var at = DateTimeOffset.UtcNow;
+        var popup = new VisionSnapshot("recognized", "battle", "battle_map_confirm", []);
+        var runTask = controller.RunAsync("map-interaction.json", CreateOptions());
+        observations.Publish(GameUiStateId.InLevel, at);
+        await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        observations.Publish(GameUiStateId.StageSettings, at.AddSeconds(1));
+        observations.Publish(GameUiStateId.ConfirmDialog, at.AddSeconds(7), popup);
+        observations.Publish(GameUiStateId.ConfirmDialog, at.AddSeconds(13), popup);
+        observations.Publish(GameUiStateId.InLevel, at.AddSeconds(14));
+        await WaitUntilAsync(() => controller.Transitions.Any(transition =>
+            transition.CurrentState == StageChallengeState.InLevel && transition.NavigationSequence == 3));
+
+        Assert.Equal(0, engine.RequestPauseCallCount);
+        Assert.Equal(1, engine.ExecuteCallCount);
+        engine.Complete(ScriptExecutionStatus.Completed);
+        await WaitUntilAsync(() => worker.State == ScriptWorkerState.Completed);
+        observations.Publish(GameUiStateId.Victory, at.AddSeconds(15));
+        var result = await runTask.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(ScriptExecutionStatus.Completed, result.ScriptResult.Status);
+        Assert.Equal(GameUiStateId.Victory, result.HandoffSnapshot?.State);
+        await worker.StopAsync();
+    }
+
+    [Fact]
     public async Task PersistentOffLevelPage_WaitsForScriptCancellationBeforeHandoff()
     {
         var observations = new TestObservationService();
