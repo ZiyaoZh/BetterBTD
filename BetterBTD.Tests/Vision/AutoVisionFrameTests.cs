@@ -55,6 +55,7 @@ public sealed class AutoVisionFrameTests
     [Theory]
     [InlineData("insta-reward-zh.jpg", "skip_all")]
     [InlineData("insta-reward-en.jpg", "dismiss")]
+    [InlineData("reward-claimed-wide-zh.png", "ok")]
     public void ReadsAvailableRewardAction(string fixture, string expectedAction)
     {
         using var bgr = OpenFixture(fixture);
