@@ -3,6 +3,9 @@
 ###############################################################################
 * text=auto
 
+# The AutoVision model hashes the exact bytes of this file.
+Btd6.AutoVision/data/recognition.json text eol=lf
+
 ###############################################################################
 # Set default behavior for command prompt diff.
 #
