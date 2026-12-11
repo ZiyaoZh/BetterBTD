@@ -1395,6 +1395,59 @@ public sealed class ManagedScriptLibraryServiceTests
             StageMode.Standard));
     }
 
+    [Fact]
+    public void GetTaskBindingSnapshot_ReturnsOnlyRequestedTaskSlotsAndRespectsRefreshFlag()
+    {
+        var rootDirectory = Path.Combine(Path.GetTempPath(), $"betterbtd-library-{Guid.NewGuid():N}");
+        var sourceFilePath = Path.Combine(rootDirectory, "source", "monkey-meadow.btd");
+
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(sourceFilePath)!);
+            ScriptDocumentService.Instance.Save(sourceFilePath, CreateDocument(
+                GameMapType.MonkeyMeadow,
+                StageDifficulty.Easy,
+                StageMode.Standard,
+                ["gold-balloon"]));
+
+            var service = new ManagedScriptLibraryService(
+                Path.Combine(rootDirectory, "managed"),
+                ScriptDocumentService.Instance,
+                ManagedScriptSlotCatalogService.Instance);
+            var imported = service.ImportScript(sourceFilePath);
+            var goldBalloonSlotId = ManagedScriptSlotIdFactory.CreateGoldBalloonSlotId(GameMapType.MonkeyMeadow);
+            service.SetTaskBindings(AutoTaskKind.GoldBalloon, new Dictionary<string, string?>
+            {
+                [goldBalloonSlotId] = imported.ScriptId
+            });
+
+            // Modify stored asset metadata directly on disk to verify cached vs refreshed snapshot behavior.
+            var storedDocument = ScriptDocumentService.Instance.LoadCompatible(imported.StoredFilePath).Document;
+            storedDocument.Metadata.Hero = HeroType.Sauda.ToString();
+            ScriptDocumentService.Instance.Save(imported.StoredFilePath, storedDocument);
+
+            var cachedSnapshot = service.GetTaskBindingSnapshot(AutoTaskKind.GoldBalloon, refreshMetadata: false);
+            Assert.All(cachedSnapshot.Slots, slot => Assert.Equal(AutoTaskKind.GoldBalloon, slot.Definition.TaskKind));
+            Assert.Equal(
+                GameElementCatalog.Maps.Count(map => map.Tier == MapDifficultyTier.Beginner),
+                cachedSnapshot.Slots.Count);
+            Assert.Equal(
+                imported.ScriptId,
+                cachedSnapshot.Slots.Single(slot => slot.Definition.SlotId == goldBalloonSlotId).BoundScriptId);
+            Assert.Equal(HeroType.Quincy, Assert.Single(cachedSnapshot.Scripts).Hero);
+
+            var refreshedSnapshot = service.GetTaskBindingSnapshot(AutoTaskKind.GoldBalloon, refreshMetadata: true);
+            Assert.Equal(HeroType.Sauda, Assert.Single(refreshedSnapshot.Scripts).Hero);
+        }
+        finally
+        {
+            if (Directory.Exists(rootDirectory))
+            {
+                Directory.Delete(rootDirectory, recursive: true);
+            }
+        }
+    }
+
     private static ScriptDocument CreateDocument(
         GameMapType map,
         StageDifficulty difficulty,

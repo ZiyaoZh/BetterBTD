@@ -75,6 +75,8 @@ public sealed class AutoTasksPageViewModel : ObservableObject
     private readonly Dictionary<string, TaskRuntimeWindowViewModel> _runtimeViewModelsByTaskKey = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, TextFileEditorWindow> _textEditorWindowsByKey = new(StringComparer.OrdinalIgnoreCase);
     private CollectionScriptBindingWindow? _collectionScriptBindingWindow;
+    private GoldBalloonScriptBindingWindow? _goldBalloonScriptBindingWindow;
+    private BlackBorderScriptBindingWindow? _blackBorderScriptBindingWindow;
     private bool _isImportingAssets;
 
     private string _runningTaskKey = string.Empty;
@@ -996,6 +998,18 @@ public sealed class AutoTasksPageViewModel : ObservableObject
             return;
         }
 
+        if (taskKind == AutoTaskKind.GoldBalloon)
+        {
+            OpenGoldBalloonScriptConfig();
+            return;
+        }
+
+        if (taskKind == AutoTaskKind.BlackBorder)
+        {
+            OpenBlackBorderScriptConfig(task);
+            return;
+        }
+
         var editorKey = $"{taskKind}:bindings";
         if (_textEditorWindowsByKey.TryGetValue(editorKey, out var existingWindow))
         {
@@ -1423,6 +1437,114 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         }
     }
 
+    private void OpenGoldBalloonScriptConfig()
+    {
+        if (_goldBalloonScriptBindingWindow is not null)
+        {
+            RunOnUiThread(() =>
+            {
+                if (!_goldBalloonScriptBindingWindow.IsVisible)
+                {
+                    _goldBalloonScriptBindingWindow.Show();
+                }
+
+                _goldBalloonScriptBindingWindow.Activate();
+            });
+            return;
+        }
+
+        try
+        {
+            var viewModel = new GoldBalloonScriptBindingWindowViewModel(
+                _localizationService,
+                _appDialogService,
+                _managedScriptLibraryService,
+                () => _goldBalloonScriptBindingWindow?.Close());
+            var window = new GoldBalloonScriptBindingWindow(viewModel);
+            var owner = Application.Current?.Windows
+                .OfType<Window>()
+                .FirstOrDefault(x => x.IsActive)
+                ?? Application.Current?.MainWindow;
+            if (owner is not null && !ReferenceEquals(owner, window))
+            {
+                window.Owner = owner;
+            }
+
+            window.Closed += OnGoldBalloonScriptBindingWindowClosed;
+            _goldBalloonScriptBindingWindow = window;
+
+            RunOnUiThread(() =>
+            {
+                window.Show();
+                window.Activate();
+            });
+        }
+        catch (Exception ex)
+        {
+            ShowDialog("Tasks.Dialog.ScriptConfigOpenFailed.Title", ex.Message);
+        }
+    }
+
+    private void OpenBlackBorderScriptConfig(AutoTaskConfig task)
+    {
+        if (_blackBorderScriptBindingWindow is not null)
+        {
+            RunOnUiThread(() =>
+            {
+                if (!_blackBorderScriptBindingWindow.IsVisible)
+                {
+                    _blackBorderScriptBindingWindow.Show();
+                }
+
+                _blackBorderScriptBindingWindow.Activate();
+            });
+            return;
+        }
+
+        try
+        {
+            var initialCategory = ParseEnumOrDefault(
+                task.SelectedVariantOption?.Code,
+                BlackBorderMapCategory.Beginner);
+            var selectedMapCode = task.SelectedMapOption?.Code;
+            var initialMap = !string.IsNullOrWhiteSpace(selectedMapCode) &&
+                             !string.Equals(selectedMapCode, AllMapsOptionCode, StringComparison.OrdinalIgnoreCase) &&
+                             Enum.TryParse<GameMapType>(selectedMapCode, ignoreCase: true, out var parsedMap)
+                ? parsedMap
+                : (GameMapType?)null;
+
+            var viewModel = new BlackBorderScriptBindingWindowViewModel(
+                _localizationService,
+                _appDialogService,
+                _managedScriptLibraryService,
+                initialCategory,
+                initialMap,
+                () => _blackBorderScriptBindingWindow?.Close());
+            var window = new BlackBorderScriptBindingWindow(viewModel);
+            var owner = Application.Current?.Windows
+                .OfType<Window>()
+                .FirstOrDefault(x => x.IsActive)
+                ?? Application.Current?.MainWindow;
+            if (owner is not null && !ReferenceEquals(owner, window))
+            {
+                window.Owner = owner;
+            }
+
+            window.Closed += OnBlackBorderScriptBindingWindowClosed;
+            _blackBorderScriptBindingWindow = window;
+
+            RunOnUiThread(() =>
+            {
+                window.Show();
+                window.Activate();
+            });
+        }
+        catch (Exception ex)
+        {
+            ShowDialog("Tasks.Dialog.ScriptConfigOpenFailed.Title", ex.Message);
+        }
+    }
+
     private async Task StartTaskExecutionAsync(
         AutoTaskConfig task,
         TaskRuntimeWindowViewModel runtimeViewModel,
@@ -1664,6 +1786,34 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         if (ReferenceEquals(_collectionScriptBindingWindow, window))
         {
             _collectionScriptBindingWindow = null;
+        }
+    }
+
+    private void OnGoldBalloonScriptBindingWindowClosed(object? sender, EventArgs e)
+    {
+        if (sender is not GoldBalloonScriptBindingWindow window)
+        {
+            return;
+        }
+
+        window.Closed -= OnGoldBalloonScriptBindingWindowClosed;
+        if (ReferenceEquals(_goldBalloonScriptBindingWindow, window))
+        {
+            _goldBalloonScriptBindingWindow = null;
+        }
+    }
+
+    private void OnBlackBorderScriptBindingWindowClosed(object? sender, EventArgs e)
+    {
+        if (sender is not BlackBorderScriptBindingWindow window)
+        {
+            return;
+        }
+
+        window.Closed -= OnBlackBorderScriptBindingWindowClosed;
+        if (ReferenceEquals(_blackBorderScriptBindingWindow, window))
+        {
+            _blackBorderScriptBindingWindow = null;
         }
     }
 

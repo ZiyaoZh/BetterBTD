@@ -123,6 +123,34 @@ public sealed class ManagedScriptLibraryService
         }
     }
 
+    public ManagedScriptLibrarySnapshot GetTaskBindingSnapshot(
+        AutoTaskKind taskKind,
+        bool refreshMetadata = false,
+        IProgress<ManagedScriptLibraryLoadProgress>? progress = null)
+    {
+        lock (_syncRoot)
+        {
+            var document = LoadManifest();
+            var canPersist = !ChildSessionRuntimeState.IsChildSession &&
+                             !ChildSessionRuntimeState.PrimaryControlBlocked;
+            if (canPersist)
+            {
+                MigrateDedicatedBindings(document);
+            }
+
+            if (refreshMetadata)
+            {
+                RefreshCachedMetadata(document, progress);
+                if (canPersist)
+                {
+                    SaveManifest(document);
+                }
+            }
+
+            return BuildTaskBindingSnapshot(document, taskKind);
+        }
+    }
+
     public ManagedScriptAssetEntry ImportScript(string sourceFilePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceFilePath);
@@ -918,8 +946,53 @@ public sealed class ManagedScriptLibraryService
     private ManagedScriptLibrarySnapshot BuildSnapshot(ManagedScriptLibraryDocument document)
     {
         var currentBindings = LoadCurrentBindings(document);
+        return BuildSnapshotCore(document, currentBindings, _slotCatalogService.GetAll());
+    }
+
+    private ManagedScriptLibrarySnapshot BuildTaskBindingSnapshot(
+        ManagedScriptLibraryDocument document,
+        AutoTaskKind taskKind)
+    {
+        var taskBindings = TryGetDedicatedBindingFilePath(taskKind, out var bindingFilePath)
+            ? LoadDedicatedBindingRecords(bindingFilePath)
+            : document.Bindings
+                .Where(binding => binding.SlotId.Length > 0 &&
+                                  _slotCatalogService.TryGetById(binding.SlotId, out var slot) &&
+                                  slot.TaskKind == taskKind)
+                .Select(binding => new ManagedScriptSlotBindingRecord
+                {
+                    SlotId = binding.SlotId,
+                    ScriptId = binding.ScriptId,
+                    UpdatedAt = binding.UpdatedAt
+                })
+                .ToList();
+
+        return BuildSnapshotCore(document, taskBindings, _slotCatalogService.GetByTaskKind(taskKind));
+    }
+
+    private ManagedScriptLibrarySnapshot BuildSnapshotCore(
+        ManagedScriptLibraryDocument document,
+        IReadOnlyList<ManagedScriptSlotBindingRecord> currentBindings,
+        IReadOnlyList<ManagedScriptSlotDefinition> slotDefinitions)
+    {
+        var bindingCountsByScriptId = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var binding in currentBindings)
+        {
+            if (string.IsNullOrWhiteSpace(binding.ScriptId))
+            {
+                continue;
+            }
+
+            bindingCountsByScriptId.TryGetValue(binding.ScriptId, out var count);
+            bindingCountsByScriptId[binding.ScriptId] = count + 1;
+        }
+
         var assets = document.Scripts
-            .Select(record => BuildAssetEntry(record, currentBindings))
+            .Select(record =>
+            {
+                bindingCountsByScriptId.TryGetValue(record.ScriptId, out var bindingCount);
+                return BuildAssetEntry(record, bindingCount);
+            })
             .OrderByDescending(x => x.UpdatedAt)
             .ThenBy(x => x.DisplayName, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -935,8 +1008,7 @@ public sealed class ManagedScriptLibraryService
                 group => group.OrderByDescending(x => x.UpdatedAt).First(),
                 StringComparer.OrdinalIgnoreCase);
 
-        var slots = _slotCatalogService
-            .GetAll()
+        var slots = slotDefinitions
             .Select(definition =>
             {
                 bindingsBySlotId.TryGetValue(definition.SlotId, out var binding);
@@ -969,6 +1041,14 @@ public sealed class ManagedScriptLibraryService
         ManagedScriptAssetRecord record,
         IReadOnlyList<ManagedScriptSlotBindingRecord> bindings)
     {
+        var bindingCount = bindings.Count(x => string.Equals(x.ScriptId, record.ScriptId, StringComparison.OrdinalIgnoreCase));
+        return BuildAssetEntry(record, bindingCount);
+    }
+
+    private ManagedScriptAssetEntry BuildAssetEntry(
+        ManagedScriptAssetRecord record,
+        int bindingCount)
+    {
         var storedFilePath = GetStoredFilePath(record);
         var map = TryParseEnum(record.Map, GameMapType.MonkeyMeadow, out var parsedMap);
         var difficulty = TryParseEnum(record.Difficulty, StageDifficulty.Medium, out var parsedDifficulty);
@@ -989,7 +1069,7 @@ public sealed class ManagedScriptLibraryService
             Tags = [.. ScriptTagCatalog.NormalizeStoredTags(record.Tags)],
             ImportedAt = record.ImportedAt,
             UpdatedAt = record.UpdatedAt,
-            BindingCount = bindings.Count(x => string.Equals(x.ScriptId, record.ScriptId, StringComparison.OrdinalIgnoreCase)),
+            BindingCount = bindingCount,
             HasMissingFile = !File.Exists(storedFilePath),
             HasMetadataIssue = !(map && difficulty && mode && hero)
         };

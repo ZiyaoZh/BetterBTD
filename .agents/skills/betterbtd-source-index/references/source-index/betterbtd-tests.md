@@ -25,7 +25,7 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | `BetterBTD.Tests/Settings` | 1 |
 | `BetterBTD.Tests/TestApi` | 4 |
 | `BetterBTD.Tests/TestDoubles` | 4 |
-| `BetterBTD.Tests/ViewModels` | 5 |
+| `BetterBTD.Tests/ViewModels` | 7 |
 | `BetterBTD.Tests/Vision` | 2 |
 
 ## File Inventory
@@ -158,7 +158,9 @@ Paths are relative to the repository root. Open the linked file and verify curre
 
 | File | Description |
 | --- | --- |
+| [BlackBorderScriptBindingWindowViewModelTests.cs](../../../../../BetterBTD.Tests/ViewModels/BlackBorderScriptBindingWindowViewModelTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: BlackBorderScriptBindingWindowViewModelTests |
 | [CollectionScriptBindingWindowViewModelTests.cs](../../../../../BetterBTD.Tests/ViewModels/CollectionScriptBindingWindowViewModelTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: CollectionScriptBindingWindowViewModelTests |
+| [GoldBalloonScriptBindingWindowViewModelTests.cs](../../../../../BetterBTD.Tests/ViewModels/GoldBalloonScriptBindingWindowViewModelTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: GoldBalloonScriptBindingWindowViewModelTests |
 | [MyScriptsPageViewModelTests.cs](../../../../../BetterBTD.Tests/ViewModels/MyScriptsPageViewModelTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: MyScriptsPageViewModelTests |
 | [ScriptEditorPageViewModelTests.cs](../../../../../BetterBTD.Tests/ViewModels/ScriptEditorPageViewModelTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptEditorPageViewModelTests |
 | [SettingsPageViewModelRuntimeLogsTests.cs](../../../../../BetterBTD.Tests/ViewModels/SettingsPageViewModelRuntimeLogsTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: SettingsPageViewModelRuntimeLogsTests |

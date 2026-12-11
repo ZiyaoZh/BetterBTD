@@ -14,7 +14,7 @@ WPF pages, windows, controls, ViewModels, and presentation support.
 
 | Directory | Files |
 | --- | ---: |
-| `BetterBTD/ViewModels` | 17 |
+| `BetterBTD/ViewModels` | 20 |
 | `BetterBTD/Views/Behavior` | 1 |
 | `BetterBTD/Views/Controls` | 4 |
 | `BetterBTD/Views/Controls/ChildSession` | 1 |
@@ -30,7 +30,7 @@ WPF pages, windows, controls, ViewModels, and presentation support.
 | `BetterBTD/Views/Converters` | 11 |
 | `BetterBTD/Views/Pages` | 12 |
 | `BetterBTD/Views/Theming` | 2 |
-| `BetterBTD/Views/Windows` | 26 |
+| `BetterBTD/Views/Windows` | 30 |
 | `BetterBTD/Views/Windows/Overlay` | 6 |
 
 ## File Inventory
@@ -42,11 +42,13 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | File | Description |
 | --- | --- |
 | [AutoTasksPageViewModel.cs](../../../../../BetterBTD/ViewModels/AutoTasksPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: AutoTasksPageViewModel |
+| [BlackBorderScriptBindingWindowViewModel.cs](../../../../../BetterBTD/ViewModels/BlackBorderScriptBindingWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: BlackBorderScriptBindingWindowViewModel, BlackBorderSlotDescriptor, BlackBorderCategoryTabViewModel, BlackBorderPageOptionViewModel, BlackBorderScriptBindingRowViewModel |
 | [Btd6SaveJsonNodeViewModel.cs](../../../../../BetterBTD/ViewModels/Btd6SaveJsonNodeViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: Btd6SaveJsonNodeViewModel, Btd6SaveSearchResultViewModel |
 | [Btd6SaveViewerWindowViewModel.cs](../../../../../BetterBTD/ViewModels/Btd6SaveViewerWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: Btd6SaveViewerWindowViewModel |
 | [ChildSessionWindowViewModel.cs](../../../../../BetterBTD/ViewModels/ChildSessionWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: ChildSessionWindowViewModel |
 | [CollectionScriptBindingWindowViewModel.cs](../../../../../BetterBTD/ViewModels/CollectionScriptBindingWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: CollectionScriptBindingWindowViewModel, CollectionScriptBindingModeViewModel, CollectionScriptBindingRowViewModel, CollectionScriptChoiceViewModel |
 | [FailureArtifactLink.cs](../../../../../BetterBTD/ViewModels/FailureArtifactLink.cs) | Page, window, and tool binding state and commands; primary symbols: FailureArtifactLink |
+| [GoldBalloonScriptBindingWindowViewModel.cs](../../../../../BetterBTD/ViewModels/GoldBalloonScriptBindingWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: GoldBalloonScriptBindingWindowViewModel, GoldBalloonScriptBindingRowViewModel |
 | [KeyBindingsPageViewModel.cs](../../../../../BetterBTD/ViewModels/KeyBindingsPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: KeyBindingsSettingsPageViewModel, KeyBindingsPageViewModel |
 | [MainWindowViewModel.cs](../../../../../BetterBTD/ViewModels/MainWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: MainWindowViewModel |
 | [MyScriptsPageViewModel.cs](../../../../../BetterBTD/ViewModels/MyScriptsPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: MyScriptsPageViewModel, ManagedScriptListItemViewModel |
@@ -56,6 +58,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [SettingsPageViewModel.cs](../../../../../BetterBTD/ViewModels/SettingsPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: SettingsPageViewModel, RuntimeLogListItem |
 | [StartPageViewModel.cs](../../../../../BetterBTD/ViewModels/StartPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: StartPageViewModel |
 | [TaskRuntimeWindowViewModel.cs](../../../../../BetterBTD/ViewModels/TaskRuntimeWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: RuntimeNavigationNode, TaskRuntimeWindowViewModel |
+| [TaskScriptBindingSupport.cs](../../../../../BetterBTD/ViewModels/TaskScriptBindingSupport.cs) | Page, window, and tool binding state and commands; primary symbols: TaskScriptChoiceViewModel, TaskScriptBindingHelper |
 | [TextFileEditorWindowViewModel.cs](../../../../../BetterBTD/ViewModels/TextFileEditorWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: TextFileEditorWindowViewModel |
 | [ToolsPageViewModel.cs](../../../../../BetterBTD/ViewModels/ToolsPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: ToolsPageViewModel |
 
@@ -202,6 +205,8 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | --- | --- |
 | [AppDialogWindow.xaml](../../../../../BetterBTD/Views/Windows/AppDialogWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.AppDialogWindow, FluentWindow |
 | [AppDialogWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/AppDialogWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: AppDialogWindow |
+| [BlackBorderScriptBindingWindow.xaml](../../../../../BetterBTD/Views/Windows/BlackBorderScriptBindingWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.BlackBorderScriptBindingWindow, FluentWindow |
+| [BlackBorderScriptBindingWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/BlackBorderScriptBindingWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: BlackBorderScriptBindingWindow |
 | [Btd6SaveViewerWindow.xaml](../../../../../BetterBTD/Views/Windows/Btd6SaveViewerWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.Btd6SaveViewerWindow, FluentWindow |
 | [Btd6SaveViewerWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/Btd6SaveViewerWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: Btd6SaveViewerWindow |
 | [CaptureTestWindow.xaml](../../../../../BetterBTD/Views/Windows/CaptureTestWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.CaptureTestWindow, FluentWindow |
@@ -210,6 +215,8 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [ChildSessionWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/ChildSessionWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: ChildSessionWindow |
 | [CollectionScriptBindingWindow.xaml](../../../../../BetterBTD/Views/Windows/CollectionScriptBindingWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.CollectionScriptBindingWindow, FluentWindow |
 | [CollectionScriptBindingWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/CollectionScriptBindingWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: CollectionScriptBindingWindow |
+| [GoldBalloonScriptBindingWindow.xaml](../../../../../BetterBTD/Views/Windows/GoldBalloonScriptBindingWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.GoldBalloonScriptBindingWindow, FluentWindow |
+| [GoldBalloonScriptBindingWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/GoldBalloonScriptBindingWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: GoldBalloonScriptBindingWindow |
 | [ImportProgressWindow.xaml](../../../../../BetterBTD/Views/Windows/ImportProgressWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.ImportProgressWindow, FluentWindow |
 | [ImportProgressWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/ImportProgressWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: ImportProgressWindow |
 | [KeyBindingsWindow.xaml](../../../../../BetterBTD/Views/Windows/KeyBindingsWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.KeyBindingsWindow, FluentWindow |
