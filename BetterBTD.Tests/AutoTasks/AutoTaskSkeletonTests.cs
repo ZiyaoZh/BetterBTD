@@ -96,6 +96,162 @@ public sealed class AutoTaskSkeletonTests
     }
 
     [Fact]
+    public async Task Runner_HandlesBattleLevelUpChainAndResumesScriptFromNextStep()
+    {
+        var strategy = new StageEntryStrategy(endStepIndexExclusive: 5);
+        var dispatcher = new RecordingInputSimulationCommandDispatcher();
+        var input = new ScriptInputSimulationService(new FakeScriptInputSimulationEnvironment(
+            new GameWindowInfo((nint)123, "test", new NativeWindowBounds(0, 0, 1920, 1080),
+                new NativeWindowBounds(0, 0, 1920, 1080), 1d)), dispatcher);
+        var resolver = new RecordingAutoTaskScriptResolver("stage.btd");
+        var scriptExecutor = new ResumableAutoTaskScriptExecutor(cancelledLastCompletedStepIndex: 1);
+        await using var runtime = CreateRuntimeServices(new QueueGameUiStateService([]),
+            new GameUiActionExecutor(input), resolver, scriptExecutor);
+        var runner = new AutoTaskRunner(new SingleStrategyRegistry(strategy), runtime.Services,
+            AutoTaskRuntimeScriptPreviewService.Instance);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var run = runner.ExecuteAsync(new AutoTaskRequest { Kind = strategy.Kind, StageTarget = CreateTarget() },
+            new AutoTaskExecutionOptions { DefaultDecisionDelayMs = 20, ScriptOffLevelGracePeriod = TimeSpan.FromMinutes(1) },
+            cancellation.Token);
+
+        var waitingFrames = new System.Collections.Concurrent.ConcurrentDictionary<DateTimeOffset, byte>();
+        var session = Assert.IsType<AutoTaskExecutionSession>(runner.CurrentSession);
+        session.ProgressChanged += (_, progress) =>
+        {
+            if (progress is { CurrentActivity: AutoTaskActivityKind.Waiting, LastUiSnapshot.CapturedAt: var observedAt })
+                waitingFrames.TryAdd(observedAt, 0);
+        };
+
+        var timeout = TimeSpan.FromSeconds(2);
+        var at = DateTimeOffset.UtcNow.AddSeconds(5);
+        var control = new VisionControl("standard", null, new System.Drawing.Rectangle(20, 20, 20, 20),
+            "available", true, default);
+        runtime.Navigation.Publish(GameUiStateId.EasyModeSelect, new VisionSnapshot("recognized", "easy", null, [control]), at);
+        await WaitUntilAsync(() => runner.CurrentSession?.GetSnapshot().NavigationTarget?.Id == "standard", timeout);
+
+        var battle = new VisionSnapshot("recognized", "battle", null, []);
+        async Task PublishBattleAndWaitAsync(int milliseconds)
+        {
+            var capturedAt = at.AddMilliseconds(milliseconds);
+            runtime.Navigation.Publish(GameUiStateId.InLevel, battle, capturedAt);
+            await WaitUntilAsync(() => waitingFrames.ContainsKey(capturedAt), timeout);
+        }
+
+        await PublishBattleAndWaitAsync(100);
+        await PublishBattleAndWaitAsync(500);
+        await PublishBattleAndWaitAsync(900);
+        runtime.Navigation.Publish(GameUiStateId.InLevel, battle, at.AddMilliseconds(1200));
+        await WaitUntilAsync(() => scriptExecutor.RecordedOptions.Count == 1, timeout);
+        Assert.Equal(0, scriptExecutor.RecordedOptions[0].StartStepIndex);
+        Assert.Equal(5, scriptExecutor.RecordedOptions[0].EndStepIndexExclusive);
+
+        var levelUp = new VisionSnapshot("recognized", "battle", "player_level_up", [control with { Id = "advance" }]);
+        var monkeyUnlock = new VisionSnapshot("recognized", "battle", "monkey_unlock", [control with { Id = "unlock" }]);
+        var reward = new VisionSnapshot("recognized", "reward", null, [control with { Id = "dismiss" }]);
+
+        runtime.Navigation.Publish(GameUiStateId.LevelUp, levelUp, at.AddMilliseconds(1300));
+        await WaitUntilAsync(() => runner.CurrentSession?.GetSnapshot().NavigationTarget?.Id == "advance", timeout);
+
+        runtime.Navigation.Publish(GameUiStateId.InstaMonkeyReward, monkeyUnlock, at.AddMilliseconds(1400));
+        await WaitUntilAsync(() => runner.CurrentSession?.GetSnapshot().NavigationTarget?.Id == "unlock", timeout);
+
+        runtime.Navigation.Publish(GameUiStateId.Reward, reward, at.AddMilliseconds(1500));
+        await WaitUntilAsync(() => runner.CurrentSession?.GetSnapshot().NavigationTarget?.Id == "dismiss", timeout);
+        Assert.Equal(0, runner.CurrentSession?.GetSnapshot().CompletedStageCount);
+
+        await PublishBattleAndWaitAsync(1600);
+        Assert.Single(scriptExecutor.RecordedOptions);
+        await PublishBattleAndWaitAsync(2000);
+        await PublishBattleAndWaitAsync(2400);
+        runtime.Navigation.Publish(GameUiStateId.InLevel, battle, at.AddMilliseconds(2700));
+        await WaitUntilAsync(() => scriptExecutor.RecordedOptions.Count == 2, timeout);
+        Assert.Equal(2, scriptExecutor.RecordedOptions[1].StartStepIndex);
+        Assert.Equal(5, scriptExecutor.RecordedOptions[1].EndStepIndexExclusive);
+
+        scriptExecutor.CompleteCurrent(CreateSuccessfulScriptResult());
+        await WaitUntilAsync(() => runtime.WorkerState == ScriptWorkerState.Completed, timeout);
+        runtime.Navigation.Publish(GameUiStateId.Victory, new VisionSnapshot("recognized", "victory", null, []),
+            at.AddMilliseconds(2800));
+
+        var result = await run.WaitAsync(timeout);
+        Assert.Equal(AutoTaskExecutionStatus.Completed, result.Status);
+        Assert.Equal(1, result.FinalProgress.CompletedStageCount);
+        Assert.Single(resolver.Queries);
+    }
+
+    [Fact]
+    public async Task Runner_HandlesBattleLevelUpChainAfterScriptCompletedWithoutFalseStageCount()
+    {
+        var strategy = new StageEntryStrategy();
+        var dispatcher = new RecordingInputSimulationCommandDispatcher();
+        var input = new ScriptInputSimulationService(new FakeScriptInputSimulationEnvironment(
+            new GameWindowInfo((nint)123, "test", new NativeWindowBounds(0, 0, 1920, 1080),
+                new NativeWindowBounds(0, 0, 1920, 1080), 1d)), dispatcher);
+        var resolver = new RecordingAutoTaskScriptResolver("stage.btd");
+        var scriptExecutor = new RecordingAutoTaskScriptExecutor(CreateSuccessfulScriptResult());
+        await using var runtime = CreateRuntimeServices(new QueueGameUiStateService([]),
+            new GameUiActionExecutor(input), resolver, scriptExecutor);
+        var runner = new AutoTaskRunner(new SingleStrategyRegistry(strategy), runtime.Services,
+            AutoTaskRuntimeScriptPreviewService.Instance);
+        using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var run = runner.ExecuteAsync(new AutoTaskRequest { Kind = strategy.Kind, StageTarget = CreateTarget() },
+            new AutoTaskExecutionOptions { DefaultDecisionDelayMs = 20 },
+            cancellation.Token);
+
+        var waitingFrames = new System.Collections.Concurrent.ConcurrentDictionary<DateTimeOffset, byte>();
+        var session = Assert.IsType<AutoTaskExecutionSession>(runner.CurrentSession);
+        session.ProgressChanged += (_, progress) =>
+        {
+            if (progress is { CurrentActivity: AutoTaskActivityKind.Waiting, LastUiSnapshot.CapturedAt: var observedAt })
+                waitingFrames.TryAdd(observedAt, 0);
+        };
+
+        var timeout = TimeSpan.FromSeconds(2);
+        var at = DateTimeOffset.UtcNow.AddSeconds(5);
+        var control = new VisionControl("standard", null, new System.Drawing.Rectangle(20, 20, 20, 20),
+            "available", true, default);
+        runtime.Navigation.Publish(GameUiStateId.EasyModeSelect, new VisionSnapshot("recognized", "easy", null, [control]), at);
+        await WaitUntilAsync(() => runner.CurrentSession?.GetSnapshot().NavigationTarget?.Id == "standard", timeout);
+
+        var battle = new VisionSnapshot("recognized", "battle", null, []);
+        async Task PublishBattleAndWaitAsync(int milliseconds)
+        {
+            var capturedAt = at.AddMilliseconds(milliseconds);
+            runtime.Navigation.Publish(GameUiStateId.InLevel, battle, capturedAt);
+            await WaitUntilAsync(() => waitingFrames.ContainsKey(capturedAt), timeout);
+        }
+
+        await PublishBattleAndWaitAsync(100);
+        await PublishBattleAndWaitAsync(500);
+        await PublishBattleAndWaitAsync(900);
+        runtime.Navigation.Publish(GameUiStateId.InLevel, battle, at.AddMilliseconds(1200));
+        await WaitUntilAsync(() => runtime.WorkerState == ScriptWorkerState.Completed, timeout);
+
+        var levelUp = new VisionSnapshot("recognized", "battle", "player_level_up", [control with { Id = "advance" }]);
+        var reward = new VisionSnapshot("recognized", "reward", null, [control with { Id = "dismiss" }]);
+        runtime.Navigation.Publish(GameUiStateId.LevelUp, levelUp, at.AddMilliseconds(1300));
+        await WaitUntilAsync(() => runner.CurrentSession?.GetSnapshot().NavigationTarget?.Id == "advance", timeout);
+
+        runtime.Navigation.Publish(GameUiStateId.Reward, reward, at.AddMilliseconds(1400));
+        await WaitUntilAsync(() => runner.CurrentSession?.GetSnapshot().NavigationTarget?.Id == "dismiss", timeout);
+        Assert.Equal(0, runner.CurrentSession?.GetSnapshot().CompletedStageCount);
+
+        await PublishBattleAndWaitAsync(1500);
+        await PublishBattleAndWaitAsync(1900);
+        await PublishBattleAndWaitAsync(2300);
+        await PublishBattleAndWaitAsync(2600);
+        Assert.Single(scriptExecutor.ExecutedFilePaths);
+        Assert.Equal(0, runner.CurrentSession?.GetSnapshot().CompletedStageCount);
+
+        runtime.Navigation.Publish(GameUiStateId.Victory, new VisionSnapshot("recognized", "victory", null, []),
+            at.AddMilliseconds(2700));
+        var result = await run.WaitAsync(timeout);
+        Assert.Equal(AutoTaskExecutionStatus.Completed, result.Status);
+        Assert.Equal(1, result.FinalProgress.CompletedStageCount);
+        Assert.Single(scriptExecutor.ExecutedFilePaths);
+    }
+
+    [Fact]
     public async Task Runner_KeepsActivityRewardOutOfStageProgress()
     {
         var actions = new RecordingGameUiActionExecutor();
@@ -978,6 +1134,74 @@ public sealed class AutoTaskSkeletonTests
         }
     }
 
+    private sealed class ResumableAutoTaskScriptExecutor(int cancelledLastCompletedStepIndex) : IAutoTaskScriptExecutor
+    {
+        private TaskCompletionSource<ScriptExecutionResult> _completion =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public event EventHandler<ScriptExecutionProgressSnapshot>? ProgressChanged;
+
+        public List<ScriptExecutionOptions> RecordedOptions { get; } = [];
+
+        public bool IsRunning { get; private set; }
+
+        public bool RequestPause()
+        {
+            ProgressChanged?.Invoke(this, new ScriptExecutionProgressSnapshot
+            {
+                RunState = ScriptExecutionRunState.PauseRequested
+            });
+            ProgressChanged?.Invoke(this, new ScriptExecutionProgressSnapshot
+            {
+                RunState = ScriptExecutionRunState.Paused
+            });
+            return true;
+        }
+
+        public bool Resume() => true;
+
+        public async Task<ScriptExecutionResult> ExecuteAsync(
+            string filePath,
+            ScriptExecutionOptions options,
+            CancellationToken cancellationToken = default)
+        {
+            _completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            IsRunning = true;
+            RecordedOptions.Add(options);
+            ProgressChanged?.Invoke(this, new ScriptExecutionProgressSnapshot
+            {
+                CurrentStepIndex = options.StartStepIndex,
+                LastCompletedStepIndex = options.StartStepIndex - 1,
+                RunState = ScriptExecutionRunState.Running
+            });
+
+            try
+            {
+                return await _completion.Task.WaitAsync(cancellationToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return new ScriptExecutionResult
+                {
+                    Status = ScriptExecutionStatus.Cancelled,
+                    ExecutedStepCount = Math.Max(0, cancelledLastCompletedStepIndex - options.StartStepIndex + 1),
+                    LastCompletedStepIndex = cancelledLastCompletedStepIndex,
+                    FinalProgress = new ScriptExecutionProgressSnapshot
+                    {
+                        LastCompletedStepIndex = cancelledLastCompletedStepIndex,
+                        RunState = ScriptExecutionRunState.Cancelled
+                    }
+                };
+            }
+            finally
+            {
+                IsRunning = false;
+            }
+        }
+
+        public void CompleteCurrent(ScriptExecutionResult result) => _completion.TrySetResult(result);
+    }
+
     private sealed class DelayedCancellationAutoTaskScriptExecutor : IAutoTaskScriptExecutor
     {
         private readonly TaskCompletionSource _allowExit = new(
@@ -1297,13 +1521,21 @@ public sealed class AutoTaskSkeletonTests
         }
     }
 
-    private sealed class StageEntryStrategy : IAutoTaskStrategy
+    private sealed class StageEntryStrategy(int? endStepIndexExclusive = null) : IAutoTaskStrategy
     {
         public AutoTaskKind Kind => AutoTaskKind.GoldBalloon;
+        private bool _scriptCompleted;
 
         public Task<AutoTaskDecision> DecideNextAsync(AutoTaskRuntimeState state, GameUiSnapshot snapshot,
             CancellationToken cancellationToken = default)
         {
+            if (state.HasPendingScriptOutcome)
+            {
+                state.ClearPendingScriptOutcome();
+                state.ClearActiveScript();
+                _scriptCompleted = true;
+            }
+
             if (snapshot.State == GameUiStateId.EasyModeSelect)
             {
                 state.SetProperty(GoldBalloonAutoTaskStateKeys.ResolvedScriptContext, new GoldBalloonAutoTaskScriptContext
@@ -1317,7 +1549,12 @@ public sealed class AutoTaskSkeletonTests
 
             return Task.FromResult(snapshot.State switch
             {
-                GameUiStateId.InLevel => AutoTaskDecision.StartScript(new AutoTaskScriptQuery { Kind = Kind }, "Run stage."),
+                GameUiStateId.InLevel when _scriptCompleted => AutoTaskDecision.Wait("Waiting for stage outcome.", 20),
+                GameUiStateId.InLevel => AutoTaskDecision.StartScript(new AutoTaskScriptQuery
+                {
+                    Kind = Kind,
+                    EndStepIndexExclusive = endStepIndexExclusive
+                }, "Run stage."),
                 GameUiStateId.Victory => AutoTaskDecision.Complete("Stage outcome observed."),
                 _ => AutoTaskDecision.Navigate("Navigate to stage.")
             });

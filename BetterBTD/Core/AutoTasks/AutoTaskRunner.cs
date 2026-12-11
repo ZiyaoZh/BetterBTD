@@ -134,7 +134,7 @@ public sealed class AutoTaskRunner
         IAsyncEnumerator<NavigationObservation>? navigationSnapshots = null;
         var lastNavigationSequence = navigationObservation?.LatestObservation?.Sequence ?? 0;
         var handlesSharedActivityResults = GameUiActionExecutor.SupportsStageNavigation(request.Kind);
-        var handlingSharedActivityResult = false;
+        var handlingPopupRewardChain = false;
         (ScriptExecutionResult Result, AutoTaskScriptQuery Query, int StartStepIndex, long FrameSequence)? interruptedScript = null;
         DateTimeOffset? battleStableSince = null;
         DateTimeOffset previousBattleFrameAt = default;
@@ -259,26 +259,27 @@ public sealed class AutoTaskRunner
                 AutoTaskScriptQuery? resumeScript = null;
                 var resumeStepIndex = 0;
                 var isSharedActivityResult = handlesSharedActivityResults && GameUiActionExecutor.IsSharedActivityResult(snapshot);
-                if (isSharedActivityResult)
-                    handlingSharedActivityResult = true;
+                var isBattleLevelUp = handlesSharedActivityResults && GameUiActionExecutor.IsBattleLevelUp(snapshot);
+                if (isSharedActivityResult || isBattleLevelUp)
+                    handlingPopupRewardChain = true;
 
                 AutoTaskDecision decision;
-                if ((handlingSharedActivityResult || interruptedScript is not null) &&
+                if ((handlingPopupRewardChain || interruptedScript is not null) &&
                     ((interruptedScript is { } handoff && snapshot.SourceFrameSequence < handoff.FrameSequence) ||
                      !GameUiActionExecutor.IsFrameAfterLastInput(state, snapshot) ||
                      snapshot.Vision is not { Status: "recognized" }))
                 {
                     decision = AutoTaskDecision.Wait("Waiting for a fresh frame after the blocking popup.", options.DefaultDecisionDelayMs);
                 }
-                else if ((handlingSharedActivityResult &&
-                          (isSharedActivityResult || snapshot.State == GameUiStateId.Reward)) ||
+                else if ((handlingPopupRewardChain &&
+                          (isSharedActivityResult || isBattleLevelUp || snapshot.State == GameUiStateId.Reward)) ||
                          (interruptedScript is not null && GameUiActionExecutor.IsBattleIntro(snapshot)))
                 {
-                    decision = AutoTaskDecision.Navigate("Handle the blocking popup or activity reward.");
+                    decision = AutoTaskDecision.Navigate("Handle the blocking popup or reward.");
                 }
                 else
                 {
-                    handlingSharedActivityResult = false;
+                    handlingPopupRewardChain = false;
                     if (interruptedScript is { } interrupted)
                     {
                         interruptedScript = null;
@@ -480,14 +481,16 @@ public sealed class AutoTaskRunner
 
                         if (handlesSharedActivityResults && !cancellationToken.IsCancellationRequested &&
                             scriptResult.Status is (ScriptExecutionStatus.Cancelled or ScriptExecutionStatus.Completed) &&
-                            scriptInterruptedSnapshot is { } activityPopup &&
-                            (GameUiActionExecutor.IsSharedActivityResult(activityPopup) ||
-                             GameUiActionExecutor.IsBattleIntro(activityPopup)))
+                            scriptInterruptedSnapshot is { } blockingPopup &&
+                            (GameUiActionExecutor.IsSharedActivityResult(blockingPopup) ||
+                             GameUiActionExecutor.IsBattleIntro(blockingPopup) ||
+                             GameUiActionExecutor.IsBattleLevelUp(blockingPopup)))
                         {
                             battleStableSince = null;
-                            handlingSharedActivityResult = GameUiActionExecutor.IsSharedActivityResult(activityPopup);
+                            handlingPopupRewardChain = GameUiActionExecutor.IsSharedActivityResult(blockingPopup) ||
+                                GameUiActionExecutor.IsBattleLevelUp(blockingPopup);
                             interruptedScript = (scriptResult, decision.ScriptQuery,
-                                scriptExecutionOptions.StartStepIndex, activityPopup.SourceFrameSequence);
+                                scriptExecutionOptions.StartStepIndex, blockingPopup.SourceFrameSequence);
                             break;
                         }
 

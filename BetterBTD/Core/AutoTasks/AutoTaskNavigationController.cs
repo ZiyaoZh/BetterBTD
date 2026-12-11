@@ -189,7 +189,8 @@ public sealed class AutoTaskNavigationController
 
         var navigationPopup = _handlesSharedActivityResults &&
             (GameUiActionExecutor.IsSharedActivityResult(observation.Snapshot) ||
-             GameUiActionExecutor.IsBattleIntro(observation.Snapshot));
+             GameUiActionExecutor.IsBattleIntro(observation.Snapshot) ||
+             GameUiActionExecutor.IsBattleLevelUp(observation.Snapshot));
         if (!_startRequested && navigationPopup)
             return new AutoTaskNavigationControllerResult(ResolveScriptResult(ScriptExecutionStatus.Cancelled), observation.Snapshot);
         if (uiState == GameUiStateId.Unknown || !_startRequested)

@@ -34,6 +34,9 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         snapshot.State == GameUiStateId.StageHint &&
         snapshot.Vision is { Status: "recognized", PageId: "battle" };
 
+    internal static bool IsBattleLevelUp(GameUiSnapshot snapshot) =>
+        snapshot.Vision is { Status: "recognized", PageId: "battle", PopupId: "player_level_up" or "monkey_unlock" };
+
     internal static bool IsFrameAfterLastInput(AutoTaskRuntimeState state, GameUiSnapshot snapshot) =>
         !state.TryGetProperty<LastInput>(LastInputKey, out var last) ||
         (snapshot.SourceFrameSequence > last.Sequence && snapshot.CapturedAt > last.At);

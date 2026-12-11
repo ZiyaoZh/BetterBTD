@@ -90,6 +90,53 @@ public sealed class AutoTaskNavigationControllerTests
         await worker.StopAsync();
     }
 
+    [Theory]
+    [InlineData("player_level_up", GameUiStateId.LevelUp)]
+    [InlineData("monkey_unlock", GameUiStateId.InstaMonkeyReward)]
+    public async Task BattleLevelUpPopup_HandsOffWithoutWaitingForOffLevelGrace(string popupId, GameUiStateId uiState)
+    {
+        var observations = new TestObservationService();
+        var engine = new ControllableEngine();
+        var worker = new ScriptTaskFlowWorker(engine, TimeProvider.System);
+        var controller = new AutoTaskNavigationController(observations, worker,
+            offLevelGracePeriod: TimeSpan.FromMinutes(1), handlesSharedActivityResults: true);
+        var at = DateTimeOffset.UtcNow;
+        var runTask = controller.RunAsync("level-up.json", CreateOptions());
+        observations.Publish(GameUiStateId.InLevel, at);
+        await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        var popup = new VisionSnapshot("recognized", "battle", popupId, []);
+
+        observations.Publish(uiState, at.AddSeconds(1), popup);
+        var result = await runTask.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Same(popup, result.HandoffSnapshot?.Vision);
+        Assert.Equal(ScriptExecutionStatus.Cancelled, result.ScriptResult.Status);
+        Assert.Equal(0, result.ScriptResult.LastCompletedStepIndex);
+        Assert.Equal(1, engine.RequestPauseCallCount);
+        Assert.False(engine.IsRunning);
+        await worker.StopAsync();
+    }
+
+    [Fact]
+    public async Task BattleLevelUpPopupBeforeWorkerStart_IsHandedBackToNavigation()
+    {
+        var observations = new TestObservationService();
+        var engine = new ControllableEngine();
+        var worker = new ScriptTaskFlowWorker(engine, TimeProvider.System);
+        var controller = new AutoTaskNavigationController(observations, worker, handlesSharedActivityResults: true);
+        var popup = new VisionSnapshot("recognized", "battle", "player_level_up", []);
+        var runTask = controller.RunAsync("level-up.json", CreateOptions());
+
+        observations.Publish(GameUiStateId.LevelUp, DateTimeOffset.UtcNow, popup);
+        var result = await runTask.WaitAsync(TimeSpan.FromSeconds(2));
+
+        Assert.Same(popup, result.HandoffSnapshot?.Vision);
+        Assert.Equal(ScriptExecutionStatus.Cancelled, result.ScriptResult.Status);
+        Assert.Equal(-1, result.ScriptResult.LastCompletedStepIndex);
+        Assert.Equal(0, engine.ExecuteCallCount);
+        await worker.StopAsync();
+    }
+
     [Fact]
     public async Task BattleMapConfirmation_KeepsInputWithTheRunningScript()
     {

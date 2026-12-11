@@ -193,4 +193,38 @@ public sealed class MapSearchFlowTests
         var vision = new VisionSnapshot("recognized", "battle", "golden_bloon_intro", []);
         Assert.Equal(GameUiStateId.StageHint, GameUiStateService.Observe(vision, 1, DateTimeOffset.UtcNow).State);
     }
+
+    [Theory]
+    [InlineData(LoopStageRunMode.Standard, "home")]
+    [InlineData(LoopStageRunMode.FreeplayUntilRound, "freeplay")]
+    public async Task TwoActionVictory_ClicksObservedHomeOrFreeplayControl(LoopStageRunMode runMode, string expectedControlId)
+    {
+        var targets = new List<VisionControl>();
+        var dispatcher = new RecordingInputSimulationCommandDispatcher();
+        var input = new ScriptInputSimulationService(new FakeScriptInputSimulationEnvironment(
+            new GameWindowInfo((nint)123, "test", new NativeWindowBounds(0, 0, 1920, 1080),
+                new NativeWindowBounds(0, 0, 1920, 1080), 1d)), dispatcher);
+        var executor = new GameUiActionExecutor(input);
+        var state = new AutoTaskRuntimeState(new AutoTaskRequest
+        {
+            Kind = AutoTaskKind.LoopStage,
+            LoopStageRunMode = runMode,
+            StageTarget = new StageEntryTarget { Map = GameMapType.Logs, Difficulty = StageDifficulty.Easy, Mode = StageMode.Standard }
+        })
+        {
+            NavigationTargetSelected = (_, target) => targets.Add(target)
+        };
+        using var frame = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Vision", "Fixtures", "victory-two-actions-zh.png"));
+        var vision = new VisionReader().Read(frame);
+        var snapshot = GameUiStateService.Observe(vision, 1, DateTimeOffset.UtcNow);
+
+        var result = await executor.ExecuteAsync(state, snapshot);
+
+        Assert.True(result.Succeeded);
+        var selected = Assert.Single(targets);
+        Assert.Equal(expectedControlId, selected.Id);
+        var move = Assert.Single(dispatcher.Commands, command => command.Type == InputSimulationCommandType.MoveMouseToVirtualDesktop);
+        Assert.Equal(selected.Bounds.X + selected.Bounds.Width / 2, move.X);
+        Assert.Equal(selected.Bounds.Y + selected.Bounds.Height / 2, move.Y);
+    }
 }
