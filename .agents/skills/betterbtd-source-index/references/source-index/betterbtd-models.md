@@ -16,6 +16,7 @@ Configuration, game elements, scripts, task contracts, and runtime DTOs.
 | --- | ---: |
 | `BetterBTD/Models` | 14 |
 | `BetterBTD/Models/AutoTasks` | 7 |
+| `BetterBTD/Models/ChildSession` | 1 |
 | `BetterBTD/Models/GameElements` | 7 |
 | `BetterBTD/Models/MyScripts` | 5 |
 | `BetterBTD/Models/RobotControl` | 1 |
@@ -59,6 +60,12 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [NavigationCoordinationModels.cs](../../../../../BetterBTD/Models/AutoTasks/NavigationCoordinationModels.cs) | Automatic-task configuration and runtime models; primary symbols: StageChallengeState, NavigationObservation, NavigationObservationDiagnostics, StageChallengeStateTransition |
 | [OdysseyAutoTaskModels.cs](../../../../../BetterBTD/Models/AutoTasks/OdysseyAutoTaskModels.cs) | Automatic-task configuration and runtime models; primary symbols: OdysseyAutoTaskScriptRunState, OdysseyAutoTaskStateKeys |
 | [RaceAutoTaskModels.cs](../../../../../BetterBTD/Models/AutoTasks/RaceAutoTaskModels.cs) | Automatic-task configuration and runtime models; primary symbols: RaceAutoTaskScriptRunState, RaceAutoTaskStateKeys |
+
+### `BetterBTD/Models/ChildSession`
+
+| File | Description |
+| --- | --- |
+| [ChildSessionConfig.cs](../../../../../BetterBTD/Models/ChildSession/ChildSessionConfig.cs) | Application, task, input, and tool data models; primary symbols: ChildSessionConfig, ChildSessionWindowPosition |
 
 ### `BetterBTD/Models/GameElements`
 

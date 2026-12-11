@@ -66,6 +66,7 @@ public sealed class StartPageViewModel : ObservableObject
         SelectInstallPathCommand = new RelayCommand(SelectInstallPath);
         StartDesktopCloneCommand = new AsyncRelayCommand(StartDesktopCloneAsync);
         LogoffDesktopCloneCommand = new AsyncRelayCommand(LogoffDesktopCloneAsync);
+        OpenDesktopCloneDiagnosticsCommand = new RelayCommand(OpenDesktopCloneDiagnostics);
 
         LoadConfiguration();
         IsCapturerRunning = _gameCaptureService.IsRunning;
@@ -84,6 +85,7 @@ public sealed class StartPageViewModel : ObservableObject
     public IRelayCommand SelectInstallPathCommand { get; }
     public IAsyncRelayCommand StartDesktopCloneCommand { get; }
     public IAsyncRelayCommand LogoffDesktopCloneCommand { get; }
+    public IRelayCommand OpenDesktopCloneDiagnosticsCommand { get; }
 
     public bool IsCapturerRunning
     {
@@ -223,6 +225,7 @@ public sealed class StartPageViewModel : ObservableObject
     public string DesktopCloneDescription => _localizationService.T("Start.DesktopCloneDescription");
     public string StartDesktopCloneText => _localizationService.T("Start.StartDesktopClone");
     public string LogoffDesktopCloneText => _localizationService.T("Start.LogoffDesktopClone");
+    public string DesktopCloneDiagnosticsText => _localizationService.T("ChildSession.Action.Diagnostics");
     public string DesktopCloneStatus => _childSessionService?.StatusText ?? _localizationService.T("Start.DesktopCloneUnavailable");
 
     private void OpenTutorial()
@@ -248,8 +251,20 @@ public sealed class StartPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowErrorDialog(_localizationService.T("Start.DesktopCloneStartFailed"), ex.GetBaseException().Message);
+            var message = ex.GetBaseException().Message;
+            ShowErrorDialog(_localizationService.T("Start.DesktopCloneStartFailed"), message);
+            _childSessionService.ShowDiagnosticsWindow(Application.Current?.MainWindow, message);
         }
+    }
+
+    private void OpenDesktopCloneDiagnostics()
+    {
+        if (_childSessionService is null || !_childSessionService.IsPrimary)
+        {
+            return;
+        }
+
+        _childSessionService.ShowDiagnosticsWindow(Application.Current?.MainWindow);
     }
 
     private void OnChildSessionStateChanged(object? sender, EventArgs e)
@@ -565,6 +580,7 @@ public sealed class StartPageViewModel : ObservableObject
         OnPropertyChanged(nameof(DesktopCloneDescription));
         OnPropertyChanged(nameof(StartDesktopCloneText));
         OnPropertyChanged(nameof(LogoffDesktopCloneText));
+        OnPropertyChanged(nameof(DesktopCloneDiagnosticsText));
         OnPropertyChanged(nameof(DesktopCloneStatus));
     }
 }

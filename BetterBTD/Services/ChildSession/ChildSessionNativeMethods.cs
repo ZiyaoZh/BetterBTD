@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace BetterBTD.Services.ChildSession;
 
@@ -7,6 +8,8 @@ internal static class ChildSessionNativeMethods
 {
     private const uint NoChildSessionId = uint.MaxValue;
     private const int ErrorNotFound = 1168;
+
+    private delegate bool EnumWindowsProc(nint hWnd, nint lParam);
 
     [DllImport("wtsapi32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -30,6 +33,34 @@ internal static class ChildSessionNativeMethods
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool ProcessIdToSessionId(uint processId, out uint sessionId);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnumChildWindows(nint hWndParent, EnumWindowsProc lpEnumFunc, nint lParam);
+
+    [DllImport("user32.dll", EntryPoint = "GetClassNameW", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern int GetClassName(nint hWnd, StringBuilder lpClassName, int nMaxCount);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool EnableWindow(nint hWnd, [MarshalAs(UnmanagedType.Bool)] bool bEnable);
+
+    public static bool IsChildSessionApiAvailable()
+    {
+        if (!NativeLibrary.TryLoad("wtsapi32.dll", out var handle))
+        {
+            return false;
+        }
+
+        try
+        {
+            return NativeLibrary.TryGetExport(handle, "WTSEnableChildSessions", out _);
+        }
+        finally
+        {
+            NativeLibrary.Free(handle);
+        }
+    }
 
     public static void EnableChildSessions()
     {
@@ -90,6 +121,42 @@ internal static class ChildSessionNativeMethods
         }
 
         return sessionId;
+    }
+
+    public static void SetRdpInputWindowEnabled(nint hostHandle, bool enabled)
+    {
+        if (hostHandle == nint.Zero)
+        {
+            return;
+        }
+
+        var matchedInputWindow = false;
+        var classNameBuffer = new StringBuilder(128);
+        EnumChildWindows(
+            hostHandle,
+            (childHwnd, _) =>
+            {
+                classNameBuffer.Clear();
+                if (GetClassName(childHwnd, classNameBuffer, classNameBuffer.Capacity) > 0)
+                {
+                    var className = classNameBuffer.ToString();
+                    if (string.Equals(className, "IHWindowClass", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(className, "OPWindowClass", StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(className, "UIMainClass", StringComparison.OrdinalIgnoreCase))
+                    {
+                        EnableWindow(childHwnd, enabled);
+                        matchedInputWindow = true;
+                    }
+                }
+
+                return true;
+            },
+            nint.Zero);
+
+        if (!matchedInputWindow)
+        {
+            EnableWindow(hostHandle, enabled);
+        }
     }
 
     private static Win32Exception CreateLastWin32Exception(string message)

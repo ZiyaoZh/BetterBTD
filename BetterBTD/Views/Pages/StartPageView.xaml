@@ -225,6 +225,7 @@
                     </StackPanel>
                     <StackPanel Grid.Column="1" Margin="0,0,24,0" Orientation="Horizontal">
                         <ui:Button Margin="0,0,8,0" Command="{Binding StartDesktopCloneCommand}" Content="{Binding StartDesktopCloneText}" Icon="{ui:SymbolIcon Play24}" />
+                        <ui:Button Margin="0,0,8,0" Command="{Binding OpenDesktopCloneDiagnosticsCommand}" Content="{Binding DesktopCloneDiagnosticsText}" Icon="{ui:SymbolIcon Wrench24}" />
                         <ui:Button Command="{Binding LogoffDesktopCloneCommand}" Content="{Binding LogoffDesktopCloneText}" Icon="{ui:SymbolIcon Dismiss24}" />
                     </StackPanel>
                 </Grid>

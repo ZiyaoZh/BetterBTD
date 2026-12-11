@@ -4,7 +4,7 @@ BetterBTD's desktop clone runs the primary application and BTD6 in a Windows Chi
 
 ## Runtime chain
 
-The primary instance enables Child Sessions with `WTSEnableChildSessions`, then connects an embedded `MsRdpClient10` control to `localhost` with `ConnectToChildSession=true`. The RDP control is hosted by WPF through `WindowsFormsHost` and uses a 1920x1080 desktop with SmartSizing enabled.
+The primary instance enables Child Sessions with `WTSEnableChildSessions`, then connects an embedded `MsRdpClient10` control to `localhost` with `ConnectToChildSession=true`. The RDP control is hosted by WPF through `WindowsFormsHost` and uses a 1920x1080 desktop with SmartSizing enabled by default.
 
 After RDP login, the primary instance creates a temporary Task Scheduler task. `RunEx` with `TASK_RUN_USE_SESSION_ID` starts the second BetterBTD instance in the Child Session with:
 
@@ -13,6 +13,13 @@ After RDP login, the primary instance creates a temporary Task Scheduler task. `
 ```
 
 The child instance connects to the named pipe, launches BTD6 through the existing `GameLaunchService`, and starts the existing WGC capture service. Child-session input is forced to standard `SendInput` at runtime. Hardware input is disabled for the child role.
+
+## Credentials, diagnostics, and window controls
+
+- **Auto-login credentials (`ChildSessionCredentialStore`)**: Users on PIN / Windows Hello accounts can save their Windows account username and password into Windows Credential Manager (`BetterBTD/ChildSession`). Passwords are never written to BetterBTD config files. When RDP rejects a saved credential (`0x807`, `0xA07`, or logon failure `0xC000006D`), BetterBTD clears the stale credential automatically and notifies the user.
+- **On-demand environment diagnostics & repair (`ChildSessionEnvironmentCheck` / `ChildSessionEnvironmentFixer`)**: Starting the clone does not block on preflight checks. Users can open the 10-item diagnostics window from the Start page, the clone window menu, or when a connection failure occurs. Checks cover `WTSEnableChildSessions`, `TermService` startup type and running state, `fDenyTSConnections` (local vs. Group Policy), Windows Hello reference value, third-party RDP patch hijacking (`ServiceDll` vs. native `termsrv.dll`), `ServiceDll` registry type, `TermService` key deviations, RDP patch scheduled task / `Run` persistence, and `sfc /verifyfile` on `termsrv.dll`. Supported fixes write backups under `%LocalAppData%\BetterBTD\Diagnostics\ChildSessionBackups` before modifying registry keys or tasks.
+- **Watch mode**: Toggling Watch Mode calls `EnableWindow(..., false)` on the embedded RDP input window so local mouse/keyboard input cannot interrupt automation while observing the clone. The blocked state is re-applied after RDP login completion.
+- **Window state persistence (`ChildSessionConfigStore`)**: Host-only clone UI preferences (normal/small window positions, topmost, SmartSizing vs. 1:1, 16:9 aspect-ratio lock via `WM_SIZING`, system shortcuts routing, audio mute, and watch mode) are stored in `%LocalAppData%\BetterBTD\child-session.json` by the primary instance only, keeping shared `appsettings.json` read-only while a child instance is active. Toggling audio mute or system shortcut routing while connected triggers an automatic RDP reconnect so `AudioRedirectionMode` / `KeyboardHookMode` take effect immediately.
 
 ## Ownership and lifecycle
 
@@ -31,8 +38,8 @@ The named pipe is intentionally small: `ready` announces child readiness and `ex
 - BTD6 must run in a normal 1920x1080-compatible window. Minimized Child Session BTD6 is unsupported.
 - Steam and Epic installations must be validated separately because their launch and account-state behavior differs.
 - Hiding the clone window is supported; minimizing BTD6 inside the Child Session is not a supported capture state.
-- Disconnect/reconnect and crash cleanup depend on Windows session state and must be tested on a real Windows 10/11 Pro machine.
+- Disconnect/reconnect, auto-login credential injection, watch-mode input blocking, and environment repairs depend on Windows session state and must be tested on a real Windows 10/11 Pro machine.
 
 ## Verification status
 
-Unit coverage covers argument parsing, role state, primary control blocking, and child read-only behavior. The repository build does not prove the Windows integration. Before release, validate Steam and Epic BTD6 on real Windows 10/11 Pro, including launch, account state, WGC fresh frames, standard SendInput, hidden-RDP execution, primary-desktop mouse isolation, RDP reconnect, and crash cleanup.
+Unit coverage covers argument parsing, role state, primary control blocking, child read-only behavior, `ChildSessionConfigStore` persistence, `ChildSessionEnvironmentCheck` rule evaluation, backup filename safety, and RDP disconnect/credential error classification. The repository build does not prove the Windows integration. Before release, validate on real Windows 10/11 Pro: credential auto-login & rejection cleanup, watch-mode input blocking, audio/shortcut reconnect, 16:9 resize & small/normal window position restore, diagnostics repair with Administrator privileges, and Steam/Epic BTD6 runtime.

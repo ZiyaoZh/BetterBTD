@@ -14,7 +14,7 @@ WPF pages, windows, controls, ViewModels, and presentation support.
 
 | Directory | Files |
 | --- | ---: |
-| `BetterBTD/ViewModels` | 20 |
+| `BetterBTD/ViewModels` | 21 |
 | `BetterBTD/Views/Behavior` | 1 |
 | `BetterBTD/Views/Controls` | 4 |
 | `BetterBTD/Views/Controls/ChildSession` | 1 |
@@ -30,7 +30,7 @@ WPF pages, windows, controls, ViewModels, and presentation support.
 | `BetterBTD/Views/Converters` | 11 |
 | `BetterBTD/Views/Pages` | 12 |
 | `BetterBTD/Views/Theming` | 2 |
-| `BetterBTD/Views/Windows` | 30 |
+| `BetterBTD/Views/Windows` | 32 |
 | `BetterBTD/Views/Windows/Overlay` | 6 |
 
 ## File Inventory
@@ -45,6 +45,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [BlackBorderScriptBindingWindowViewModel.cs](../../../../../BetterBTD/ViewModels/BlackBorderScriptBindingWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: BlackBorderScriptBindingWindowViewModel, BlackBorderSlotDescriptor, BlackBorderCategoryTabViewModel, BlackBorderPageOptionViewModel, BlackBorderScriptBindingRowViewModel |
 | [Btd6SaveJsonNodeViewModel.cs](../../../../../BetterBTD/ViewModels/Btd6SaveJsonNodeViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: Btd6SaveJsonNodeViewModel, Btd6SaveSearchResultViewModel |
 | [Btd6SaveViewerWindowViewModel.cs](../../../../../BetterBTD/ViewModels/Btd6SaveViewerWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: Btd6SaveViewerWindowViewModel |
+| [ChildSessionDiagnosticsWindowViewModel.cs](../../../../../BetterBTD/ViewModels/ChildSessionDiagnosticsWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: ChildSessionDiagnosticItemViewModel, ChildSessionDiagnosticsWindowViewModel |
 | [ChildSessionWindowViewModel.cs](../../../../../BetterBTD/ViewModels/ChildSessionWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: ChildSessionWindowViewModel |
 | [CollectionScriptBindingWindowViewModel.cs](../../../../../BetterBTD/ViewModels/CollectionScriptBindingWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: CollectionScriptBindingWindowViewModel, CollectionScriptBindingModeViewModel, CollectionScriptBindingRowViewModel, CollectionScriptChoiceViewModel |
 | [FailureArtifactLink.cs](../../../../../BetterBTD/ViewModels/FailureArtifactLink.cs) | Page, window, and tool binding state and commands; primary symbols: FailureArtifactLink |
@@ -211,8 +212,10 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [Btd6SaveViewerWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/Btd6SaveViewerWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: Btd6SaveViewerWindow |
 | [CaptureTestWindow.xaml](../../../../../BetterBTD/Views/Windows/CaptureTestWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.CaptureTestWindow, FluentWindow |
 | [CaptureTestWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/CaptureTestWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: CaptureTestWindow |
+| [ChildSessionDiagnosticsWindow.xaml](../../../../../BetterBTD/Views/Windows/ChildSessionDiagnosticsWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.ChildSessionDiagnosticsWindow, FluentWindow |
+| [ChildSessionDiagnosticsWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/ChildSessionDiagnosticsWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: ChildSessionDiagnosticsWindow |
 | [ChildSessionWindow.xaml](../../../../../BetterBTD/Views/Windows/ChildSessionWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.ChildSessionWindow, Window |
-| [ChildSessionWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/ChildSessionWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: ChildSessionWindow |
+| [ChildSessionWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/ChildSessionWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: ChildSessionWindow, NativeRect |
 | [CollectionScriptBindingWindow.xaml](../../../../../BetterBTD/Views/Windows/CollectionScriptBindingWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.CollectionScriptBindingWindow, FluentWindow |
 | [CollectionScriptBindingWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/CollectionScriptBindingWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: CollectionScriptBindingWindow |
 | [GoldBalloonScriptBindingWindow.xaml](../../../../../BetterBTD/Views/Windows/GoldBalloonScriptBindingWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.GoldBalloonScriptBindingWindow, FluentWindow |

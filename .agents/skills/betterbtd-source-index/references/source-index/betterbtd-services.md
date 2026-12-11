@@ -15,7 +15,7 @@ Capture, recognition, persistence, settings, editor, task adapters, and protocol
 
 | Directory | Files |
 | --- | ---: |
-| `BetterBTD/Services/ChildSession` | 7 |
+| `BetterBTD/Services/ChildSession` | 11 |
 | `BetterBTD/Services/Diagnostics` | 8 |
 | `BetterBTD/Services/Editor` | 3 |
 | `BetterBTD/Services/MyScripts` | 9 |
@@ -41,9 +41,13 @@ Paths are relative to the repository root. Open the linked file and verify curre
 
 | File | Description |
 | --- | --- |
+| [ChildSessionConfigStore.cs](../../../../../BetterBTD/Services/ChildSession/ChildSessionConfigStore.cs) | Application services and infrastructure; primary symbols: ChildSessionConfigStore |
 | [ChildSessionConnectionFailedEventArgs.cs](../../../../../BetterBTD/Services/ChildSession/ChildSessionConnectionFailedEventArgs.cs) | Application services and infrastructure; primary symbols: ChildSessionConnectionFailedEventArgs |
 | [ChildSessionControlChannel.cs](../../../../../BetterBTD/Services/ChildSession/ChildSessionControlChannel.cs) | Application services and infrastructure; primary symbols: ChildSessionControlServer, ChildSessionControlClient |
-| [ChildSessionNativeMethods.cs](../../../../../BetterBTD/Services/ChildSession/ChildSessionNativeMethods.cs) | Application services and infrastructure; primary symbols: ChildSessionNativeMethods |
+| [ChildSessionCredentialStore.cs](../../../../../BetterBTD/Services/ChildSession/ChildSessionCredentialStore.cs) | Application services and infrastructure; primary symbols: ChildSessionCredential, ChildSessionCredentialStore, NativeCredential, CredUiInfo |
+| [ChildSessionEnvironmentCheck.cs](../../../../../BetterBTD/Services/ChildSession/ChildSessionEnvironmentCheck.cs) | Application services and infrastructure; primary symbols: ChildSessionIssueSeverity, ChildSessionCheckId, struct, ServiceKeyDeviation, CrackToolPersistenceItem |
+| [ChildSessionEnvironmentFixer.cs](../../../../../BetterBTD/Services/ChildSession/ChildSessionEnvironmentFixer.cs) | Application services and infrastructure; primary symbols: ChildSessionFixResult, ChildSessionEnvironmentFixer |
+| [ChildSessionNativeMethods.cs](../../../../../BetterBTD/Services/ChildSession/ChildSessionNativeMethods.cs) | Application services and infrastructure; primary symbols: ChildSessionNativeMethods, bool |
 | [ChildSessionProcessLauncher.cs](../../../../../BetterBTD/Services/ChildSession/ChildSessionProcessLauncher.cs) | Application services and infrastructure; primary symbols: ChildSessionProcessLauncher, ProcessLaunchInfo |
 | [ChildSessionRuntimeState.cs](../../../../../BetterBTD/Services/ChildSession/ChildSessionRuntimeState.cs) | Application services and infrastructure; primary symbols: ChildSessionRuntimeState |
 | [ChildSessionService.cs](../../../../../BetterBTD/Services/ChildSession/ChildSessionService.cs) | Application services and infrastructure; primary symbols: ChildSessionService |

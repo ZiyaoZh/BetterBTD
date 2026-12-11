@@ -5,11 +5,13 @@
         xmlns:wfi="clr-namespace:System.Windows.Forms.Integration;assembly=WindowsFormsIntegration"
         Title="{Binding TitleText}"
         Width="1280"
-        Height="752"
+        Height="754"
         MinWidth="640"
-        MinHeight="360"
+        MinHeight="394"
         Background="Black"
         WindowStartupLocation="CenterScreen"
+        SourceInitialized="OnSourceInitialized"
+        LocationChanged="OnLocationChanged"
         Closing="OnClosing"
         Closed="OnClosed">
     <Grid Background="Black">
@@ -17,14 +19,81 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <DockPanel Grid.Row="0" Height="34" Background="{DynamicResource ControlFillColorSecondaryBrush}">
-            <TextBlock Margin="12,0" VerticalAlignment="Center" Text="{Binding TitleText}" />
-            <StackPanel HorizontalAlignment="Right" Orientation="Horizontal">
-                <ui:Button Margin="0,0,8,0" Padding="12,4" Command="{Binding ReconnectCommand}" Content="{Binding ReconnectText}" />
-                <ui:Button Margin="0,0,8,0" Padding="12,4" Command="{Binding ToggleMuteCommand}" Content="{Binding MuteText}" Icon="{ui:SymbolIcon SpeakerMute24}" />
-                <ui:Button Margin="0,0,8,0" Padding="12,4" Command="{Binding HideCommand}" Content="{Binding HideText}" />
-                <ui:Button Margin="0,0,8,0" Padding="12,4" Command="{Binding LogoffCommand}" Content="{Binding LogoffText}" />
+        <DockPanel Grid.Row="0" Height="36" Background="{DynamicResource ControlFillColorSecondaryBrush}">
+            <StackPanel DockPanel.Dock="Right"
+                        Margin="6,0,6,0"
+                        VerticalAlignment="Center"
+                        Orientation="Horizontal">
+                <ui:Button Margin="0,0,6,0"
+                           Padding="10,4"
+                           Command="{Binding ReconnectCommand}"
+                           Content="{Binding ReconnectText}" />
+                <ToggleButton Margin="0,0,6,0"
+                              Padding="10,4"
+                              IsChecked="{Binding IsWatchModeEnabled, Mode=OneWay}"
+                              Command="{Binding ToggleWatchModeCommand}"
+                              Content="{Binding WatchModeText}" />
+                <ui:Button Margin="0,0,6,0"
+                           Padding="10,4"
+                           Command="{Binding ToggleMuteCommand}"
+                           Content="{Binding MuteText}"
+                           Icon="{ui:SymbolIcon SpeakerMute24}" />
+                <ui:Button Margin="0,0,6,0"
+                           Padding="10,4"
+                           Command="{Binding ToggleSmallWindowCommand}"
+                           Content="{Binding SmallWindowText}" />
+                <ToggleButton Margin="0,0,6,0"
+                              Padding="10,4"
+                              IsChecked="{Binding IsTopmostEnabled, Mode=OneWay}"
+                              Command="{Binding ToggleTopmostCommand}"
+                              Content="{Binding TopmostText}" />
+                <ui:Button x:Name="MoreOptionsButton"
+                           Margin="0,0,6,0"
+                           Padding="10,4"
+                           Click="OnMoreOptionsClick"
+                           Content="{Binding MoreText}">
+                    <ui:Button.ContextMenu>
+                        <ContextMenu>
+                            <MenuItem Header="{Binding SmartSizingText}"
+                                      IsCheckable="True"
+                                      IsChecked="{Binding IsSmartSizingEnabled, Mode=OneWay}"
+                                      Command="{Binding ToggleSmartSizingCommand}" />
+                            <MenuItem Header="{Binding KeepAspectRatioText}"
+                                      IsCheckable="True"
+                                      IsChecked="{Binding IsKeepAspectRatio, Mode=OneWay}"
+                                      Command="{Binding ToggleKeepAspectRatioCommand}" />
+                            <MenuItem Header="{Binding ShortcutsTargetText}"
+                                      IsCheckable="True"
+                                      IsChecked="{Binding IsSendSystemShortcutsToRemote, Mode=OneWay}"
+                                      Command="{Binding ToggleSendSystemShortcutsCommand}" />
+                            <Separator />
+                            <MenuItem Header="{Binding SaveCredentialText}"
+                                      Command="{Binding SaveCredentialCommand}" />
+                            <MenuItem Header="{Binding ClearCredentialText}"
+                                      Command="{Binding ClearCredentialCommand}" />
+                            <Separator />
+                            <MenuItem Header="{Binding ShowDesktopText}"
+                                      Command="{Binding ShowDesktopCommand}" />
+                            <MenuItem Header="{Binding ShowTaskViewText}"
+                                      Command="{Binding ShowTaskViewCommand}" />
+                            <Separator />
+                            <MenuItem Header="{Binding DiagnosticsText}"
+                                      Command="{Binding OpenDiagnosticsCommand}" />
+                        </ContextMenu>
+                    </ui:Button.ContextMenu>
+                </ui:Button>
+                <ui:Button Margin="0,0,6,0"
+                           Padding="10,4"
+                           Command="{Binding HideCommand}"
+                           Content="{Binding HideText}" />
+                <ui:Button Padding="10,4"
+                           Command="{Binding LogoffCommand}"
+                           Content="{Binding LogoffText}" />
             </StackPanel>
+            <TextBlock Margin="12,0,8,0"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"
+                       Text="{Binding TitleText}" />
         </DockPanel>
         <wfi:WindowsFormsHost x:Name="RdpHostElement" Grid.Row="1" Margin="3,0,3,3" />
     </Grid>

@@ -21,7 +21,7 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | `BetterBTD.Tests/RobotControl` | 2 |
 | `BetterBTD.Tests/ScriptExecution` | 8 |
 | `BetterBTD.Tests/ScriptExecution/Handlers` | 6 |
-| `BetterBTD.Tests/Services` | 22 |
+| `BetterBTD.Tests/Services` | 23 |
 | `BetterBTD.Tests/Settings` | 1 |
 | `BetterBTD.Tests/TestApi` | 4 |
 | `BetterBTD.Tests/TestDoubles` | 4 |
@@ -109,6 +109,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | --- | --- |
 | [ApplicationUpdateServiceTests.cs](../../../../../BetterBTD.Tests/Services/ApplicationUpdateServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ApplicationUpdateServiceTests |
 | [Btd6SaveViewerServiceTests.cs](../../../../../BetterBTD.Tests/Services/Btd6SaveViewerServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: Btd6SaveViewerServiceTests |
+| [ChildSessionEnhancementsTests.cs](../../../../../BetterBTD.Tests/Services/ChildSessionEnhancementsTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ChildSessionEnhancementsTests |
 | [ChildSessionRuntimeStateTests.cs](../../../../../BetterBTD.Tests/Services/ChildSessionRuntimeStateTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ChildSessionRuntimeStateTests |
 | [GameCaptureDiagnosticsServiceTests.cs](../../../../../BetterBTD.Tests/Services/GameCaptureDiagnosticsServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: GameCaptureDiagnosticsServiceTests |
 | [GameElementCascadingItemsTests.cs](../../../../../BetterBTD.Tests/Services/GameElementCascadingItemsTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: GameElementCascadingItemsTests |

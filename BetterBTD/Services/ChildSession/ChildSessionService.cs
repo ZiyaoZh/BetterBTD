@@ -1,10 +1,12 @@
 using System.ComponentModel;
 using System.Globalization;
-using System.Runtime.InteropServices;
+using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Threading;
-using BetterBTD.Services.Start;
+using BetterBTD.Models.ChildSession;
+using BetterBTD.Services.Shell.Localization;
 using BetterBTD.Views.Controls.ChildSession;
 using BetterBTD.Views.Windows;
 
@@ -19,9 +21,12 @@ internal sealed class ChildSessionService : IDisposable
     private readonly DispatcherTimer _statusTimer;
     private readonly SemaphoreSlim _lifecycleGate = new(1, 1);
     private readonly InstanceLaunchOptions _launchOptions;
+    private readonly ChildSessionConfigStore _configStore;
+    private readonly ChildSessionConfig _config;
     private ChildSessionControlServer? _controlServer;
     private ChildSessionControlClient? _controlClient;
     private ChildSessionWindow? _window;
+    private ChildSessionDiagnosticsWindow? _diagnosticsWindow;
     private TaskCompletionSource<bool>? _connectionCompletionSource;
     private bool _disposed;
     private string _lastOperation = string.Empty;
@@ -29,6 +34,11 @@ internal sealed class ChildSessionService : IDisposable
     public static ChildSessionService? Current { get; private set; }
 
     public ChildSessionService(InstanceLaunchOptions launchOptions)
+        : this(launchOptions, new ChildSessionConfigStore())
+    {
+    }
+
+    internal ChildSessionService(InstanceLaunchOptions launchOptions, ChildSessionConfigStore configStore)
     {
         if (Current is not null)
         {
@@ -36,8 +46,23 @@ internal sealed class ChildSessionService : IDisposable
         }
 
         _launchOptions = launchOptions ?? throw new ArgumentNullException(nameof(launchOptions));
+        _configStore = configStore ?? throw new ArgumentNullException(nameof(configStore));
+        _config = _configStore.Load();
+
         Current = this;
         RdpHost = new RdpActiveXHost();
+        RdpHost.SetSmartSizing(_config.SmartSizingEnabled);
+        RdpHost.SetSendSystemShortcutsToRemote(_config.SendSystemShortcutsToRemote);
+        RdpHost.SetAudioMuted(_config.AudioMuted);
+        RdpHost.SetInputBlocked(_config.WatchModeEnabled);
+
+        if (IsPrimary)
+        {
+            var savedCredential = TryReadSavedCredential();
+            HasSavedCredential = savedCredential is not null;
+            RdpHost.SetCredential(savedCredential);
+        }
+
         RdpHost.LoginCompleted += OnLoginCompleted;
         RdpHost.ConnectionFailed += OnConnectionFailed;
 
@@ -71,7 +96,23 @@ internal sealed class ChildSessionService : IDisposable
 
     public bool IsVisible => _window?.IsVisible == true;
 
-    public bool IsAudioMuted => RdpHost.IsAudioMuted;
+    public bool IsAudioMuted => _config.AudioMuted;
+
+    public bool WatchModeEnabled => _config.WatchModeEnabled;
+
+    public bool TopmostEnabled => _config.TopmostEnabled;
+
+    public bool SmartSizingEnabled => _config.SmartSizingEnabled;
+
+    public bool KeepAspectRatio => _config.KeepAspectRatio;
+
+    public bool SendSystemShortcutsToRemote => _config.SendSystemShortcutsToRemote;
+
+    public bool HasSavedCredential { get; private set; }
+
+    public ChildSessionWindowPosition? NormalWindowPosition => _config.NormalWindowPosition;
+
+    public ChildSessionWindowPosition? SmallWindowPosition => _config.SmallWindowPosition;
 
     public bool IsDesktopCloneAvailable
     {
@@ -110,6 +151,10 @@ internal sealed class ChildSessionService : IDisposable
                 return;
             }
 
+            var savedCredential = TryReadSavedCredential();
+            HasSavedCredential = savedCredential is not null;
+            RdpHost.SetCredential(savedCredential);
+
             var completionSource = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _connectionCompletionSource = completionSource;
             _lastOperation = childSessionId is null
@@ -124,9 +169,11 @@ internal sealed class ChildSessionService : IDisposable
             }
             catch (TimeoutException)
             {
-                CompleteConnectionFailure(new ChildSessionConnectionFailedEventArgs(
+                var failure = new ChildSessionConnectionFailedEventArgs(
                     Translate("ChildSession.Status.ConnectionTimeout"),
-                    1460));
+                    1460);
+                CompleteConnectionFailure(failure);
+                ConnectionFailed?.Invoke(this, failure);
             }
             finally
             {
@@ -193,10 +240,203 @@ internal sealed class ChildSessionService : IDisposable
     public void ToggleAudioMute()
     {
         ThrowIfDisposed();
-        RdpHost.SetAudioMuted(!RdpHost.IsAudioMuted);
-        RefreshState(Translate(RdpHost.IsAudioMuted
-            ? "ChildSession.Status.AudioMuted"
-            : "ChildSession.Status.AudioEnabled"));
+        _config.AudioMuted = !_config.AudioMuted;
+        _configStore.Save(_config);
+        RdpHost.SetAudioMuted(_config.AudioMuted);
+
+        if (RdpHost.ConnectedState != 0)
+        {
+            ReconnectForSettingsChange();
+        }
+        else
+        {
+            RefreshState(Translate(_config.AudioMuted
+                ? "ChildSession.Status.AudioMuted"
+                : "ChildSession.Status.AudioEnabled"));
+        }
+    }
+
+    public void ToggleSendSystemShortcutsToRemote()
+    {
+        ThrowIfDisposed();
+        _config.SendSystemShortcutsToRemote = !_config.SendSystemShortcutsToRemote;
+        _configStore.Save(_config);
+        RdpHost.SetSendSystemShortcutsToRemote(_config.SendSystemShortcutsToRemote);
+
+        if (RdpHost.ConnectedState != 0)
+        {
+            ReconnectForSettingsChange();
+        }
+        else
+        {
+            RefreshState(Translate(_config.SendSystemShortcutsToRemote
+                ? "ChildSession.Status.ShortcutsRemote"
+                : "ChildSession.Status.ShortcutsLocal"));
+        }
+    }
+
+    public void ToggleWatchMode()
+    {
+        ThrowIfDisposed();
+        _config.WatchModeEnabled = !_config.WatchModeEnabled;
+        _configStore.Save(_config);
+        RdpHost.SetInputBlocked(_config.WatchModeEnabled);
+        RefreshState(Translate(_config.WatchModeEnabled
+            ? "ChildSession.Status.WatchModeOn"
+            : "ChildSession.Status.WatchModeOff"));
+    }
+
+    public void ToggleSmartSizing()
+    {
+        ThrowIfDisposed();
+        _config.SmartSizingEnabled = !_config.SmartSizingEnabled;
+        _configStore.Save(_config);
+        RdpHost.SetSmartSizing(_config.SmartSizingEnabled);
+        RefreshState();
+    }
+
+    public void ToggleKeepAspectRatio()
+    {
+        ThrowIfDisposed();
+        _config.KeepAspectRatio = !_config.KeepAspectRatio;
+        _configStore.Save(_config);
+        RefreshState();
+    }
+
+    public void ToggleTopmost()
+    {
+        ThrowIfDisposed();
+        _config.TopmostEnabled = !_config.TopmostEnabled;
+        _configStore.Save(_config);
+        if (_window is not null)
+        {
+            _window.Topmost = _config.TopmostEnabled;
+        }
+
+        RefreshState();
+    }
+
+    public void SaveWindowPosition(bool isSmallWindow, int left, int top)
+    {
+        if (_disposed || !IsPrimary)
+        {
+            return;
+        }
+
+        var pos = new ChildSessionWindowPosition(left, top);
+        if (isSmallWindow)
+        {
+            _config.SmallWindowPosition = pos;
+        }
+        else
+        {
+            _config.NormalWindowPosition = pos;
+        }
+
+        _configStore.Save(_config);
+    }
+
+    public bool PromptAndSaveCredential(nint ownerHandle, out string? errorMessage)
+    {
+        ThrowIfDisposed();
+        errorMessage = null;
+        try
+        {
+            var existing = TryReadSavedCredential();
+            var defaultUser = existing?.UserName ?? ChildSessionCredentialStore.GetDefaultUserName();
+            var prompted = ChildSessionCredentialStore.Prompt(
+                ownerHandle,
+                defaultUser,
+                Translate("ChildSession.Credential.PromptCaption"),
+                Translate("ChildSession.Credential.PromptMessage"));
+
+            if (prompted is null)
+            {
+                return false;
+            }
+
+            ChildSessionCredentialStore.Save(prompted);
+            HasSavedCredential = true;
+            RdpHost.SetCredential(prompted);
+            RefreshState(Translate("ChildSession.Status.CredentialSaved"));
+            return true;
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            errorMessage = Translate("ChildSession.Credential.SaveFailed", ex.GetBaseException().Message);
+            RefreshState(errorMessage);
+            return false;
+        }
+    }
+
+    public bool ClearSavedCredential(out string? errorMessage)
+    {
+        ThrowIfDisposed();
+        errorMessage = null;
+        try
+        {
+            ChildSessionCredentialStore.Delete();
+            HasSavedCredential = false;
+            RdpHost.SetCredential(null);
+            RefreshState(Translate("ChildSession.Status.CredentialCleared"));
+            return true;
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
+        {
+            errorMessage = Translate("ChildSession.Credential.ClearFailed", ex.GetBaseException().Message);
+            RefreshState(errorMessage);
+            return false;
+        }
+    }
+
+    public void SendShowDesktopShortcut()
+    {
+        ThrowIfDisposed();
+        if (RdpHost.ConnectedState == 1)
+        {
+            RdpHost.SendShowDesktopShortcut();
+        }
+    }
+
+    public void SendTaskViewShortcut()
+    {
+        ThrowIfDisposed();
+        if (RdpHost.ConnectedState == 1)
+        {
+            RdpHost.SendTaskViewShortcut();
+        }
+    }
+
+    public void ShowDiagnosticsWindow(Window? owner = null, string? failureMessage = null)
+    {
+        ThrowIfDisposed();
+        if (_diagnosticsWindow is not null)
+        {
+            _diagnosticsWindow.UpdateFailureMessage(failureMessage);
+            if (_diagnosticsWindow.WindowState == WindowState.Minimized)
+            {
+                _diagnosticsWindow.WindowState = WindowState.Normal;
+            }
+
+            _diagnosticsWindow.Show();
+            _diagnosticsWindow.Activate();
+            return;
+        }
+
+        var window = new ChildSessionDiagnosticsWindow(failureMessage);
+        if (owner is not null && owner.IsLoaded && owner.IsVisible)
+        {
+            window.Owner = owner;
+        }
+        else if (_window is not null && _window.IsLoaded && _window.IsVisible)
+        {
+            window.Owner = _window;
+        }
+
+        window.Closed += (_, _) => _diagnosticsWindow = null;
+        _diagnosticsWindow = window;
+        window.Show();
+        window.Activate();
     }
 
     public async Task LogoffAndHideAsync()
@@ -264,6 +504,19 @@ internal sealed class ChildSessionService : IDisposable
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    private void ReconnectForSettingsChange()
+    {
+        try
+        {
+            RdpHost.ReconnectToChildSession(DefaultDesktopWidth, DefaultDesktopHeight);
+            RefreshState(Translate("ChildSession.Status.ReconnectingSettings"));
+        }
+        catch (Exception ex) when (ex is COMException or TargetInvocationException or InvalidOperationException)
+        {
+            RefreshState(ex.GetBaseException().Message);
+        }
+    }
+
     private void EnsureWindow()
     {
         if (_window is not null)
@@ -272,14 +525,17 @@ internal sealed class ChildSessionService : IDisposable
         }
 
         _window = new ChildSessionWindow(this);
+        _window.Topmost = _config.TopmostEnabled;
         _window.Closed += (_, _) => _window = null;
-        RdpHost.SetSmartSizing(true);
+        RdpHost.SetSmartSizing(_config.SmartSizingEnabled);
+        RdpHost.SetInputBlocked(_config.WatchModeEnabled);
     }
 
     private void OnLoginCompleted(object? sender, EventArgs e)
     {
         _lastOperation = Translate("ChildSession.Status.LoginCompleted");
         _connectionCompletionSource?.TrySetResult(true);
+        RdpHost.SetInputBlocked(_config.WatchModeEnabled);
         RefreshState();
         _ = LaunchChildInstanceAsync();
     }
@@ -368,6 +624,27 @@ internal sealed class ChildSessionService : IDisposable
 
     private void OnConnectionFailed(object? sender, ChildSessionConnectionFailedEventArgs e)
     {
+        if (e.CredentialRejected)
+        {
+            try
+            {
+                ChildSessionCredentialStore.Delete();
+            }
+            catch (Win32Exception)
+            {
+            }
+
+            HasSavedCredential = false;
+            RdpHost.SetCredential(null);
+            CompleteConnectionFailure(new ChildSessionConnectionFailedEventArgs(
+                Translate("ChildSession.Status.CredentialRejected"),
+                e.ErrorCode,
+                e.ExtendedErrorCode,
+                credentialRejected: true));
+            ConnectionFailed?.Invoke(this, e);
+            return;
+        }
+
         CompleteConnectionFailure(e);
         ConnectionFailed?.Invoke(this, e);
     }
@@ -392,6 +669,18 @@ internal sealed class ChildSessionService : IDisposable
     private void OnLanguageChanged(object? sender, EventArgs e)
     {
         RefreshState();
+    }
+
+    private static ChildSessionCredential? TryReadSavedCredential()
+    {
+        try
+        {
+            return ChildSessionCredentialStore.TryRead();
+        }
+        catch (Win32Exception)
+        {
+            return null;
+        }
     }
 
     public void Dispose()
@@ -444,6 +733,12 @@ internal sealed class ChildSessionService : IDisposable
             catch (Exception ex) when (ex is Win32Exception or EntryPointNotFoundException)
             {
             }
+        }
+
+        if (_diagnosticsWindow is not null)
+        {
+            _diagnosticsWindow.Close();
+            _diagnosticsWindow = null;
         }
 
         if (_window is not null)

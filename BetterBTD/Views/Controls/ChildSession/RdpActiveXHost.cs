@@ -15,6 +15,7 @@ internal sealed class RdpActiveXHost : AxHost
     private const short VariantTrue = -1;
     private const int RedirectAudioToClient = 0;
     private const int DisableRemoteAudio = 2;
+    private static readonly TimeSpan ReconnectDelay = TimeSpan.FromMilliseconds(250);
 
     private RdpConnectionPointCookie? _eventCookie;
     private RdpEventSink? _eventSink;
@@ -24,6 +25,11 @@ internal sealed class RdpActiveXHost : AxHost
     private bool _smartSizingEnabled = true;
     private bool _sendSystemShortcutsToRemote = true;
     private bool _audioMuted;
+    private bool _inputBlocked;
+    private ChildSessionCredential? _credential;
+    private bool _credentialApplied;
+    private bool _credentialUsedForCurrentAttempt;
+    private (int Width, int Height)? _pendingReconnectDesktopSize;
     private ChildSessionConnectionFailedEventArgs? _lastConnectionDiagnostic;
 
     public RdpActiveXHost()
@@ -39,6 +45,12 @@ internal sealed class RdpActiveXHost : AxHost
     public ChildSessionConnectionFailedEventArgs? LastConnectionDiagnostic => _lastConnectionDiagnostic;
 
     public bool IsAudioMuted => _audioMuted;
+
+    public bool IsSmartSizingEnabled => _smartSizingEnabled;
+
+    public bool IsSendSystemShortcutsToRemote => _sendSystemShortcutsToRemote;
+
+    public bool IsInputBlocked => _inputBlocked;
 
     public int ConnectedState
     {
@@ -82,11 +94,39 @@ internal sealed class RdpActiveXHost : AxHost
         object connectToChildSession = true;
         extendedSettings.SetProperty("ConnectToChildSession", ref connectToChildSession);
 
+        ApplyCredential(client);
+
         _connectionAttemptInProgress = true;
         _connectionFailureReported = false;
         _lastConnectionDiagnostic = null;
         _disconnectRequested = false;
         InvokeComMethod(client, "Connect");
+    }
+
+    public void ReconnectToChildSession(int width, int height)
+    {
+        if (_disconnectRequested || _pendingReconnectDesktopSize.HasValue)
+        {
+            _pendingReconnectDesktopSize = (width, height);
+            return;
+        }
+
+        if (ConnectedState == 0)
+        {
+            ConnectToChildSession(width, height);
+            return;
+        }
+
+        _pendingReconnectDesktopSize = (width, height);
+        try
+        {
+            DisconnectSession();
+        }
+        catch
+        {
+            _pendingReconnectDesktopSize = null;
+            throw;
+        }
     }
 
     public void DisconnectSession()
@@ -129,10 +169,34 @@ internal sealed class RdpActiveXHost : AxHost
         _audioMuted = muted;
         if (IsHandleCreated && ConnectedState != 0)
         {
-            var securedSettings = GetComProperty(GetRequiredOcx(), "SecuredSettings2")
-                ?? throw new COMException("RDP ActiveX did not return SecuredSettings2.");
-            ApplyAudioSettings(securedSettings);
+            try
+            {
+                var securedSettings = GetComProperty(GetRequiredOcx(), "SecuredSettings2");
+                if (securedSettings is not null)
+                {
+                    ApplyAudioSettings(securedSettings);
+                }
+            }
+            catch (Exception ex) when (ex is COMException or TargetInvocationException or InvalidOperationException)
+            {
+            }
         }
+    }
+
+    public void SetCredential(ChildSessionCredential? credential)
+    {
+        _credential = credential;
+    }
+
+    public void SetInputBlocked(bool blocked)
+    {
+        _inputBlocked = blocked;
+        if (!IsHandleCreated)
+        {
+            return;
+        }
+
+        ChildSessionNativeMethods.SetRdpInputWindowEnabled(Handle, !blocked);
     }
 
     public void SendShowDesktopShortcut()
@@ -177,6 +241,28 @@ internal sealed class RdpActiveXHost : AxHost
         base.OnHandleDestroyed(e);
     }
 
+    private void ApplyCredential(object client)
+    {
+        _credentialUsedForCurrentAttempt = false;
+        if (_credential is { } credential)
+        {
+            SetComProperty(client, "UserName", credential.UserName);
+            ((IMsRdpClientNonScriptable)client).PutClearTextPassword(credential.Password);
+            _credentialApplied = true;
+            _credentialUsedForCurrentAttempt = true;
+            return;
+        }
+
+        if (!_credentialApplied)
+        {
+            return;
+        }
+
+        SetComProperty(client, "UserName", string.Empty);
+        ((IMsRdpClientNonScriptable)client).ResetPassword();
+        _credentialApplied = false;
+    }
+
     private void SendShortcut(IReadOnlyList<RemoteKey> keys, IReadOnlyList<bool> keyUps)
     {
         if (ConnectedState != 1)
@@ -195,6 +281,7 @@ internal sealed class RdpActiveXHost : AxHost
         _connectionAttemptInProgress = false;
         _connectionFailureReported = false;
         _lastConnectionDiagnostic = null;
+        SetInputBlocked(_inputBlocked);
         LoginCompleted?.Invoke(this, EventArgs.Empty);
     }
 
@@ -205,22 +292,59 @@ internal sealed class RdpActiveXHost : AxHost
         if (_disconnectRequested)
         {
             _disconnectRequested = false;
+            if (_pendingReconnectDesktopSize.HasValue)
+            {
+                ConnectPendingReconnectAsync();
+            }
+
             return;
         }
 
-        if (!wasConnecting && reason is 1 or 2 or 3)
+        _pendingReconnectDesktopSize = null;
+        var extendedReason = TryGetExtendedDisconnectReason();
+        if (!wasConnecting && IsNormalDisconnect(reason, extendedReason))
         {
             return;
         }
 
-        ReportFailure($"Child Session RDP disconnected (reason {reason}).", reason);
+        var credentialRejected = wasConnecting
+            && _credentialUsedForCurrentAttempt
+            && IsCredentialRejectedDisconnect(reason);
+        var message =
+            $"Child Session RDP disconnected (reason: {FormatErrorCode(reason)}, extended: {FormatErrorCode(extendedReason)}).";
+        ReportFailure(message, reason, extendedReason, credentialRejected);
+    }
+
+    private async void ConnectPendingReconnectAsync()
+    {
+        await Task.Delay(ReconnectDelay).ConfigureAwait(true);
+
+        var desktopSize = _pendingReconnectDesktopSize;
+        _pendingReconnectDesktopSize = null;
+        if (!desktopSize.HasValue || IsDisposed || Disposing)
+        {
+            return;
+        }
+
+        try
+        {
+            ConnectToChildSession(desktopSize.Value.Width, desktopSize.Value.Height);
+        }
+        catch (Exception ex) when (ex is COMException or TargetInvocationException or InvalidOperationException)
+        {
+            ReportFailure(ex.GetBaseException().Message, ex.HResult, 0, credentialRejected: false);
+        }
     }
 
     private void OnFatalError(int errorCode)
     {
         if (!_disconnectRequested)
         {
-            ReportFailure($"Child Session RDP reported a fatal error ({errorCode}).", errorCode);
+            ReportFailure(
+                $"Child Session RDP reported a fatal error ({FormatErrorCode(errorCode)}).",
+                errorCode,
+                0,
+                credentialRejected: false);
         }
     }
 
@@ -228,11 +352,17 @@ internal sealed class RdpActiveXHost : AxHost
     {
         if (!_disconnectRequested)
         {
-            ReportFailure($"Child Session RDP logon failed ({errorCode}).", errorCode);
+            var credentialRejected = _credentialUsedForCurrentAttempt
+                && IsCredentialRejectedLogonError(errorCode);
+            ReportFailure(
+                $"Child Session RDP logon failed ({FormatErrorCode(errorCode)}).",
+                errorCode,
+                0,
+                credentialRejected);
         }
     }
 
-    private void ReportFailure(string message, int errorCode)
+    private void ReportFailure(string message, int errorCode, int extendedErrorCode, bool credentialRejected)
     {
         if (_connectionFailureReported)
         {
@@ -240,9 +370,49 @@ internal sealed class RdpActiveXHost : AxHost
         }
 
         _connectionFailureReported = true;
-        var diagnostic = new ChildSessionConnectionFailedEventArgs(message, errorCode);
+        var diagnostic = new ChildSessionConnectionFailedEventArgs(
+            message,
+            errorCode,
+            extendedErrorCode,
+            credentialRejected);
         _lastConnectionDiagnostic = diagnostic;
         ConnectionFailed?.Invoke(this, diagnostic);
+    }
+
+    private int TryGetExtendedDisconnectReason()
+    {
+        try
+        {
+            return Convert.ToInt32(
+                GetComProperty(GetRequiredOcx(), "ExtendedDisconnectReason"),
+                CultureInfo.InvariantCulture);
+        }
+        catch (Exception ex) when (ex is COMException or TargetInvocationException or InvalidOperationException)
+        {
+            return 0;
+        }
+    }
+
+    internal static bool IsCredentialRejectedDisconnect(int disconnectReason)
+    {
+        // 0x807: logon failure (bad username/password); 0xA07: user does not exist.
+        return disconnectReason is 0x807 or 0xA07;
+    }
+
+    internal static bool IsCredentialRejectedLogonError(int errorCode)
+    {
+        return errorCode is 0 or unchecked((int)0xC000006D);
+    }
+
+    internal static bool IsNormalDisconnect(int disconnectReason, int extendedDisconnectReason)
+    {
+        return disconnectReason is 1 or 2 or 3
+            && extendedDisconnectReason is 0 or 1 or 2;
+    }
+
+    internal static string FormatErrorCode(int errorCode)
+    {
+        return $"{errorCode} (0x{unchecked((uint)errorCode):X8})";
     }
 
     private object GetRequiredOcx()
