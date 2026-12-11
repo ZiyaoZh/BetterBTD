@@ -21,7 +21,14 @@
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
     <StartupObject>BetterBTD.Program</StartupObject>
+    <ClsRegion Condition="'$(ClsRegion)' == ''">ap-guangzhou</ClsRegion>
+    <ClsTopicId Condition="'$(ClsTopicId)' == ''">a2b6c78a-4352-4c85-aaf3-79bcc569f717</ClsTopicId>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AssemblyMetadata Include="BetterBTD.ClsRegion" Value="$(ClsRegion)" />
+    <AssemblyMetadata Include="BetterBTD.ClsTopicId" Value="$(ClsTopicId)" />
+  </ItemGroup>
 
   <ItemGroup>
     <ApplicationDefinition Remove="App.xaml" />

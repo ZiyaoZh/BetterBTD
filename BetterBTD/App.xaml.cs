@@ -8,6 +8,7 @@ using BetterBTD.Services.Tasks.RobotControl;
 using BetterBTD.Services.Tasks.TestApi;
 using BetterBTD.Services.Tools;
 using BetterBTD.Services.ChildSession;
+using BetterBTD.Services.Diagnostics;
 using Fischless.GameCapture.BitBlt;
 using System.ComponentModel;
 using System.Globalization;
@@ -23,6 +24,7 @@ namespace BetterBTD
     {
         private TestApiRuntime? _testApiRuntime;
         private ChildSessionService? _childSessionService;
+        private UnhandledExceptionReportingCoordinator? _unhandledExceptionReportingCoordinator;
 
         public string[] LaunchArguments { get; set; } = [];
 
@@ -34,6 +36,12 @@ namespace BetterBTD
                 LaunchArguments.Length == 0 ? e.Args : LaunchArguments);
             ChildSessionRuntimeState.Initialize(launchOptions);
             ShutdownMode = ShutdownMode.OnMainWindowClose;
+
+            var testApiOptions = TestApiLaunchOptions.Parse(e.Args);
+            TencentClsErrorLogUploadService.Instance.SetTestApiMode(testApiOptions.Enabled);
+            _unhandledExceptionReportingCoordinator = new UnhandledExceptionReportingCoordinator(
+                TencentClsErrorLogUploadService.Instance);
+            _unhandledExceptionReportingCoordinator.Attach(this);
 
             var config = ConfigurationService.Instance.Current;
             if (config.AutoFixWin11BitBlt && OsVersionHelper.IsWindows11_OrGreater)
@@ -58,7 +66,6 @@ namespace BetterBTD
                 _ = StartChildSessionRuntimeAsync(launchOptions);
             }
 
-            var testApiOptions = TestApiLaunchOptions.Parse(e.Args);
             if (testApiOptions.Enabled)
             {
                 _testApiRuntime = new TestApiRuntime();
@@ -102,6 +109,8 @@ namespace BetterBTD
                 PlacementAssistService.Instance.Shutdown();
                 HardwareInputSimulationService.Instance.Shutdown();
                 _childSessionService?.Dispose();
+                _unhandledExceptionReportingCoordinator?.Dispose();
+                TencentClsErrorLogUploadService.Instance.FlushAsync(TimeSpan.FromSeconds(1.5)).GetAwaiter().GetResult();
                 base.OnExit(e);
             }
         }

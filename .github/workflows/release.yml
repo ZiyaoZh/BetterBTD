@@ -50,22 +50,38 @@ jobs:
         run: dotnet restore BetterBTD.slnx
 
       - name: Build
-        run: >
-          dotnet build BetterBTD.slnx
-          -c Release
-          --no-restore
-          /p:Platform=x64
-          /p:Version=${{ env.APP_VERSION }}
-          /p:InformationalVersion=${{ env.APP_VERSION }}
-          /p:AssemblyVersion=${{ env.FILE_VERSION }}
-          /p:FileVersion=${{ env.FILE_VERSION }}
+        shell: pwsh
+        env:
+          CLS_REGION: ${{ secrets.CLS_REGION }}
+          CLS_TOPIC_ID: ${{ secrets.CLS_TOPIC_ID }}
+        run: |
+          $extraProps = @()
+          if (-not [string]::IsNullOrWhiteSpace($env:CLS_REGION)) { $extraProps += "/p:ClsRegion=$($env:CLS_REGION)" }
+          if (-not [string]::IsNullOrWhiteSpace($env:CLS_TOPIC_ID)) { $extraProps += "/p:ClsTopicId=$($env:CLS_TOPIC_ID)" }
+
+          dotnet build BetterBTD.slnx `
+            -c Release `
+            --no-restore `
+            /p:Platform=x64 `
+            /p:Version=${env:APP_VERSION} `
+            /p:InformationalVersion=${env:APP_VERSION} `
+            /p:AssemblyVersion=${env:FILE_VERSION} `
+            /p:FileVersion=${env:FILE_VERSION} `
+            @extraProps
 
       - name: Test
         run: dotnet test BetterBTD.slnx -c Release --no-build --verbosity normal /p:Platform=x64
 
       - name: Publish App
         shell: pwsh
+        env:
+          CLS_REGION: ${{ secrets.CLS_REGION }}
+          CLS_TOPIC_ID: ${{ secrets.CLS_TOPIC_ID }}
         run: |
+          $extraProps = @()
+          if (-not [string]::IsNullOrWhiteSpace($env:CLS_REGION)) { $extraProps += "/p:ClsRegion=$($env:CLS_REGION)" }
+          if (-not [string]::IsNullOrWhiteSpace($env:CLS_TOPIC_ID)) { $extraProps += "/p:ClsTopicId=$($env:CLS_TOPIC_ID)" }
+
           dotnet publish BetterBTD\BetterBTD.csproj `
             -c Release `
             -r win-x64 `
@@ -75,7 +91,8 @@ jobs:
             /p:Version=${env:APP_VERSION} `
             /p:InformationalVersion=${env:APP_VERSION} `
             /p:AssemblyVersion=${env:FILE_VERSION} `
-            /p:FileVersion=${env:FILE_VERSION}
+            /p:FileVersion=${env:FILE_VERSION} `
+            @extraProps
 
           Get-ChildItem artifacts\publish\win-x64 -File -Filter *.pdb | Remove-Item -Force
 

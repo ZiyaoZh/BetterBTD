@@ -54,6 +54,8 @@ public sealed class ScriptExecutionOptions
 
     public bool RequireTargetWindow { get; init; } = true;
 
+    public bool SuppressStandaloneErrorUpload { get; init; }
+
     public ScriptExecutionRuntimeServices? RuntimeServices { get; init; }
 }
 

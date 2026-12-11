@@ -16,7 +16,7 @@ Capture, recognition, persistence, settings, editor, task adapters, and protocol
 | Directory | Files |
 | --- | ---: |
 | `BetterBTD/Services/ChildSession` | 7 |
-| `BetterBTD/Services/Diagnostics` | 4 |
+| `BetterBTD/Services/Diagnostics` | 8 |
 | `BetterBTD/Services/Editor` | 3 |
 | `BetterBTD/Services/MyScripts` | 9 |
 | `BetterBTD/Services/Settings` | 3 |
@@ -54,9 +54,13 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | File | Description |
 | --- | --- |
 | [DiagnosticsFileLogWriter.cs](../../../../../BetterBTD/Services/Diagnostics/DiagnosticsFileLogWriter.cs) | Capture and runtime diagnostics; primary symbols: DiagnosticsFileLogWriter, DiagnosticsLogFilePathFactory |
+| [ErrorLogUploadModels.cs](../../../../../BetterBTD/Services/Diagnostics/ErrorLogUploadModels.cs) | Capture and runtime diagnostics; primary symbols: ErrorLogUploadSource, ErrorLogUploadRequest, ErrorLogUploadOptions |
 | [ExecutionObservationScope.cs](../../../../../BetterBTD/Services/Diagnostics/ExecutionObservationScope.cs) | Capture and runtime diagnostics; primary symbols: ExecutionObservationScope, Evidence |
 | [GameCaptureDiagnosticsService.cs](../../../../../BetterBTD/Services/Diagnostics/GameCaptureDiagnosticsService.cs) | Capture and runtime diagnostics; primary symbols: GameCaptureDiagnosticsService |
+| [IErrorLogUploadService.cs](../../../../../BetterBTD/Services/Diagnostics/IErrorLogUploadService.cs) | Capture and runtime diagnostics; primary symbols: IErrorLogUploadService, NullErrorLogUploadService |
 | [RuntimeLogManagementService.cs](../../../../../BetterBTD/Services/Diagnostics/RuntimeLogManagementService.cs) | Capture and runtime diagnostics; primary symbols: RuntimeLogCategory, RuntimeLogEntry, RuntimeLogOverview, RuntimeLogClearResult, RuntimeLogManagementService |
+| [TencentClsErrorLogUploadService.cs](../../../../../BetterBTD/Services/Diagnostics/TencentClsErrorLogUploadService.cs) | Capture and runtime diagnostics; primary symbols: TencentClsErrorLogUploadService, ClsTrackLogEnvelope, ClsTrackLogItem, EncodedObservationImage |
+| [UnhandledExceptionReportingCoordinator.cs](../../../../../BetterBTD/Services/Diagnostics/UnhandledExceptionReportingCoordinator.cs) | Capture and runtime diagnostics; primary symbols: UnhandledExceptionReportingCoordinator |
 
 ### `BetterBTD/Services/Editor`
 

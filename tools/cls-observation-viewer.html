@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BetterBTD CLS Observation Viewer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #121418;
+      --card: #1b1f27;
+      --border: #2c3340;
+      --text: #e6ebf5;
+      --muted: #9aa4b5;
+      --accent: #4c8dff;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      line-height: 1.5;
+    }
+    h1 { margin: 0 0 8px; font-size: 20px; }
+    p.hint { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+    textarea {
+      width: 100%;
+      min-height: 150px;
+      padding: 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+      resize: vertical;
+    }
+    .toolbar {
+      display: flex;
+      gap: 10px;
+      margin: 12px 0 20px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    button {
+      padding: 8px 16px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: var(--card);
+      color: var(--text);
+    }
+    .status { color: var(--muted); font-size: 13px; }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 15px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .meta {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 8px 16px;
+      font-size: 13px;
+    }
+    .meta-item span.k { color: var(--muted); display: block; font-size: 11px; }
+    .meta-item span.v { word-break: break-all; }
+    pre {
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 12px;
+      max-height: 480px;
+      overflow: auto;
+      background: #101318;
+      padding: 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+    }
+    img.preview {
+      max-width: 100%;
+      height: auto;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      display: block;
+    }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <h1>BetterBTD 腾讯云 CLS 日志 &amp; Observation 查看器</h1>
+  <p class="hint">
+    粘贴腾讯云 CLS 控制台单条日志 JSON（支持直接复制 JSON、<code>contents</code> 对象，或仅粘贴 <code>observation_base64</code> 字符串），本地离线解码查看截图与完整错误文本。
+  </p>
+
+  <textarea id="input" placeholder='粘贴 CLS 日志 JSON 或 observation_base64 字符串...'></textarea>
+  <div class="toolbar">
+    <button id="parseBtn" type="button">解析查看</button>
+    <button id="downloadBtn" type="button" class="secondary hidden">下载图片</button>
+    <button id="clearBtn" type="button" class="secondary">清空</button>
+    <span id="status" class="status"></span>
+  </div>
+
+  <div id="result" class="grid hidden">
+    <div id="imageCard" class="card hidden">
+      <h2>
+        <span>Observation 截图</span>
+        <span id="imageMeta" class="status"></span>
+      </h2>
+      <img id="previewImg" class="preview" alt="observation" />
+    </div>
+
+    <div id="metaCard" class="card hidden">
+      <h2>字段摘要</h2>
+      <div id="metaGrid" class="meta"></div>
+    </div>
+
+    <div id="logCard" class="card hidden">
+      <h2>错误文本 (log_text)</h2>
+      <pre id="logPre"></pre>
+    </div>
+  </div>
+
+  <script>
+    const inputEl = document.getElementById('input');
+    const statusEl = document.getElementById('status');
+    const resultEl = document.getElementById('result');
+    const imageCardEl = document.getElementById('imageCard');
+    const imageMetaEl = document.getElementById('imageMeta');
+    const previewImgEl = document.getElementById('previewImg');
+    const metaCardEl = document.getElementById('metaCard');
+    const metaGridEl = document.getElementById('metaGrid');
+    const logCardEl = document.getElementById('logCard');
+    const logPreEl = document.getElementById('logPre');
+    const downloadBtn = document.getElementById('downloadBtn');
+
+    let currentDataUrl = null;
+    let currentMime = 'image/webp';
+
+    function extractRecord(raw) {
+      const trimmed = raw.trim();
+      if (!trimmed) return null;
+
+      if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) {
+          return parsed[0]?.contents ?? parsed[0] ?? null;
+        }
+        if (Array.isArray(parsed.logs) && parsed.logs.length > 0) {
+          return parsed.logs[0]?.contents ?? parsed.logs[0];
+        }
+        if (parsed.contents && typeof parsed.contents === 'object') {
+          return parsed.contents;
+        }
+        return parsed;
+      }
+
+      if (trimmed.startsWith('data:image/')) {
+        const comma = trimmed.indexOf(',');
+        const mimeMatch = trimmed.slice(5, comma).split(';')[0];
+        return {
+          observation_mime: mimeMatch || 'image/webp',
+          observation_base64: trimmed.slice(comma + 1)
+        };
+      }
+
+      const cleaned = trimmed.replace(/\s+/g, '');
+      let mime = 'image/webp';
+      if (cleaned.startsWith('/9j/')) mime = 'image/jpeg';
+      else if (cleaned.startsWith('iVBOR')) mime = 'image/png';
+      return {
+        observation_mime: mime,
+        observation_base64: cleaned
+      };
+    }
+
+    function render() {
+      statusEl.textContent = '';
+      currentDataUrl = null;
+      downloadBtn.classList.add('hidden');
+      imageCardEl.classList.add('hidden');
+      metaCardEl.classList.add('hidden');
+      logCardEl.classList.add('hidden');
+      resultEl.classList.add('hidden');
+
+      try {
+        const record = extractRecord(inputEl.value);
+        if (!record) {
+          statusEl.textContent = '请先粘贴日志内容。';
+          return;
+        }
+
+        const base64 = record.observation_base64;
+        if (base64) {
+          currentMime = record.observation_mime || 'image/webp';
+          currentDataUrl = `data:${currentMime};base64,${base64.replace(/\s+/g, '')}`;
+          previewImgEl.src = currentDataUrl;
+          const dims = record.observation_width && record.observation_height
+            ? `${record.observation_width}x${record.observation_height}`
+            : '';
+          const bytes = record.observation_bytes ? `${(Number(record.observation_bytes) / 1024).toFixed(1)} KB` : '';
+          imageMetaEl.textContent = [currentMime, dims, bytes].filter(Boolean).join(' · ');
+          imageCardEl.classList.remove('hidden');
+          downloadBtn.classList.remove('hidden');
+        }
+
+        if (record.log_text) {
+          logPreEl.textContent = record.log_text;
+          logCardEl.classList.remove('hidden');
+        }
+
+        metaGridEl.innerHTML = '';
+        const ignored = new Set(['observation_base64', 'log_text']);
+        const entries = Object.entries(record).filter(([k, v]) => !ignored.has(k) && v !== '' && v !== null && v !== undefined);
+        if (entries.length > 0) {
+          for (const [k, v] of entries) {
+            const item = document.createElement('div');
+            item.className = 'meta-item';
+            const ks = document.createElement('span');
+            ks.className = 'k';
+            ks.textContent = k;
+            const vs = document.createElement('span');
+            vs.className = 'v';
+            vs.textContent = typeof v === 'string' ? v : JSON.stringify(v);
+            item.append(ks, vs);
+            metaGridEl.appendChild(item);
+          }
+          metaCardEl.classList.remove('hidden');
+        }
+
+        resultEl.classList.remove('hidden');
+        statusEl.textContent = '解析成功。';
+      } catch (err) {
+        statusEl.textContent = `解析失败：${err.message}`;
+      }
+    }
+
+    document.getElementById('parseBtn').addEventListener('click', render);
+    document.getElementById('clearBtn').addEventListener('click', () => {
+      inputEl.value = '';
+      render();
+      statusEl.textContent = '';
+    });
+    downloadBtn.addEventListener('click', () => {
+      if (!currentDataUrl) return;
+      const ext = currentMime.includes('jpeg') ? 'jpg' : currentMime.includes('png') ? 'png' : 'webp';
+      const link = document.createElement('a');
+      link.href = currentDataUrl;
+      link.download = `observation.${ext}`;
+      link.click();
+    });
+  </script>
+</body>
+</html>

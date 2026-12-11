@@ -18,23 +18,27 @@ public sealed class AutoTaskFailureArtifactService : IAutoTaskFailureArtifactWri
     private readonly string? _userRootDirectory;
     private readonly TimeProvider _timeProvider;
     private readonly Func<string> _sessionDirectoryNameProvider;
+    private readonly IErrorLogUploadService _errorLogUploadService;
 
     private AutoTaskFailureArtifactService()
         : this(
             null,
             TimeProvider.System,
-            () => ChildSessionRuntimeState.LogSessionDirectoryName)
+            () => ChildSessionRuntimeState.LogSessionDirectoryName,
+            TencentClsErrorLogUploadService.Instance)
     {
     }
 
     internal AutoTaskFailureArtifactService(
         string? userRootDirectory,
         TimeProvider timeProvider,
-        Func<string>? sessionDirectoryNameProvider = null)
+        Func<string>? sessionDirectoryNameProvider = null,
+        IErrorLogUploadService? errorLogUploadService = null)
     {
         _userRootDirectory = userRootDirectory;
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         _sessionDirectoryNameProvider = sessionDirectoryNameProvider ?? (() => "Test-Session");
+        _errorLogUploadService = errorLogUploadService ?? NullErrorLogUploadService.Instance;
     }
 
     public static AutoTaskFailureArtifactService Instance => InstanceHolder.Value;
@@ -70,6 +74,98 @@ public sealed class AutoTaskFailureArtifactService : IAutoTaskFailureArtifactWri
                 cancellationToken)
             .ConfigureAwait(false);
         result.FailureArtifactDirectory = artifactDirectory;
+
+        QueueErrorLogUpload(result, occurredAt, artifactDirectory, scriptDirectory, log);
+    }
+
+    private void QueueErrorLogUpload(
+        AutoTaskExecutionResult result,
+        DateTimeOffset occurredAt,
+        string artifactDirectory,
+        string? scriptDirectory,
+        string taskLog)
+    {
+        var progress = result.FinalProgress;
+        var failure = result.Failure;
+        var phase = failure?.Phase.ToString() ?? progress.Phase.ToString();
+        var checkpoint = failure?.Checkpoint ?? progress.CurrentCheckpoint ?? string.Empty;
+        var uiState = (failure?.UiState ?? progress.CurrentUiState).ToString();
+        var scriptCommand = failure?.ScriptFailure?.Failure?.CommandType
+            ?? progress.ActiveScriptProgress?.CurrentCommandType
+            ?? string.Empty;
+        var scriptCheckpoint = failure?.ScriptFailure?.Failure?.Checkpoint
+            ?? progress.ActiveScriptProgress?.CurrentCheckpoint
+            ?? string.Empty;
+
+        var combinedLog = BuildUploadLogText(taskLog, scriptDirectory);
+        var observationImagePath = Path.Combine(artifactDirectory, "observation.png");
+        if (!File.Exists(observationImagePath))
+        {
+            observationImagePath = null;
+        }
+
+        var metadata = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["task_kind"] = progress.TaskKind.ToString(),
+            ["task_key"] = string.IsNullOrWhiteSpace(progress.TaskKey) ? progress.TaskKind.ToKey() : progress.TaskKey,
+            ["phase"] = phase,
+            ["checkpoint"] = checkpoint,
+            ["ui_state"] = uiState,
+            ["has_nested_script_failure"] = scriptDirectory is not null ? "true" : "false"
+        };
+        if (!string.IsNullOrWhiteSpace(scriptCommand))
+        {
+            metadata["script_command"] = scriptCommand;
+        }
+        if (!string.IsNullOrWhiteSpace(scriptCheckpoint))
+        {
+            metadata["script_checkpoint"] = scriptCheckpoint;
+        }
+        if (result.Exception is not null)
+        {
+            metadata["exception_type"] = result.Exception.GetBaseException().GetType().Name;
+        }
+
+        var fingerprint = $"autotask|{progress.TaskKind}|{phase}|{checkpoint}|{uiState}|{scriptCommand}|{scriptCheckpoint}";
+        _errorLogUploadService.QueueUpload(new ErrorLogUploadRequest
+        {
+            Source = ErrorLogUploadSource.AutoTaskFailure,
+            OccurredAt = occurredAt,
+            FingerprintKey = fingerprint,
+            Message = failure?.Message ?? progress.Message ?? string.Empty,
+            LogText = combinedLog,
+            ObservationImagePath = observationImagePath,
+            Metadata = metadata
+        });
+    }
+
+    private static string BuildUploadLogText(string taskLog, string? scriptDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(scriptDirectory))
+        {
+            return taskLog;
+        }
+
+        var scriptLogPath = Path.Combine(scriptDirectory, "script.log");
+        if (!File.Exists(scriptLogPath))
+        {
+            return taskLog;
+        }
+
+        try
+        {
+            var scriptLog = File.ReadAllText(scriptLogPath, Encoding.UTF8);
+            if (string.IsNullOrWhiteSpace(scriptLog))
+            {
+                return taskLog;
+            }
+
+            return $"=== task.log ==={Environment.NewLine}{taskLog}{Environment.NewLine}=== script.log ==={Environment.NewLine}{scriptLog}";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return taskLog;
+        }
     }
 
     private string ResolveDateDirectory(DateTimeOffset occurredAt)

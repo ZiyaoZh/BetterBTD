@@ -18,14 +18,19 @@ public sealed class RuntimeLoggingConfigurationTests
 
             Assert.Equal("en-US", service.Current.LanguageCode);
             Assert.True(service.Current.RuntimeLoggingEnabled);
+            Assert.True(service.Current.ErrorLogUploadEnabled);
 
-            service.Save(new AppConfiguration { RuntimeLoggingEnabled = false });
+            service.Save(new AppConfiguration { RuntimeLoggingEnabled = false, ErrorLogUploadEnabled = false });
             var reloaded = new ConfigurationService(path);
             Assert.False(reloaded.Current.RuntimeLoggingEnabled);
+            Assert.False(reloaded.Current.ErrorLogUploadEnabled);
 
             reloaded.Current.RuntimeLoggingEnabled = true;
+            reloaded.Current.ErrorLogUploadEnabled = true;
             reloaded.Save(reloaded.Current);
-            Assert.True(new ConfigurationService(path).Current.RuntimeLoggingEnabled);
+            var finalReloaded = new ConfigurationService(path);
+            Assert.True(finalReloaded.Current.RuntimeLoggingEnabled);
+            Assert.True(finalReloaded.Current.ErrorLogUploadEnabled);
             Assert.Equal([false], savedEvents);
         }
         finally

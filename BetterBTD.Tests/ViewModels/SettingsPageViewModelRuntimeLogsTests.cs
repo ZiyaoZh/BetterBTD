@@ -39,11 +39,21 @@ public sealed class SettingsPageViewModelRuntimeLogsTests
                 });
 
             Assert.True(viewModel.RuntimeLoggingEnabled);
+            Assert.True(viewModel.ErrorLogUploadEnabled);
+            Assert.True(viewModel.CanEditErrorLogUpload);
             Assert.False(viewModel.HasRecentRuntimeLogs);
             Assert.False(viewModel.ClearRuntimeLogsCommand.CanExecute(null));
 
             viewModel.RuntimeLoggingEnabled = false;
             Assert.False(new ConfigurationService(configPath).Current.RuntimeLoggingEnabled);
+            Assert.False(viewModel.CanEditErrorLogUpload);
+            Assert.True(viewModel.ErrorLogUploadEnabled);
+
+            viewModel.RuntimeLoggingEnabled = true;
+            Assert.True(viewModel.CanEditErrorLogUpload);
+
+            viewModel.ErrorLogUploadEnabled = false;
+            Assert.False(new ConfigurationService(configPath).Current.ErrorLogUploadEnabled);
 
             var artifactDir = Directory.CreateDirectory(Path.Combine(logsRoot, "AutoTasks", "Errors", "S1", "20261211", "run1")).FullName;
             var taskLog = Path.Combine(artifactDir, "task.log");

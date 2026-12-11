@@ -76,7 +76,12 @@ public sealed class ScriptExecutionRuntimeLogger : IDisposable
         Log(ScriptExecutionRuntimeLogLevel.Error, category, message, aggregationKey, replaceExisting);
     }
 
-    internal void ArchiveFailure(
+    internal sealed record ScriptFailureArchiveResult(
+        string Directory,
+        string LogText,
+        string? ObservationImagePath);
+
+    internal ScriptFailureArchiveResult? ArchiveFailure(
         ExecutionObservationScope observation,
         ScriptExecutionFailureDetails failure,
         ScriptExecutionProgressSnapshot progress,
@@ -84,7 +89,7 @@ public sealed class ScriptExecutionRuntimeLogger : IDisposable
     {
         if (string.IsNullOrWhiteSpace(FilePath))
         {
-            return;
+            return null;
         }
 
         try
@@ -93,7 +98,7 @@ public sealed class ScriptExecutionRuntimeLogger : IDisposable
             var directory = Path.Combine(logDirectory, $"Error_{DateTime.Now:HHmmss_fff}_{Guid.NewGuid():N}");
             Directory.CreateDirectory(directory);
             var metadata = observation.WriteTo(directory);
-            File.WriteAllText(Path.Combine(directory, "script.log"), $"""
+            var logText = $"""
                 Script: {progress.SourceFilePath}
                 RuntimeLog: {FilePath}
                 StepIndex: {failure.StepIndex}
@@ -105,13 +110,20 @@ public sealed class ScriptExecutionRuntimeLogger : IDisposable
                 {metadata}
 
                 {exception}
-                """);
+                """;
+            File.WriteAllText(Path.Combine(directory, "script.log"), logText);
             failure.ArtifactDirectory = directory;
             Info(ScriptExecutionRuntimeLogCategory.Session, $"Failure artifacts: {directory}");
+            var observationImagePath = Path.Combine(directory, "observation.png");
+            return new ScriptFailureArchiveResult(
+                directory,
+                logText,
+                File.Exists(observationImagePath) ? observationImagePath : null);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             System.Diagnostics.Debug.WriteLine($"Script failure archive could not be written: {ex}");
+            return null;
         }
     }
 

@@ -28,6 +28,7 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
     private readonly Func<AppDialogRequest, AppDialogResult> _showDialog;
     private bool _isRefreshingSelections;
     private bool _runtimeLoggingEnabled;
+    private bool _errorLogUploadEnabled;
     private bool _isRuntimeLogsExpanded;
     private RuntimeLogOverview _runtimeLogOverview;
     private string _runtimeLogActionStatusText = string.Empty;
@@ -114,10 +115,26 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
         {
             if (CanEditSharedSettings && SetProperty(ref _runtimeLoggingEnabled, value))
             {
+                OnPropertyChanged(nameof(CanEditErrorLogUpload));
+                OnPropertyChanged(nameof(ErrorLogUploadSubtitle));
                 SaveCurrentConfiguration();
             }
         }
     }
+
+    public bool ErrorLogUploadEnabled
+    {
+        get => _errorLogUploadEnabled;
+        set
+        {
+            if (CanEditSharedSettings && SetProperty(ref _errorLogUploadEnabled, value))
+            {
+                SaveCurrentConfiguration();
+            }
+        }
+    }
+
+    public bool CanEditErrorLogUpload => CanEditSharedSettings && RuntimeLoggingEnabled;
 
     public bool IsRuntimeLogsExpanded
     {
@@ -342,6 +359,11 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
     public string ThemeTitle => _localizationService.T("Settings.Theme.Title");
     public string RuntimeLoggingTitle => _localizationService.T("Settings.RuntimeLogs.Title");
     public string RuntimeLoggingSubtitle => _localizationService.T("Settings.RuntimeLogs.Subtitle");
+    public string ErrorLogUploadTitle => _localizationService.T("Settings.RuntimeLogs.Upload.Title");
+    public string ErrorLogUploadSubtitle => _localizationService.T(
+        RuntimeLoggingEnabled
+            ? "Settings.RuntimeLogs.Upload.Subtitle"
+            : "Settings.RuntimeLogs.Upload.SubtitleDisabled");
     public string OpenRuntimeLogFolderText => _localizationService.T("Settings.RuntimeLogs.OpenFolder");
     public string ClearRuntimeLogsText => _localizationService.T("Settings.RuntimeLogs.Clear");
     public string RefreshRuntimeLogsText => _localizationService.T("Settings.RuntimeLogs.Refresh");
@@ -444,6 +466,7 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
             CaptureIntervalMs = current.CaptureIntervalMs,
             AutoFixWin11BitBlt = current.AutoFixWin11BitBlt,
             RuntimeLoggingEnabled = RuntimeLoggingEnabled,
+            ErrorLogUploadEnabled = ErrorLogUploadEnabled,
             LaunchGameWithCapturer = current.LaunchGameWithCapturer,
             GameInstallPath = current.GameInstallPath,
             LanguageCode = SelectedUiLanguage?.Code ?? "zh-CN",
@@ -484,6 +507,7 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
         _selectedKeyboardMouseSimulationMode = KeyboardMouseSimulationModeExtensions.Parse(config.KeyboardMouseSimulationModeName);
         _startHotkey = config.StartHotkey;
         _runtimeLoggingEnabled = config.RuntimeLoggingEnabled;
+        _errorLogUploadEnabled = config.ErrorLogUploadEnabled;
         _stopHotkey = config.StopHotkey;
         _gameStartHotkey = config.GameStartHotkey;
         _gameStopHotkey = config.GameStopHotkey;
@@ -538,6 +562,8 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ThemeTitle));
         OnPropertyChanged(nameof(RuntimeLoggingTitle));
         OnPropertyChanged(nameof(RuntimeLoggingSubtitle));
+        OnPropertyChanged(nameof(ErrorLogUploadTitle));
+        OnPropertyChanged(nameof(ErrorLogUploadSubtitle));
         OnPropertyChanged(nameof(OpenRuntimeLogFolderText));
         OnPropertyChanged(nameof(ClearRuntimeLogsText));
         OnPropertyChanged(nameof(RefreshRuntimeLogsText));

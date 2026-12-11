@@ -21,7 +21,7 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | `BetterBTD.Tests/RobotControl` | 2 |
 | `BetterBTD.Tests/ScriptExecution` | 8 |
 | `BetterBTD.Tests/ScriptExecution/Handlers` | 6 |
-| `BetterBTD.Tests/Services` | 21 |
+| `BetterBTD.Tests/Services` | 22 |
 | `BetterBTD.Tests/Settings` | 1 |
 | `BetterBTD.Tests/TestApi` | 4 |
 | `BetterBTD.Tests/TestDoubles` | 4 |
@@ -46,7 +46,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | File | Description |
 | --- | --- |
 | [AutoTaskDependencyPreflightServiceTests.cs](../../../../../BetterBTD.Tests/AutoTasks/AutoTaskDependencyPreflightServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskDependencyPreflightServiceTests |
-| [AutoTaskFailureArtifactServiceTests.cs](../../../../../BetterBTD.Tests/AutoTasks/AutoTaskFailureArtifactServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskFailureArtifactServiceTests, FixedTimeProvider |
+| [AutoTaskFailureArtifactServiceTests.cs](../../../../../BetterBTD.Tests/AutoTasks/AutoTaskFailureArtifactServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskFailureArtifactServiceTests, RecordingErrorLogUploadService, FixedTimeProvider |
 | [AutoTaskNavigationControllerTests.cs](../../../../../BetterBTD.Tests/AutoTasks/AutoTaskNavigationControllerTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskNavigationControllerTests, TestObservationService, ControllableEngine |
 | [AutoTaskSkeletonTests.cs](../../../../../BetterBTD.Tests/AutoTasks/AutoTaskSkeletonTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskSkeletonTests, QueueGameUiStateService, RecordingGameUiActionExecutor, RecordingAutoTaskScriptResolver, RecordingAutoTaskScriptExecutor |
 | [AutoTaskStuckRecoveryTests.cs](../../../../../BetterBTD.Tests/AutoTasks/AutoTaskStuckRecoveryTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskStuckRecoveryTests, RecordingFailureArtifactWriter, QueueUiStateService, RecoveryTestStrategy, SingleStrategyRegistry |
@@ -88,7 +88,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [ScriptFailureLocalizationTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptFailureLocalizationTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptFailureLocalizationTests |
 | [ScriptKeyBindingPreflightValidatorTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptKeyBindingPreflightValidatorTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptKeyBindingPreflightValidatorTests |
 | [ScriptObservationServiceTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptObservationServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptObservationServiceTests, FlakyStageStateService |
-| [ScriptTaskFlowExecutorGameControlTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptTaskFlowExecutorGameControlTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptTaskFlowExecutorGameControlTests, FailingCaptureService |
+| [ScriptTaskFlowExecutorGameControlTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptTaskFlowExecutorGameControlTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptTaskFlowExecutorGameControlTests, RecordingUploadService, FailingCaptureService |
 | [ScriptTaskFlowWorkerTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptTaskFlowWorkerTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptTaskFlowWorkerTests, ControllableExecutionEngine |
 | [ScriptWorkerContractTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptWorkerContractTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptWorkerContractTests |
 
@@ -126,6 +126,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [ScriptInputSimulationServiceTests.cs](../../../../../BetterBTD.Tests/Services/ScriptInputSimulationServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptInputSimulationServiceTests |
 | [ScriptInstructionOptimizationServiceTests.cs](../../../../../BetterBTD.Tests/Services/ScriptInstructionOptimizationServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptInstructionOptimizationServiceTests |
 | [ScriptTagCatalogTests.cs](../../../../../BetterBTD.Tests/Services/ScriptTagCatalogTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptTagCatalogTests |
+| [TencentClsErrorLogUploadServiceTests.cs](../../../../../BetterBTD.Tests/Services/TencentClsErrorLogUploadServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: TencentClsErrorLogUploadServiceTests, CapturedHttpRequest, RecordingHttpMessageHandler, AdvanceableTimeProvider, DelegateUploadService |
 | [ThemeServiceTests.cs](../../../../../BetterBTD.Tests/Services/ThemeServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ThemeServiceTests, ThemeTestPage |
 | [UserDataPathHelperTests.cs](../../../../../BetterBTD.Tests/Services/UserDataPathHelperTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: UserDataPathHelperTests |
 

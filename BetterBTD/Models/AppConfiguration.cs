@@ -13,6 +13,8 @@ public sealed class AppConfiguration
 
     public bool RuntimeLoggingEnabled { get; set; } = true;
 
+    public bool ErrorLogUploadEnabled { get; set; } = true;
+
     public bool AutoFixWin11BitBlt { get; set; }
 
     public bool LaunchGameWithCapturer { get; set; }

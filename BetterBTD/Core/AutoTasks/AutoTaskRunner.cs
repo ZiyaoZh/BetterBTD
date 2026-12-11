@@ -427,7 +427,8 @@ public sealed class AutoTaskRunner
                             IntervalStrategy = ScriptExecutionOperationIntervalStrategy.CommonOperationInterval,
                             CommonOperationIntervalMs = Math.Max(0, request.OperationIntervalMs),
                             RequireCaptureService = true,
-                            RequireTargetWindow = true
+                            RequireTargetWindow = true,
+                            SuppressStandaloneErrorUpload = true
                         };
 
                         await session

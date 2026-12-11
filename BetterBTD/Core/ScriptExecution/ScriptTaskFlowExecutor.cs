@@ -21,18 +21,26 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
     private readonly GameControlLeaseCoordinator _gameControlLeaseCoordinator;
 
     private readonly Func<bool> _isRuntimeLoggingEnabled;
+    private readonly IErrorLogUploadService _errorLogUploadService;
     private bool _isRunning;
     private ScriptExecutionSession? _currentSession;
     private CancellationTokenSource? _currentCancellationSource;
 
     private ScriptTaskFlowExecutor()
-        : this(GameControlLeaseCoordinator.Instance)
+        : this(
+            GameControlLeaseCoordinator.Instance,
+            isRuntimeLoggingEnabled: null,
+            errorLogUploadService: TencentClsErrorLogUploadService.Instance)
     {
     }
 
-    internal ScriptTaskFlowExecutor(GameControlLeaseCoordinator gameControlLeaseCoordinator, Func<bool>? isRuntimeLoggingEnabled = null)
+    internal ScriptTaskFlowExecutor(
+        GameControlLeaseCoordinator gameControlLeaseCoordinator,
+        Func<bool>? isRuntimeLoggingEnabled = null,
+        IErrorLogUploadService? errorLogUploadService = null)
     {
         _isRuntimeLoggingEnabled = isRuntimeLoggingEnabled ?? (() => ConfigurationService.Instance.Current.RuntimeLoggingEnabled);
+        _errorLogUploadService = errorLogUploadService ?? NullErrorLogUploadService.Instance;
         _scriptTaskFlowService = ScriptTaskFlowService.Instance;
         _handlerRegistry = ScriptInstructionHandlerRegistry.Instance;
         _gameControlLeaseCoordinator = gameControlLeaseCoordinator ??
@@ -255,7 +263,30 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
             };
             if (observation is not null)
             {
-                executionSession.RuntimeLogger.ArchiveFailure(observation, failure, progress, ex);
+                var archived = executionSession.RuntimeLogger.ArchiveFailure(observation, failure, progress, ex);
+                if (archived is not null && !options.SuppressStandaloneErrorUpload)
+                {
+                    var exceptionType = ex.GetBaseException().GetType().Name;
+                    var metadata = new Dictionary<string, string>(StringComparer.Ordinal)
+                    {
+                        ["step_index"] = failure.StepIndex.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        ["command_type"] = failure.CommandType,
+                        ["checkpoint"] = failure.Checkpoint,
+                        ["attempt"] = failure.Attempt.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        ["exception_type"] = exceptionType
+                    };
+
+                    _errorLogUploadService.QueueUpload(new ErrorLogUploadRequest
+                    {
+                        Source = ErrorLogUploadSource.ScriptFailure,
+                        OccurredAt = DateTimeOffset.UtcNow,
+                        FingerprintKey = $"script|{failure.CommandType}|{failure.Checkpoint}|{exceptionType}",
+                        Message = failure.Message,
+                        LogText = archived.LogText,
+                        ObservationImagePath = archived.ObservationImagePath,
+                        Metadata = metadata
+                    });
+                }
             }
 
             return new ScriptExecutionResult

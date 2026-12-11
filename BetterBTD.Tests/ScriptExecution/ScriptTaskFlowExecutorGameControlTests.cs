@@ -268,6 +268,80 @@ public sealed class ScriptTaskFlowExecutorGameControlTests
         Assert.Equal("In-memory only", entry.Message);
     }
 
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public async Task ExecuteAsync_ScriptFailureUploadRespectsSuppressStandaloneFlag(
+        bool suppressStandaloneErrorUpload,
+        int expectedUploads)
+    {
+        var uploaded = new List<ErrorLogUploadRequest>();
+        var uploader = new RecordingUploadService(uploaded.Add);
+        var instruction = new ScriptInstructionDocument
+        {
+            CommandType = ScriptCommandType.Wait.ToString(),
+            WaitMode = WaitModeType.CoordinateColor.ToString(),
+            WaitColorHex = "invalid-color"
+        };
+        var taskFlow = ScriptTaskFlowService.Instance.Build(new ScriptDocument { Instructions = [instruction] });
+        var result = await new ScriptTaskFlowExecutor(
+            new GameControlLeaseCoordinator(),
+            isRuntimeLoggingEnabled: () => true,
+            errorLogUploadService: uploader).ExecuteAsync(
+            taskFlow,
+            new ScriptExecutionOptions
+            {
+                RequireCaptureService = true,
+                RequireTargetWindow = false,
+                SuppressStandaloneErrorUpload = suppressStandaloneErrorUpload,
+                RuntimeServices = new ScriptExecutionRuntimeServices
+                {
+                    Capture = new NullScriptCaptureService(),
+                    Input = new RecordingScriptInputService(),
+                    GameStageState = new QueueGameStageStateService([])
+                }
+            });
+
+        try
+        {
+            Assert.Equal(ScriptExecutionStatus.Failed, result.Status);
+            Assert.Equal(expectedUploads, uploaded.Count);
+            if (expectedUploads == 1)
+            {
+                Assert.Equal(ErrorLogUploadSource.ScriptFailure, uploaded[0].Source);
+                Assert.Contains("Checkpoint: WaitColorHex", uploaded[0].LogText);
+            }
+        }
+        finally
+        {
+            var artifactDir = result.Failure?.ArtifactDirectory;
+            if (!string.IsNullOrWhiteSpace(artifactDir) && Directory.Exists(artifactDir))
+            {
+                Directory.Delete(artifactDir, recursive: true);
+            }
+
+            var runtimeLogPath = result.FinalProgress?.RuntimeLogFilePath;
+            if (!string.IsNullOrWhiteSpace(runtimeLogPath) && File.Exists(runtimeLogPath))
+            {
+                File.Delete(runtimeLogPath);
+            }
+        }
+    }
+
+    private sealed class RecordingUploadService(Action<ErrorLogUploadRequest> onQueue) : IErrorLogUploadService
+    {
+        public void QueueUpload(ErrorLogUploadRequest request) => onQueue(request);
+
+        public Task<bool> UploadAsync(ErrorLogUploadRequest request, CancellationToken cancellationToken = default)
+            => Task.FromResult(true);
+
+        public Task FlushAsync(TimeSpan timeout) => Task.CompletedTask;
+
+        public void SetTestApiMode(bool enabled)
+        {
+        }
+    }
+
     private static Task<ScriptExecutionResult> ExecuteSingleInstructionAsync(
         ScriptInstructionDocument instruction,
         IScriptCaptureService capture,

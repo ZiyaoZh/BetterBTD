@@ -130,6 +130,74 @@ public sealed class AutoTaskFailureArtifactServiceTests
         }
     }
 
+    [Fact]
+    public async Task WriteAsync_NestedScriptFailure_QueuesSingleMergedErrorUploadWithObservation()
+    {
+        var userRoot = CreateTemporaryDirectory();
+        var directory = Directory.CreateDirectory(Path.Combine(userRoot, "script")).FullName;
+        var uploader = new RecordingErrorLogUploadService();
+        var service = new AutoTaskFailureArtifactService(
+            userRoot,
+            TimeProvider.System,
+            errorLogUploadService: uploader);
+        var result = CreateFailedResult(new ScriptExecutionResult
+        {
+            Status = ScriptExecutionStatus.Failed,
+            ExecutedStepCount = 2,
+            LastCompletedStepIndex = 1,
+            Failure = new ScriptExecutionFailureDetails
+            {
+                ArtifactDirectory = directory,
+                CommandType = "PlaceMonkey",
+                Checkpoint = "WaitPlacement"
+            }
+        });
+
+        try
+        {
+            var scriptLogPath = Path.Combine(directory, "script.log");
+            var imagePath = Path.Combine(directory, "observation.png");
+            await File.WriteAllTextAsync(scriptLogPath, "Script: C:\\Users\\Alice\\demo.json\nStepIndex: 2");
+            using var frame = CreateTestFrame();
+            Assert.True(Cv2.ImWrite(imagePath, frame));
+
+            await service.WriteAsync(result);
+
+            var request = Assert.Single(uploader.Requests);
+            Assert.Equal(ErrorLogUploadSource.AutoTaskFailure, request.Source);
+            Assert.Equal(imagePath, request.ObservationImagePath);
+            Assert.Contains("=== task.log ===", request.LogText);
+            Assert.Contains("=== script.log ===", request.LogText);
+            Assert.Contains("StepIndex: 2", request.LogText);
+            Assert.NotNull(request.Metadata);
+            Assert.Equal("true", request.Metadata["has_nested_script_failure"]);
+            Assert.Equal("PlaceMonkey", request.Metadata["script_command"]);
+        }
+        finally
+        {
+            Directory.Delete(userRoot, recursive: true);
+        }
+    }
+
+    private sealed class RecordingErrorLogUploadService : IErrorLogUploadService
+    {
+        public List<ErrorLogUploadRequest> Requests { get; } = [];
+
+        public void QueueUpload(ErrorLogUploadRequest request) => Requests.Add(request);
+
+        public Task<bool> UploadAsync(ErrorLogUploadRequest request, CancellationToken cancellationToken = default)
+        {
+            Requests.Add(request);
+            return Task.FromResult(true);
+        }
+
+        public Task FlushAsync(TimeSpan timeout) => Task.CompletedTask;
+
+        public void SetTestApiMode(bool enabled)
+        {
+        }
+    }
+
     private static AutoTaskExecutionResult CreateFailedResult(ScriptExecutionResult? scriptFailure = null)
     {
         return new AutoTaskExecutionResult
