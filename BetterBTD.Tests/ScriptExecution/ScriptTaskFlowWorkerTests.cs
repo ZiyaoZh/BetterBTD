@@ -95,6 +95,8 @@ public sealed class ScriptTaskFlowWorkerTests
             Guid.NewGuid(),
             7,
             new ScriptWorkerStartRequest("duplicate.json", CreateOptions())));
+        await engine.WaitForExecutionStartedAsync(timeout.Token);
+        await WaitUntilAsync(() => worker.ProcessedCommandCount >= 4);
         engine.Complete(ScriptExecutionStatus.Completed);
 
         _ = await ReadUntilAsync(events, ScriptWorkerEventKind.Completed);
@@ -215,7 +217,9 @@ public sealed class ScriptTaskFlowWorkerTests
 
     private sealed class ControllableExecutionEngine : IScriptTaskFlowExecutionEngine
     {
-        private TaskCompletionSource<ScriptExecutionResult> _completionSource = CreateCompletionSource();
+        private readonly object _syncRoot = new();
+        private readonly TaskCompletionSource _executionStartedSource = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private TaskCompletionSource<ScriptExecutionResult>? _completionSource;
         private CancellationTokenRegistration _cancellationRegistration;
 
         public bool IsRunning { get; private set; }
@@ -234,12 +238,20 @@ public sealed class ScriptTaskFlowWorkerTests
 
         public event EventHandler<ScriptExecutionProgressSnapshot>? ProgressChanged;
 
+        public Task WaitForExecutionStartedAsync(CancellationToken cancellationToken = default)
+        {
+            return _executionStartedSource.Task.WaitAsync(cancellationToken);
+        }
+
         public bool RequestPause()
         {
-            RequestPauseCallCount++;
-            if (!IsRunning)
+            lock (_syncRoot)
             {
-                return false;
+                RequestPauseCallCount++;
+                if (!IsRunning)
+                {
+                    return false;
+                }
             }
 
             Publish(ScriptExecutionRunState.PauseRequested, "PauseRequested");
@@ -249,9 +261,12 @@ public sealed class ScriptTaskFlowWorkerTests
 
         public bool Resume()
         {
-            if (!IsRunning)
+            lock (_syncRoot)
             {
-                return false;
+                if (!IsRunning)
+                {
+                    return false;
+                }
             }
 
             Publish(ScriptExecutionRunState.Running, "Resumed");
@@ -260,10 +275,13 @@ public sealed class ScriptTaskFlowWorkerTests
 
         public bool RequestStop()
         {
-            RequestStopCallCount++;
-            if (!IsRunning)
+            lock (_syncRoot)
             {
-                return false;
+                RequestStopCallCount++;
+                if (!IsRunning)
+                {
+                    return false;
+                }
             }
 
             Complete(ScriptExecutionStatus.Cancelled);
@@ -275,25 +293,53 @@ public sealed class ScriptTaskFlowWorkerTests
             ScriptExecutionOptions? options = null,
             CancellationToken cancellationToken = default)
         {
-            ExecuteCallCount++;
-            CapturedGameControlOwnerId = GameControlLeaseContext.CurrentOwnerId;
-            CapturedInputContext = GameInputArbiterContext.Current;
-            IsRunning = true;
-            _completionSource = CreateCompletionSource();
-            _cancellationRegistration = cancellationToken.Register(
+            TaskCompletionSource<ScriptExecutionResult> completionSource;
+            lock (_syncRoot)
+            {
+                ExecuteCallCount++;
+                CapturedGameControlOwnerId = GameControlLeaseContext.CurrentOwnerId;
+                CapturedInputContext = GameInputArbiterContext.Current;
+                IsRunning = true;
+                completionSource = CreateCompletionSource();
+                _completionSource = completionSource;
+            }
+
+            var registration = cancellationToken.Register(
                 () => Complete(ScriptExecutionStatus.Cancelled));
+            lock (_syncRoot)
+            {
+                if (!IsRunning)
+                {
+                    registration.Dispose();
+                }
+                else
+                {
+                    _cancellationRegistration = registration;
+                }
+            }
+
+            _executionStartedSource.TrySetResult();
             if (CompleteSynchronously)
             {
                 Complete(ScriptExecutionStatus.Completed);
             }
 
-            return _completionSource.Task;
+            return completionSource.Task;
         }
 
         public void Complete(ScriptExecutionStatus status)
         {
-            IsRunning = false;
-            _completionSource.TrySetResult(new ScriptExecutionResult
+            TaskCompletionSource<ScriptExecutionResult>? completionSource;
+            CancellationTokenRegistration registration;
+            lock (_syncRoot)
+            {
+                IsRunning = false;
+                completionSource = _completionSource;
+                registration = _cancellationRegistration;
+                _cancellationRegistration = default;
+            }
+
+            completionSource?.TrySetResult(new ScriptExecutionResult
             {
                 Status = status,
                 ExecutedStepCount = 1,
@@ -312,7 +358,7 @@ public sealed class ScriptTaskFlowWorkerTests
                     Message = status.ToString()
                 }
             });
-            _cancellationRegistration.Dispose();
+            registration.Dispose();
         }
 
         private void Publish(ScriptExecutionRunState runState, string checkpoint)

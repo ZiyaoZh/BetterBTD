@@ -30,6 +30,7 @@ public sealed class ScriptTaskFlowWorker : IScriptTaskFlowWorker
     private Task? _executionTask;
     private ScriptExecutionResult? _lastResult;
     private long? _pendingCancelRequestSequence;
+    private long _processedCommandCount;
 
     private ScriptTaskFlowWorker()
         : this(ScriptTaskFlowExecutor.Instance, TimeProvider.System)
@@ -88,6 +89,8 @@ public sealed class ScriptTaskFlowWorker : IScriptTaskFlowWorker
             }
         }
     }
+
+    internal long ProcessedCommandCount => Interlocked.Read(ref _processedCommandCount);
 
     public bool TryPostCommand(ScriptWorkerCommand command)
     {
@@ -180,6 +183,10 @@ public sealed class ScriptTaskFlowWorker : IScriptTaskFlowWorker
                 catch (Exception ex)
                 {
                     PublishCommandDiagnostic(command, ex);
+                }
+                finally
+                {
+                    Interlocked.Increment(ref _processedCommandCount);
                 }
             }
         }
