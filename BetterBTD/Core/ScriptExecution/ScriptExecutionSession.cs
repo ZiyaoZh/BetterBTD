@@ -11,9 +11,9 @@ public sealed class ScriptExecutionSession
 
     private ScriptExecutionRunState _runState = ScriptExecutionRunState.Idle;
 
-    public ScriptExecutionSession(string sourceFilePath)
+    public ScriptExecutionSession(string sourceFilePath, bool enableFileLogging = true)
     {
-        _runtimeLogger = new ScriptExecutionRuntimeLogger(sourceFilePath);
+        _runtimeLogger = new ScriptExecutionRuntimeLogger(sourceFilePath, enableFileLogging);
         _progressSnapshot = new ScriptExecutionProgressSnapshot
         {
             SourceFilePath = sourceFilePath ?? string.Empty,

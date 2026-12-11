@@ -11,7 +11,7 @@ public sealed class AppConfiguration
 
     public int CaptureIntervalMs { get; set; } = 50;
 
-    public bool DebugModeEnabled { get; set; }
+    public bool RuntimeLoggingEnabled { get; set; } = true;
 
     public bool AutoFixWin11BitBlt { get; set; }
 

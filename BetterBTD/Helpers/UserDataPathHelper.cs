@@ -8,6 +8,11 @@ internal static class UserDataPathHelper
         Path.Combine(AppContext.BaseDirectory, "User"),
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BetterBTD", "User")));
 
+    public static string GetUserDataPath(params string[] relativeSegments)
+    {
+        return CombinePath(DefaultUserRootDirectory.Value, relativeSegments);
+    }
+
     public static string ResolveUserDataDirectory(params string[] relativeSegments)
     {
         return ResolveDirectory(DefaultUserRootDirectory.Value, relativeSegments);

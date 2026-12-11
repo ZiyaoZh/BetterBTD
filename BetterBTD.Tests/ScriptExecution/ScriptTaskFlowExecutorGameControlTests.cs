@@ -196,7 +196,7 @@ public sealed class ScriptTaskFlowExecutorGameControlTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task DebugArchive_UsesScriptScopeAndIgnoresFramesFromParent(bool debugEnabled)
+    public async Task RuntimeLoggingArchive_UsesScriptScopeAndIgnoresFramesFromParent(bool runtimeLoggingEnabled)
     {
         using var parent = ExecutionObservationScope.Begin(enabled: true, isolated: true);
         Assert.NotNull(parent);
@@ -209,18 +209,22 @@ public sealed class ScriptTaskFlowExecutorGameControlTests
             WaitMode = WaitModeType.CoordinateColor.ToString(),
             WaitColorHex = "invalid-color"
         };
-        var result = await ExecuteSingleInstructionAsync(instruction, new NullScriptCaptureService(), debugEnabled);
+        var result = await ExecuteSingleInstructionAsync(instruction, new NullScriptCaptureService(), runtimeLoggingEnabled);
 
         Assert.Equal(ScriptExecutionStatus.Failed, result.Status);
         var failure = Assert.IsType<ScriptExecutionFailureDetails>(result.Failure);
+        var finalProgress = Assert.IsType<ScriptExecutionProgressSnapshot>(result.FinalProgress);
         Assert.Same(parent, ExecutionObservationScope.Current);
         Assert.Equal(42L, parent.GetEvidence()?.Sequence);
-        if (!debugEnabled)
+        if (!runtimeLoggingEnabled)
         {
             Assert.Null(failure.ArtifactDirectory);
+            Assert.Equal(string.Empty, finalProgress.RuntimeLogFilePath);
             return;
         }
 
+        Assert.False(string.IsNullOrWhiteSpace(finalProgress.RuntimeLogFilePath));
+        Assert.True(File.Exists(finalProgress.RuntimeLogFilePath));
         var directory = Assert.IsType<string>(failure.ArtifactDirectory);
         var logPath = Path.Combine(directory, "script.log");
         try
@@ -233,18 +237,44 @@ public sealed class ScriptTaskFlowExecutorGameControlTests
         }
         finally
         {
-            File.Delete(logPath);
-            Directory.Delete(directory);
+            if (File.Exists(logPath))
+            {
+                File.Delete(logPath);
+            }
+
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory);
+            }
+
+            if (File.Exists(finalProgress.RuntimeLogFilePath))
+            {
+                File.Delete(finalProgress.RuntimeLogFilePath);
+            }
         }
+    }
+
+    [Fact]
+    public void RuntimeLogger_WhenFileLoggingDisabled_EmitsEntriesWithoutWritingFile()
+    {
+        var entries = new List<ScriptExecutionRuntimeLogEntry>();
+        using var logger = new ScriptExecutionRuntimeLogger("demo.json", enableFileLogging: false);
+        logger.EntryAdded += (_, entry) => entries.Add(entry);
+
+        logger.Info(ScriptExecutionRuntimeLogCategory.Session, "In-memory only");
+
+        Assert.Equal(string.Empty, logger.FilePath);
+        var entry = Assert.Single(entries);
+        Assert.Equal("In-memory only", entry.Message);
     }
 
     private static Task<ScriptExecutionResult> ExecuteSingleInstructionAsync(
         ScriptInstructionDocument instruction,
         IScriptCaptureService capture,
-        bool debugEnabled = false)
+        bool runtimeLoggingEnabled = false)
     {
         var taskFlow = ScriptTaskFlowService.Instance.Build(new ScriptDocument { Instructions = [instruction] });
-        return new ScriptTaskFlowExecutor(new GameControlLeaseCoordinator(), () => debugEnabled).ExecuteAsync(
+        return new ScriptTaskFlowExecutor(new GameControlLeaseCoordinator(), () => runtimeLoggingEnabled).ExecuteAsync(
             taskFlow,
             new ScriptExecutionOptions
             {

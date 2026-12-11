@@ -254,7 +254,7 @@
   <p>在“设置 → 自动任务设置”中调整连续导航失败阈值和卡死时间。达到阈值时任务停止，可在运行窗口查看最后一次观察和失败日志。</p>
   <h3 id="backup">日志与备份</h3>
   <p>默认用户数据在安装目录的 <code>User\</code>；安装目录不可写时使用 <code>%LocalAppData%\BetterBTD\User\</code>。迁移后持续使用备用目录，原文件保留，已有备用数据不会被旧文件覆盖。</p>
-  <ul><li>应用配置：<code>%LocalAppData%\BetterBTD\appsettings.json</code>。</li><li>脚本与绑定：实际用户目录下的 <code>MyScripts\</code>。</li><li>自动任务异常：从运行窗口打开现场目录，查看 <code>task.log</code>。开启调试模式且失败步骤有有效观察时，目录中还会保存识别帧 <code>observation.png</code>。主动停止不会创建此错误目录。</li></ul>
+  <ul><li>应用配置：<code>%LocalAppData%\BetterBTD\appsettings.json</code>。</li><li>脚本与绑定：实际用户目录下的 <code>MyScripts\</code>。</li><li>运行日志与异常现场：默认在「设置 → 软件设置 → 运行日志」中开启，记录捕获、脚本与自动任务文本日志，并在自动任务/脚本异常且有有效观察时保存识别帧 <code>observation.png</code>。展开设置项可浏览最近日志、打开所在文件夹或清理日志；关闭运行日志或主动停止任务不会创建错误目录。</li></ul>
   <p>退出程序后备份整个实际 <code>User</code> 目录及应用配置。反馈问题时附程序版本、BTD6 版本、语言、分辨率、捕获模式、复现步骤与日志，前往 <a href="https://github.com/ZiyaoZh/BetterBTD/issues">GitHub Issues</a>。</p>
 </section>
 <section id="sources">

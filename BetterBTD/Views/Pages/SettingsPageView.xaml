@@ -59,24 +59,196 @@
             </ui:CardControl.Header>
         </ui:CardControl>
 
-        <ui:CardControl Margin="0,0,0,12" Icon="{ui:SymbolIcon Bug24}" IsEnabled="{Binding CanEditSharedSettings}">
-            <ui:CardControl.Header>
+        <ui:CardExpander Margin="0,0,0,12"
+                         ContentPadding="0"
+                         Icon="{ui:SymbolIcon Document24}"
+                         IsExpanded="{Binding IsRuntimeLogsExpanded, Mode=TwoWay}">
+            <ui:CardExpander.Header>
                 <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <StackPanel>
-                        <ui:TextBlock FontWeight="SemiBold" Text="{Binding DebugModeTitle}" TextWrapping="Wrap" />
-                        <ui:TextBlock Foreground="{ui:ThemeResource TextFillColorTertiaryBrush}"
-                                      Text="{Binding DebugModeSubtitle}" TextWrapping="Wrap" />
-                    </StackPanel>
-                    <ui:ToggleSwitch Grid.Column="1" Margin="12,0,36,0" VerticalAlignment="Center"
-                                     AutomationProperties.Name="{Binding DebugModeTitle}"
-                                     IsChecked="{Binding DebugModeEnabled, Mode=TwoWay}" />
+                    <ui:TextBlock Grid.Row="0"
+                                  Grid.Column="0"
+                                  FontWeight="SemiBold"
+                                  Text="{Binding RuntimeLoggingTitle}"
+                                  TextWrapping="Wrap" />
+                    <ui:TextBlock Grid.Row="1"
+                                  Grid.Column="0"
+                                  Foreground="{ui:ThemeResource TextFillColorTertiaryBrush}"
+                                  Text="{Binding RuntimeLoggingSubtitle}"
+                                  TextWrapping="Wrap" />
+                    <ui:ToggleSwitch Grid.Row="0"
+                                     Grid.RowSpan="2"
+                                     Grid.Column="1"
+                                     Margin="12,0,20,0"
+                                     VerticalAlignment="Center"
+                                     AutomationProperties.Name="{Binding RuntimeLoggingTitle}"
+                                     IsEnabled="{Binding CanEditSharedSettings}"
+                                     IsChecked="{Binding RuntimeLoggingEnabled, Mode=TwoWay}" />
                 </Grid>
-            </ui:CardControl.Header>
-        </ui:CardControl>
+            </ui:CardExpander.Header>
+
+            <StackPanel>
+                <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+                <Grid Margin="16,14,16,12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Row="0" Grid.Column="0" Margin="0,0,12,0" VerticalAlignment="Center">
+                        <ui:TextBlock FontWeight="SemiBold"
+                                      Text="{Binding RuntimeLogSummaryText}"
+                                      TextWrapping="Wrap" />
+                        <ui:TextBlock Margin="0,2,0,0"
+                                      Foreground="{ui:ThemeResource TextFillColorTertiaryBrush}"
+                                      Text="{Binding RuntimeLogDirectoryText}"
+                                      TextTrimming="CharacterEllipsis"
+                                      ToolTip="{Binding RuntimeLogDirectoryPath}" />
+                    </StackPanel>
+
+                    <WrapPanel Grid.Row="0" Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                        <ui:Button Margin="0,0,8,0"
+                                   Appearance="Secondary"
+                                   Command="{Binding OpenRuntimeLogDirectoryCommand}"
+                                   Content="{Binding OpenRuntimeLogFolderText}"
+                                   Icon="{ui:SymbolIcon FolderOpen24}" />
+                        <ui:Button Margin="0,0,8,0"
+                                   Appearance="Secondary"
+                                   Command="{Binding ClearRuntimeLogsCommand}"
+                                   Content="{Binding ClearRuntimeLogsText}"
+                                   Icon="{ui:SymbolIcon Delete24}" />
+                        <ui:Button Width="36"
+                                   Height="32"
+                                   Padding="4"
+                                   Appearance="Secondary"
+                                   Command="{Binding RefreshRuntimeLogsCommand}"
+                                   Icon="{ui:SymbolIcon ArrowCounterclockwise24}"
+                                   ToolTip="{Binding RefreshRuntimeLogsText}" />
+                    </WrapPanel>
+
+                    <ui:TextBlock Grid.Row="1"
+                                  Grid.Column="0"
+                                  Grid.ColumnSpan="2"
+                                  Margin="0,8,0,0"
+                                  Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                                  Text="{Binding RuntimeLogActionStatusText}"
+                                  TextWrapping="Wrap"
+                                  Visibility="{Binding HasRuntimeLogActionStatusText, Converter={StaticResource BoolToVisibilityConverter}}" />
+                </Grid>
+
+                <Separator Margin="-18,0" BorderThickness="0,1,0,0" />
+                <StackPanel Margin="16,12,16,16">
+                    <ui:TextBlock Margin="0,0,0,8"
+                                  FontWeight="SemiBold"
+                                  Text="{Binding RecentRuntimeLogsTitle}" />
+
+                    <ui:TextBlock Foreground="{ui:ThemeResource TextFillColorTertiaryBrush}"
+                                  Text="{Binding RecentRuntimeLogsEmptyText}"
+                                  TextWrapping="Wrap"
+                                  Visibility="{Binding HasRecentRuntimeLogs, Converter={StaticResource BooleanToVisibilityRevertConverter}}" />
+
+                    <ScrollViewer MaxHeight="280"
+                                  HorizontalScrollBarVisibility="Disabled"
+                                  VerticalScrollBarVisibility="Auto"
+                                  Visibility="{Binding HasRecentRuntimeLogs, Converter={StaticResource BoolToVisibilityConverter}}">
+                        <ItemsControl ItemsSource="{Binding RecentRuntimeLogs}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Margin="0,0,0,8"
+                                            Padding="12,10"
+                                            Background="{ui:ThemeResource CardBackgroundFillColorSecondaryBrush}"
+                                            BorderBrush="{ui:ThemeResource CardStrokeColorDefaultBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0" Margin="0,0,12,0" VerticalAlignment="Center">
+                                                <WrapPanel VerticalAlignment="Center" Orientation="Horizontal">
+                                                    <Border Margin="0,0,6,2"
+                                                            Padding="6,2"
+                                                            Background="{ui:ThemeResource ControlFillColorSecondaryBrush}"
+                                                            BorderBrush="{ui:ThemeResource ControlStrokeColorSecondaryBrush}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="4">
+                                                        <ui:TextBlock FontSize="11"
+                                                                      FontWeight="SemiBold"
+                                                                      Text="{Binding CategoryText}" />
+                                                    </Border>
+                                                    <Border Margin="0,0,8,2"
+                                                            Padding="6,2"
+                                                            Background="{ui:ThemeResource ControlFillColorSecondaryBrush}"
+                                                            BorderBrush="{ui:ThemeResource ControlStrokeColorSecondaryBrush}"
+                                                            BorderThickness="1"
+                                                            CornerRadius="4"
+                                                            Visibility="{Binding HasObservationImage, Converter={StaticResource BoolToVisibilityConverter}}">
+                                                        <ui:TextBlock FontSize="11"
+                                                                      Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                                                                      Text="{Binding ObservationBadgeText}" />
+                                                    </Border>
+                                                    <ui:TextBlock Margin="0,0,8,2"
+                                                                  VerticalAlignment="Center"
+                                                                  FontSize="12"
+                                                                  Foreground="{ui:ThemeResource TextFillColorSecondaryBrush}"
+                                                                  Text="{Binding TimestampText}" />
+                                                    <ui:TextBlock Margin="0,0,0,2"
+                                                                  VerticalAlignment="Center"
+                                                                  FontSize="12"
+                                                                  Foreground="{ui:ThemeResource TextFillColorTertiaryBrush}"
+                                                                  Text="{Binding SizeText}" />
+                                                </WrapPanel>
+                                                <ui:TextBlock Margin="0,4,0,0"
+                                                              FontWeight="Medium"
+                                                              Text="{Binding DisplayName}"
+                                                              TextTrimming="CharacterEllipsis"
+                                                              ToolTip="{Binding FullPathToolTip}" />
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Orientation="Horizontal">
+                                                <ui:Button Margin="0,0,6,0"
+                                                           Padding="10,5"
+                                                           Appearance="Secondary"
+                                                           Command="{Binding DataContext.OpenRuntimeLogFileCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                           CommandParameter="{Binding}"
+                                                           Content="{Binding OpenLogFileText}" />
+                                                <ui:Button Margin="0,0,6,0"
+                                                           Padding="10,5"
+                                                           Appearance="Secondary"
+                                                           Command="{Binding DataContext.OpenRuntimeLogObservationCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                           CommandParameter="{Binding}"
+                                                           Content="{Binding OpenObservationText}"
+                                                           Icon="{ui:SymbolIcon Image24}"
+                                                           Visibility="{Binding HasObservationImage, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                                <ui:Button Padding="10,5"
+                                                           Appearance="Secondary"
+                                                           Command="{Binding DataContext.OpenRuntimeLogContainingFolderCommand, RelativeSource={RelativeSource AncestorType=Page}}"
+                                                           CommandParameter="{Binding}"
+                                                           Content="{Binding OpenContainingFolderText}"
+                                                           Icon="{ui:SymbolIcon FolderOpen24}" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </StackPanel>
+            </StackPanel>
+        </ui:CardExpander>
 
         <ui:TextBlock Margin="0,0,0,8" FontWeight="SemiBold" Text="{Binding GameSettingsTitle}" />
 

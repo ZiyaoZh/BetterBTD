@@ -1,4 +1,5 @@
 using BetterBTD.Models;
+using BetterBTD.Services.Settings;
 using OpenCvSharp;
 
 namespace BetterBTD.Services.Diagnostics;
@@ -24,11 +25,18 @@ public sealed class GameCaptureDiagnosticsService : IDisposable
 
     private readonly object _syncRoot = new();
     private readonly Timer _watchdogTimer;
+    private readonly Func<bool> _isRuntimeLoggingEnabled;
+    private readonly Func<string, string> _logFilePathFactory;
+    private readonly bool _subscribedToConfiguration;
 
     private DiagnosticsFileLogWriter? _writer;
     private bool _sessionActive;
+    private string _currentSessionName = string.Empty;
     private string _currentWindowTitle = string.Empty;
     private nint _currentWindowHandle;
+    private string _currentCaptureModeName = string.Empty;
+    private int _currentCaptureIntervalMs;
+    private bool _currentAutoFixWin11BitBlt;
     private long _publishedFrameCount;
     private long _servedFrameCount;
     private long _failedFrameRequestCount;
@@ -48,7 +56,25 @@ public sealed class GameCaptureDiagnosticsService : IDisposable
     private int _lastWatchdogBucket;
 
     private GameCaptureDiagnosticsService()
+        : this(
+            () => ConfigurationService.Instance.Current.RuntimeLoggingEnabled,
+            subscribeToConfiguration: true)
     {
+    }
+
+    internal GameCaptureDiagnosticsService(
+        Func<bool> isRuntimeLoggingEnabled,
+        bool subscribeToConfiguration = false,
+        Func<string, string>? logFilePathFactory = null)
+    {
+        _isRuntimeLoggingEnabled = isRuntimeLoggingEnabled ?? throw new ArgumentNullException(nameof(isRuntimeLoggingEnabled));
+        _logFilePathFactory = logFilePathFactory ?? (sessionName => DiagnosticsLogFilePathFactory.CreateDatedLogFilePath("Capture", sessionName));
+        _subscribedToConfiguration = subscribeToConfiguration;
+        if (_subscribedToConfiguration)
+        {
+            ConfigurationService.Instance.ConfigurationSaved += OnConfigurationSaved;
+        }
+
         _watchdogTimer = new Timer(OnWatchdogTimerTick, null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
     }
 
@@ -87,21 +113,57 @@ public sealed class GameCaptureDiagnosticsService : IDisposable
         ArgumentNullException.ThrowIfNull(options);
 
         var sessionName = BuildSessionName(windowInfo, options);
-        var filePath = DiagnosticsLogFilePathFactory.CreateDatedLogFilePath("Capture", sessionName);
-        var writer = new DiagnosticsFileLogWriter(filePath);
+        DiagnosticsFileLogWriter? writer = null;
+        if (_isRuntimeLoggingEnabled())
+        {
+            var filePath = _logFilePathFactory(sessionName);
+            writer = new DiagnosticsFileLogWriter(filePath);
+        }
 
         lock (_syncRoot)
         {
             DisposeWriterUnderLock();
             _writer = writer;
             _sessionActive = true;
+            _currentSessionName = sessionName;
             _currentWindowTitle = windowInfo.Title ?? string.Empty;
             _currentWindowHandle = windowInfo.Handle;
+            _currentCaptureModeName = options.CaptureModeName;
+            _currentCaptureIntervalMs = options.CaptureIntervalMs;
+            _currentAutoFixWin11BitBlt = options.AutoFixWin11BitBlt;
             ResetSessionStateUnderLock();
 
+            _writer?.Info(
+                "Session",
+                $"Capture diagnostics started | window='{_currentWindowTitle}' | handle=0x{_currentWindowHandle:X} | mode={_currentCaptureModeName} | interval={_currentCaptureIntervalMs} ms | autoFixWin11BitBlt={_currentAutoFixWin11BitBlt}.");
+        }
+    }
+
+    internal void ApplyRuntimeLoggingSetting(bool enabled)
+    {
+        lock (_syncRoot)
+        {
+            if (!enabled)
+            {
+                if (_writer is not null)
+                {
+                    _writer.Info("Session", "Capture diagnostics paused | reason=Runtime logging disabled.");
+                    DisposeWriterUnderLock();
+                }
+
+                return;
+            }
+
+            if (!_sessionActive || _writer is not null || string.IsNullOrWhiteSpace(_currentSessionName))
+            {
+                return;
+            }
+
+            var filePath = _logFilePathFactory(_currentSessionName);
+            _writer = new DiagnosticsFileLogWriter(filePath);
             _writer.Info(
                 "Session",
-                $"Capture diagnostics started | window='{_currentWindowTitle}' | handle=0x{_currentWindowHandle:X} | mode={options.CaptureModeName} | interval={options.CaptureIntervalMs} ms | autoFixWin11BitBlt={options.AutoFixWin11BitBlt}.");
+                $"Capture diagnostics resumed | window='{_currentWindowTitle}' | handle=0x{_currentWindowHandle:X} | mode={_currentCaptureModeName} | interval={_currentCaptureIntervalMs} ms | autoFixWin11BitBlt={_currentAutoFixWin11BitBlt}.");
         }
     }
 
@@ -121,8 +183,12 @@ public sealed class GameCaptureDiagnosticsService : IDisposable
             _sessionActive = false;
             _captureAttemptInFlight = false;
             DisposeWriterUnderLock();
+            _currentSessionName = string.Empty;
             _currentWindowTitle = string.Empty;
             _currentWindowHandle = nint.Zero;
+            _currentCaptureModeName = string.Empty;
+            _currentCaptureIntervalMs = 0;
+            _currentAutoFixWin11BitBlt = false;
             ResetSessionStateUnderLock();
         }
     }
@@ -364,6 +430,11 @@ public sealed class GameCaptureDiagnosticsService : IDisposable
 
     public void Dispose()
     {
+        if (_subscribedToConfiguration)
+        {
+            ConfigurationService.Instance.ConfigurationSaved -= OnConfigurationSaved;
+        }
+
         lock (_syncRoot)
         {
             _sessionActive = false;
@@ -372,6 +443,11 @@ public sealed class GameCaptureDiagnosticsService : IDisposable
         }
 
         _watchdogTimer.Dispose();
+    }
+
+    private void OnConfigurationSaved(object? sender, AppConfiguration configuration)
+    {
+        ApplyRuntimeLoggingSetting(configuration.RuntimeLoggingEnabled);
     }
 
     private static string BuildSessionName(GameWindowInfo windowInfo, GameCaptureOptions options)

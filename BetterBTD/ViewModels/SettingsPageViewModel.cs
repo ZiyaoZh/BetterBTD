@@ -1,4 +1,7 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -6,19 +9,28 @@ using CommunityToolkit.Mvvm.Input;
 using BetterBTD.Models;
 using BetterBTD.Services;
 using BetterBTD.Services.ChildSession;
+using BetterBTD.Services.Diagnostics;
+using BetterBTD.Services.Shared;
 using BetterBTD.Services.Updates;
 using BetterBTD.Views.Windows;
 
 namespace BetterBTD.ViewModels;
 
-public sealed class SettingsPageViewModel : ObservableObject
+public sealed class SettingsPageViewModel : ObservableObject, IDisposable
 {
+    private const int MaxRecentRuntimeLogs = 15;
+
     private readonly ConfigurationService _configurationService;
     private readonly LocalizationService _localizationService;
     private readonly ThemeService _themeService;
     private readonly ApplicationUpdateService _applicationUpdateService;
+    private readonly RuntimeLogManagementService _runtimeLogManagementService;
+    private readonly Func<AppDialogRequest, AppDialogResult> _showDialog;
     private bool _isRefreshingSelections;
-    private bool _debugModeEnabled;
+    private bool _runtimeLoggingEnabled;
+    private bool _isRuntimeLogsExpanded;
+    private RuntimeLogOverview _runtimeLogOverview;
+    private string _runtimeLogActionStatusText = string.Empty;
 
     private LanguageOption? _selectedUiLanguage;
     private ThemeOption? _selectedTheme;
@@ -32,46 +44,125 @@ public sealed class SettingsPageViewModel : ObservableObject
     private int _autoTaskStuckUiTimeoutSeconds;
 
     public SettingsPageViewModel()
+        : this(
+            ConfigurationService.Instance,
+            LocalizationService.Instance,
+            ThemeService.Instance,
+            ApplicationUpdateService.Instance,
+            RuntimeLogManagementService.Instance,
+            AppDialogService.Instance.Show)
     {
-        _configurationService = ConfigurationService.Instance;
-        _localizationService = LocalizationService.Instance;
-        _themeService = ThemeService.Instance;
-        _applicationUpdateService = ApplicationUpdateService.Instance;
+    }
+
+    internal SettingsPageViewModel(
+        ConfigurationService configurationService,
+        LocalizationService localizationService,
+        ThemeService themeService,
+        ApplicationUpdateService applicationUpdateService,
+        RuntimeLogManagementService runtimeLogManagementService,
+        Func<AppDialogRequest, AppDialogResult> showDialog)
+    {
+        _configurationService = configurationService ?? throw new ArgumentNullException(nameof(configurationService));
+        _localizationService = localizationService ?? throw new ArgumentNullException(nameof(localizationService));
+        _themeService = themeService ?? throw new ArgumentNullException(nameof(themeService));
+        _applicationUpdateService = applicationUpdateService ?? throw new ArgumentNullException(nameof(applicationUpdateService));
+        _runtimeLogManagementService = runtimeLogManagementService ?? throw new ArgumentNullException(nameof(runtimeLogManagementService));
+        _showDialog = showDialog ?? throw new ArgumentNullException(nameof(showDialog));
+        _runtimeLogOverview = new RuntimeLogOverview
+        {
+            RootDirectory = _runtimeLogManagementService.LogsRootDirectory
+        };
 
         UiLanguageOptions = [];
         ThemeOptions = [];
+        RecentRuntimeLogs = [];
 
         OpenKeyBindingsWindowCommand = new RelayCommand(OpenKeyBindingsWindow);
         CheckUpdateCommand = new AsyncRelayCommand(CheckForUpdatesAsync);
         OpenAboutCommand = new RelayCommand(OpenAbout);
+        RefreshRuntimeLogsCommand = new RelayCommand(RefreshRuntimeLogs);
+        OpenRuntimeLogDirectoryCommand = new RelayCommand(OpenRuntimeLogDirectory);
+        ClearRuntimeLogsCommand = new RelayCommand(ClearRuntimeLogs, () => HasRuntimeLogFiles);
+        OpenRuntimeLogFileCommand = new RelayCommand<RuntimeLogListItem?>(OpenRuntimeLogFile);
+        OpenRuntimeLogObservationCommand = new RelayCommand<RuntimeLogListItem?>(OpenRuntimeLogObservation);
+        OpenRuntimeLogContainingFolderCommand = new RelayCommand<RuntimeLogListItem?>(OpenRuntimeLogContainingFolder);
 
         LoadFromConfiguration();
         RefreshOptionsAndSelections();
+        RefreshRuntimeLogs();
 
-        _localizationService.LanguageChanged += (_, _) =>
-        {
-            RefreshOptionsAndSelections();
-            RaiseLocalizedProperties();
-        };
+        _localizationService.LanguageChanged += OnLanguageChanged;
+    }
+
+    public void Dispose()
+    {
+        _localizationService.LanguageChanged -= OnLanguageChanged;
     }
 
     public ObservableCollection<LanguageOption> UiLanguageOptions { get; }
 
     public ObservableCollection<ThemeOption> ThemeOptions { get; }
 
+    public ObservableCollection<RuntimeLogListItem> RecentRuntimeLogs { get; }
+
     public bool CanEditSharedSettings => ChildSessionRuntimeState.CanPersistSharedData;
 
-    public bool DebugModeEnabled
+    public bool RuntimeLoggingEnabled
     {
-        get => _debugModeEnabled;
+        get => _runtimeLoggingEnabled;
         set
         {
-            if (CanEditSharedSettings && SetProperty(ref _debugModeEnabled, value))
+            if (CanEditSharedSettings && SetProperty(ref _runtimeLoggingEnabled, value))
             {
                 SaveCurrentConfiguration();
             }
         }
     }
+
+    public bool IsRuntimeLogsExpanded
+    {
+        get => _isRuntimeLogsExpanded;
+        set
+        {
+            if (SetProperty(ref _isRuntimeLogsExpanded, value) && value)
+            {
+                RefreshRuntimeLogs();
+            }
+        }
+    }
+
+    public bool HasRecentRuntimeLogs => RecentRuntimeLogs.Count > 0;
+
+    public bool HasRuntimeLogFiles => _runtimeLogOverview.TotalFileCount > 0;
+
+    public string RuntimeLogDirectoryPath => _runtimeLogOverview.RootDirectory;
+
+    public string RuntimeLogDirectoryText => string.Format(
+        CultureInfo.CurrentCulture,
+        _localizationService.T("Settings.RuntimeLogs.DirectoryFormat"),
+        _runtimeLogOverview.RootDirectory);
+
+    public string RuntimeLogSummaryText => _runtimeLogOverview.TotalFileCount > 0
+        ? string.Format(
+            CultureInfo.CurrentCulture,
+            _localizationService.T("Settings.RuntimeLogs.SummaryFormat"),
+            _runtimeLogOverview.TotalFileCount,
+            RuntimeLogManagementService.FormatByteSize(_runtimeLogOverview.TotalSizeBytes))
+        : _localizationService.T("Settings.RuntimeLogs.SummaryEmpty");
+
+    public string RuntimeLogActionStatusText
+    {
+        get => _runtimeLogActionStatusText;
+        private set
+        {
+            if (SetProperty(ref _runtimeLogActionStatusText, value))
+            {
+                OnPropertyChanged(nameof(HasRuntimeLogActionStatusText));
+            }
+        }
+    }
+
+    public bool HasRuntimeLogActionStatusText => !string.IsNullOrWhiteSpace(RuntimeLogActionStatusText);
 
     public LanguageOption? SelectedUiLanguage
     {
@@ -83,7 +174,7 @@ public sealed class SettingsPageViewModel : ObservableObject
                 return;
             }
 
-            if (!SetProperty(ref _selectedUiLanguage, value) || value is null)
+            if (!SetProperty(ref _selectedUiLanguage, value) || value is null || _isRefreshingSelections)
             {
                 return;
             }
@@ -103,7 +194,7 @@ public sealed class SettingsPageViewModel : ObservableObject
                 return;
             }
 
-            if (!SetProperty(ref _selectedTheme, value) || value is null)
+            if (!SetProperty(ref _selectedTheme, value) || value is null || _isRefreshingSelections)
             {
                 return;
             }
@@ -187,6 +278,18 @@ public sealed class SettingsPageViewModel : ObservableObject
 
     public IRelayCommand OpenAboutCommand { get; }
 
+    public IRelayCommand RefreshRuntimeLogsCommand { get; }
+
+    public IRelayCommand OpenRuntimeLogDirectoryCommand { get; }
+
+    public IRelayCommand ClearRuntimeLogsCommand { get; }
+
+    public IRelayCommand<RuntimeLogListItem?> OpenRuntimeLogFileCommand { get; }
+
+    public IRelayCommand<RuntimeLogListItem?> OpenRuntimeLogObservationCommand { get; }
+
+    public IRelayCommand<RuntimeLogListItem?> OpenRuntimeLogContainingFolderCommand { get; }
+
     public string SoftwareSettingsTitle => _localizationService.T("Settings.Section.Software");
     public string GameSettingsTitle => _localizationService.T("Settings.Section.Game");
     public string AutoTaskSettingsTitle => _localizationService.T("Settings.Section.AutoTasks");
@@ -237,8 +340,13 @@ public sealed class SettingsPageViewModel : ObservableObject
     public string UiLanguageSubtitle => _localizationService.T("Settings.UiLanguage.Subtitle");
 
     public string ThemeTitle => _localizationService.T("Settings.Theme.Title");
-    public string DebugModeTitle => _localizationService.T("Settings.DebugMode.Title");
-    public string DebugModeSubtitle => _localizationService.T("Settings.DebugMode.Subtitle");
+    public string RuntimeLoggingTitle => _localizationService.T("Settings.RuntimeLogs.Title");
+    public string RuntimeLoggingSubtitle => _localizationService.T("Settings.RuntimeLogs.Subtitle");
+    public string OpenRuntimeLogFolderText => _localizationService.T("Settings.RuntimeLogs.OpenFolder");
+    public string ClearRuntimeLogsText => _localizationService.T("Settings.RuntimeLogs.Clear");
+    public string RefreshRuntimeLogsText => _localizationService.T("Settings.RuntimeLogs.Refresh");
+    public string RecentRuntimeLogsTitle => _localizationService.T("Settings.RuntimeLogs.RecentTitle");
+    public string RecentRuntimeLogsEmptyText => _localizationService.T("Settings.RuntimeLogs.RecentEmpty");
     public string ThemeSubtitle => _localizationService.T("Settings.Theme.Subtitle");
 
     public string KeyboardMouseSimulationTitle => _localizationService.T("Settings.InputSimulation.Title");
@@ -335,7 +443,7 @@ public sealed class SettingsPageViewModel : ObservableObject
             CaptureModeName = current.CaptureModeName,
             CaptureIntervalMs = current.CaptureIntervalMs,
             AutoFixWin11BitBlt = current.AutoFixWin11BitBlt,
-            DebugModeEnabled = DebugModeEnabled,
+            RuntimeLoggingEnabled = RuntimeLoggingEnabled,
             LaunchGameWithCapturer = current.LaunchGameWithCapturer,
             GameInstallPath = current.GameInstallPath,
             LanguageCode = SelectedUiLanguage?.Code ?? "zh-CN",
@@ -375,7 +483,7 @@ public sealed class SettingsPageViewModel : ObservableObject
         var config = _configurationService.Current;
         _selectedKeyboardMouseSimulationMode = KeyboardMouseSimulationModeExtensions.Parse(config.KeyboardMouseSimulationModeName);
         _startHotkey = config.StartHotkey;
-        _debugModeEnabled = config.DebugModeEnabled;
+        _runtimeLoggingEnabled = config.RuntimeLoggingEnabled;
         _stopHotkey = config.StopHotkey;
         _gameStartHotkey = config.GameStartHotkey;
         _gameStopHotkey = config.GameStopHotkey;
@@ -428,8 +536,15 @@ public sealed class SettingsPageViewModel : ObservableObject
         OnPropertyChanged(nameof(UiLanguageTitle));
         OnPropertyChanged(nameof(UiLanguageSubtitle));
         OnPropertyChanged(nameof(ThemeTitle));
-        OnPropertyChanged(nameof(DebugModeTitle));
-        OnPropertyChanged(nameof(DebugModeSubtitle));
+        OnPropertyChanged(nameof(RuntimeLoggingTitle));
+        OnPropertyChanged(nameof(RuntimeLoggingSubtitle));
+        OnPropertyChanged(nameof(OpenRuntimeLogFolderText));
+        OnPropertyChanged(nameof(ClearRuntimeLogsText));
+        OnPropertyChanged(nameof(RefreshRuntimeLogsText));
+        OnPropertyChanged(nameof(RecentRuntimeLogsTitle));
+        OnPropertyChanged(nameof(RecentRuntimeLogsEmptyText));
+        OnPropertyChanged(nameof(RuntimeLogSummaryText));
+        OnPropertyChanged(nameof(RuntimeLogDirectoryText));
         OnPropertyChanged(nameof(ThemeSubtitle));
         OnPropertyChanged(nameof(KeyboardMouseSimulationTitle));
         OnPropertyChanged(nameof(KeyboardMouseSimulationSubtitle));
@@ -485,4 +600,216 @@ public sealed class SettingsPageViewModel : ObservableObject
             _ => _localizationService.T("Settings.InputSimulation.Standard.Status")
         };
     }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        RefreshOptionsAndSelections();
+        RebuildRuntimeLogPresentation();
+        RaiseLocalizedProperties();
+    }
+
+    private void RefreshRuntimeLogs()
+    {
+        _runtimeLogOverview = _runtimeLogManagementService.GetOverview(MaxRecentRuntimeLogs);
+        RebuildRuntimeLogPresentation();
+    }
+
+    private void RebuildRuntimeLogPresentation()
+    {
+        RecentRuntimeLogs.Clear();
+        foreach (var entry in _runtimeLogOverview.RecentEntries)
+        {
+            RecentRuntimeLogs.Add(new RuntimeLogListItem(
+                entry,
+                GetRuntimeLogCategoryText(entry.Category),
+                _localizationService.T("Settings.RuntimeLogs.HasObservationBadge"),
+                _localizationService.T("Settings.RuntimeLogs.OpenFile"),
+                _localizationService.T("Settings.RuntimeLogs.OpenObservation"),
+                _localizationService.T("Settings.RuntimeLogs.OpenContainingFolder")));
+        }
+
+        OnPropertyChanged(nameof(HasRecentRuntimeLogs));
+        OnPropertyChanged(nameof(HasRuntimeLogFiles));
+        OnPropertyChanged(nameof(RuntimeLogDirectoryPath));
+        OnPropertyChanged(nameof(RuntimeLogDirectoryText));
+        OnPropertyChanged(nameof(RuntimeLogSummaryText));
+        ClearRuntimeLogsCommand.NotifyCanExecuteChanged();
+    }
+
+    private void OpenRuntimeLogDirectory()
+    {
+        try
+        {
+            _runtimeLogManagementService.OpenLogsRootDirectory();
+            RuntimeLogActionStatusText = string.Empty;
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            RuntimeLogActionStatusText = string.Format(
+                CultureInfo.CurrentCulture,
+                _localizationService.T("Settings.RuntimeLogs.OpenFailed"),
+                ex.Message);
+        }
+    }
+
+    private void ClearRuntimeLogs()
+    {
+        RefreshRuntimeLogs();
+        if (!HasRuntimeLogFiles)
+        {
+            RuntimeLogActionStatusText = _localizationService.T("Settings.RuntimeLogs.ClearResultNone");
+            return;
+        }
+
+        var confirmation = _showDialog(new AppDialogRequest
+        {
+            Title = _localizationService.T("Settings.RuntimeLogs.ClearConfirmTitle"),
+            Message = string.Format(
+                CultureInfo.CurrentCulture,
+                _localizationService.T("Settings.RuntimeLogs.ClearConfirmMessage"),
+                _runtimeLogOverview.TotalFileCount,
+                RuntimeLogManagementService.FormatByteSize(_runtimeLogOverview.TotalSizeBytes)),
+            PrimaryButtonText = _localizationService.T("Settings.RuntimeLogs.ClearConfirmAction"),
+            CloseButtonText = _localizationService.T("Settings.RuntimeLogs.Cancel")
+        });
+
+        if (confirmation != AppDialogResult.Primary)
+        {
+            return;
+        }
+
+        var result = _runtimeLogManagementService.ClearLogs();
+        RefreshRuntimeLogs();
+
+        if (result.DeletedFileCount == 0 && result.SkippedFileCount > 0)
+        {
+            RuntimeLogActionStatusText = string.Format(
+                CultureInfo.CurrentCulture,
+                _localizationService.T("Settings.RuntimeLogs.ClearResultAllSkipped"),
+                result.SkippedFileCount);
+            return;
+        }
+
+        if (result.DeletedFileCount == 0)
+        {
+            RuntimeLogActionStatusText = _localizationService.T("Settings.RuntimeLogs.ClearResultNone");
+            return;
+        }
+
+        var freedSize = RuntimeLogManagementService.FormatByteSize(result.FreedBytes);
+        RuntimeLogActionStatusText = result.SkippedFileCount > 0
+            ? string.Format(
+                CultureInfo.CurrentCulture,
+                _localizationService.T("Settings.RuntimeLogs.ClearResultWithSkipped"),
+                result.DeletedFileCount,
+                freedSize,
+                result.SkippedFileCount)
+            : string.Format(
+                CultureInfo.CurrentCulture,
+                _localizationService.T("Settings.RuntimeLogs.ClearResult"),
+                result.DeletedFileCount,
+                freedSize);
+    }
+
+    private void OpenRuntimeLogFile(RuntimeLogListItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        ExecuteLogOpenAction(() => _runtimeLogManagementService.TryOpenLogFile(item.Entry));
+    }
+
+    private void OpenRuntimeLogObservation(RuntimeLogListItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        ExecuteLogOpenAction(() => _runtimeLogManagementService.TryOpenObservationImage(item.Entry));
+    }
+
+    private void OpenRuntimeLogContainingFolder(RuntimeLogListItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        ExecuteLogOpenAction(() => _runtimeLogManagementService.TryOpenContainingFolder(item.Entry));
+    }
+
+    private void ExecuteLogOpenAction(Func<bool> action)
+    {
+        try
+        {
+            if (action())
+            {
+                RuntimeLogActionStatusText = string.Empty;
+                return;
+            }
+
+            RefreshRuntimeLogs();
+            RuntimeLogActionStatusText = _localizationService.T("Settings.RuntimeLogs.FileMissing");
+        }
+        catch (Exception ex) when (ex is Win32Exception or IOException or UnauthorizedAccessException)
+        {
+            RuntimeLogActionStatusText = string.Format(
+                CultureInfo.CurrentCulture,
+                _localizationService.T("Settings.RuntimeLogs.OpenFailed"),
+                ex.Message);
+        }
+    }
+
+    private string GetRuntimeLogCategoryText(RuntimeLogCategory category) => category switch
+    {
+        RuntimeLogCategory.AutoTaskError => _localizationService.T("Settings.RuntimeLogs.Category.AutoTaskError"),
+        RuntimeLogCategory.ScriptError => _localizationService.T("Settings.RuntimeLogs.Category.ScriptError"),
+        RuntimeLogCategory.ScriptExecution => _localizationService.T("Settings.RuntimeLogs.Category.ScriptExecution"),
+        RuntimeLogCategory.Capture => _localizationService.T("Settings.RuntimeLogs.Category.Capture"),
+        _ => _localizationService.T("Settings.RuntimeLogs.Category.Other")
+    };
+}
+
+public sealed class RuntimeLogListItem
+{
+    public RuntimeLogListItem(
+        RuntimeLogEntry entry,
+        string categoryText,
+        string observationBadgeText,
+        string openLogFileText,
+        string openObservationText,
+        string openContainingFolderText)
+    {
+        Entry = entry ?? throw new ArgumentNullException(nameof(entry));
+        CategoryText = categoryText;
+        ObservationBadgeText = observationBadgeText;
+        OpenLogFileText = openLogFileText;
+        OpenObservationText = openObservationText;
+        OpenContainingFolderText = openContainingFolderText;
+    }
+
+    public RuntimeLogEntry Entry { get; }
+
+    public string CategoryText { get; }
+
+    public string DisplayName => Entry.DisplayName;
+
+    public string TimestampText => Entry.Timestamp.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture);
+
+    public string SizeText => RuntimeLogManagementService.FormatByteSize(Entry.SizeBytes);
+
+    public bool HasObservationImage => Entry.HasObservationImage;
+
+    public string ObservationBadgeText { get; }
+
+    public string OpenLogFileText { get; }
+
+    public string OpenObservationText { get; }
+
+    public string OpenContainingFolderText { get; }
+
+    public string FullPathToolTip => Entry.IsArtifactDirectory ? Entry.DirectoryPath : Entry.PrimaryFilePath;
 }

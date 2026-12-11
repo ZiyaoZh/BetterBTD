@@ -10,7 +10,7 @@ namespace BetterBTD.Tests.AutoTasks;
 public sealed class AutoTaskFailureArtifactServiceTests
 {
     [Fact]
-    public async Task WriteAsync_CreatesOnlyTimestampedLogWhenDebugModeIsOff()
+    public async Task WriteAsync_CreatesOnlyTimestampedLogWithoutObservationScope()
     {
         var userRoot = CreateTemporaryDirectory();
         var occurredAt = new DateTimeOffset(2026, 9, 2, 14, 35, 12, 345, TimeSpan.FromHours(8));

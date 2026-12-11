@@ -8,13 +8,32 @@ namespace BetterBTD.Core.ScriptExecution;
 public sealed class ScriptExecutionRuntimeLogger : IDisposable
 {
     private readonly object _syncRoot = new();
-    private readonly DiagnosticsFileLogWriter _writer;
+    private readonly DiagnosticsFileLogWriter? _writer;
     private bool _disposed;
 
-    public ScriptExecutionRuntimeLogger(string sourceFilePath)
+    public ScriptExecutionRuntimeLogger(string sourceFilePath, bool enableFileLogging = true)
+        : this(
+            sourceFilePath,
+            enableFileLogging,
+            enableFileLogging
+                ? DiagnosticsLogFilePathFactory.CreateDatedLogFilePath("ScriptExecution", ResolveSessionName(sourceFilePath))
+                : string.Empty)
     {
-        FilePath = DiagnosticsLogFilePathFactory.CreateDatedLogFilePath("ScriptExecution", ResolveSessionName(sourceFilePath));
-        _writer = new DiagnosticsFileLogWriter(FilePath);
+    }
+
+    internal ScriptExecutionRuntimeLogger(string sourceFilePath, bool enableFileLogging, string filePath)
+    {
+        if (enableFileLogging)
+        {
+            FilePath = string.IsNullOrWhiteSpace(filePath)
+                ? DiagnosticsLogFilePathFactory.CreateDatedLogFilePath("ScriptExecution", ResolveSessionName(sourceFilePath))
+                : filePath;
+            _writer = new DiagnosticsFileLogWriter(FilePath);
+        }
+        else
+        {
+            FilePath = string.Empty;
+        }
     }
 
     public event EventHandler<ScriptExecutionRuntimeLogEntry>? EntryAdded;
@@ -63,6 +82,11 @@ public sealed class ScriptExecutionRuntimeLogger : IDisposable
         ScriptExecutionProgressSnapshot progress,
         Exception exception)
     {
+        if (string.IsNullOrWhiteSpace(FilePath))
+        {
+            return;
+        }
+
         try
         {
             var logDirectory = Path.GetDirectoryName(FilePath) ?? throw new IOException("Runtime log directory is missing.");
@@ -117,7 +141,7 @@ public sealed class ScriptExecutionRuntimeLogger : IDisposable
             }
 
             _disposed = true;
-            _writer.Dispose();
+            _writer?.Dispose();
         }
     }
 
@@ -151,7 +175,7 @@ public sealed class ScriptExecutionRuntimeLogger : IDisposable
                 ReplaceExisting = replaceExisting
             };
 
-            _writer.Write(level.ToString(), category.ToString(), entry.Message);
+            _writer?.Write(level.ToString(), category.ToString(), entry.Message);
         }
 
         EntryAdded?.Invoke(this, entry);

@@ -110,15 +110,38 @@ public sealed class AutoTaskStuckRecoveryTests
         Assert.Equal(1, artifactWriter.WriteCount);
     }
 
+    [Fact]
+    public async Task Runner_SkipsFailureArtifactWriteWhenRuntimeLoggingIsDisabled()
+    {
+        var startedAt = DateTimeOffset.UtcNow;
+        var uiState = new QueueUiStateService(
+        [
+            CreateSnapshot(GameUiStateId.Loading, startedAt),
+            CreateSnapshot(GameUiStateId.Loading, startedAt.AddSeconds(10))
+        ]);
+        var artifactWriter = new RecordingFailureArtifactWriter(throwOnWrite: false);
+        var runner = CreateRunner(uiState, artifactWriter, isRuntimeLoggingEnabled: () => false);
+
+        var result = await runner.ExecuteAsync(
+            CreateRequest(),
+            CreateOptions(CreateRuntimeServices(uiState, artifactWriter)));
+
+        Assert.Equal(AutoTaskExecutionStatus.Failed, result.Status);
+        Assert.Equal(0, artifactWriter.WriteCount);
+        Assert.Null(result.FailureArtifactDirectory);
+    }
+
     private static AutoTaskRunner CreateRunner(
         IGameUiStateService uiState,
-        IAutoTaskFailureArtifactWriter? failureArtifactWriter = null)
+        IAutoTaskFailureArtifactWriter? failureArtifactWriter = null,
+        Func<bool>? isRuntimeLoggingEnabled = null)
     {
         var runtimeServices = CreateRuntimeServices(uiState, failureArtifactWriter);
         return new AutoTaskRunner(
             new SingleStrategyRegistry(new RecoveryTestStrategy()),
             runtimeServices,
-            AutoTaskRuntimeScriptPreviewService.Instance);
+            AutoTaskRuntimeScriptPreviewService.Instance,
+            isRuntimeLoggingEnabled);
     }
 
     private static AutoTaskRuntimeServices CreateRuntimeServices(

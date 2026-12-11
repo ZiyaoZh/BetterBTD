@@ -20,7 +20,7 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
     private readonly ScriptInstructionHandlerRegistry _handlerRegistry;
     private readonly GameControlLeaseCoordinator _gameControlLeaseCoordinator;
 
-    private readonly Func<bool> _isDebugModeEnabled;
+    private readonly Func<bool> _isRuntimeLoggingEnabled;
     private bool _isRunning;
     private ScriptExecutionSession? _currentSession;
     private CancellationTokenSource? _currentCancellationSource;
@@ -30,9 +30,9 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
     {
     }
 
-    internal ScriptTaskFlowExecutor(GameControlLeaseCoordinator gameControlLeaseCoordinator, Func<bool>? isDebugModeEnabled = null)
+    internal ScriptTaskFlowExecutor(GameControlLeaseCoordinator gameControlLeaseCoordinator, Func<bool>? isRuntimeLoggingEnabled = null)
     {
-        _isDebugModeEnabled = isDebugModeEnabled ?? (() => ConfigurationService.Instance.Current.DebugModeEnabled);
+        _isRuntimeLoggingEnabled = isRuntimeLoggingEnabled ?? (() => ConfigurationService.Instance.Current.RuntimeLoggingEnabled);
         _scriptTaskFlowService = ScriptTaskFlowService.Instance;
         _handlerRegistry = ScriptInstructionHandlerRegistry.Instance;
         _gameControlLeaseCoordinator = gameControlLeaseCoordinator ??
@@ -141,8 +141,9 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
                 "The script execution end step must be greater than or equal to the start step.",
                 nameof(options));
         }
-        using var observation = ExecutionObservationScope.Begin(_isDebugModeEnabled(), isolated: true);
-        var executionSession = new ScriptExecutionSession(taskFlow.SourceFilePath);
+        var runtimeLoggingEnabled = _isRuntimeLoggingEnabled();
+        using var observation = ExecutionObservationScope.Begin(runtimeLoggingEnabled, isolated: true);
+        var executionSession = new ScriptExecutionSession(taskFlow.SourceFilePath, enableFileLogging: runtimeLoggingEnabled);
 
         EnterRunningState(executionSession, linkedCancellationSource);
         try

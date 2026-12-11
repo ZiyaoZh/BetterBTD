@@ -21,11 +21,11 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | `BetterBTD.Tests/RobotControl` | 2 |
 | `BetterBTD.Tests/ScriptExecution` | 8 |
 | `BetterBTD.Tests/ScriptExecution/Handlers` | 6 |
-| `BetterBTD.Tests/Services` | 19 |
+| `BetterBTD.Tests/Services` | 21 |
 | `BetterBTD.Tests/Settings` | 1 |
 | `BetterBTD.Tests/TestApi` | 4 |
 | `BetterBTD.Tests/TestDoubles` | 4 |
-| `BetterBTD.Tests/ViewModels` | 4 |
+| `BetterBTD.Tests/ViewModels` | 5 |
 | `BetterBTD.Tests/Vision` | 2 |
 
 ## File Inventory
@@ -110,6 +110,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [ApplicationUpdateServiceTests.cs](../../../../../BetterBTD.Tests/Services/ApplicationUpdateServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ApplicationUpdateServiceTests |
 | [Btd6SaveViewerServiceTests.cs](../../../../../BetterBTD.Tests/Services/Btd6SaveViewerServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: Btd6SaveViewerServiceTests |
 | [ChildSessionRuntimeStateTests.cs](../../../../../BetterBTD.Tests/Services/ChildSessionRuntimeStateTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ChildSessionRuntimeStateTests |
+| [GameCaptureDiagnosticsServiceTests.cs](../../../../../BetterBTD.Tests/Services/GameCaptureDiagnosticsServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: GameCaptureDiagnosticsServiceTests |
 | [GameElementCascadingItemsTests.cs](../../../../../BetterBTD.Tests/Services/GameElementCascadingItemsTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: GameElementCascadingItemsTests |
 | [GameLaunchServiceTests.cs](../../../../../BetterBTD.Tests/Services/GameLaunchServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: GameLaunchServiceTests |
 | [HardwareInputSimulationServiceTests.cs](../../../../../BetterBTD.Tests/Services/HardwareInputSimulationServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: HardwareInputSimulationServiceTests |
@@ -118,6 +119,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [ParagonStatsToolServiceTests.cs](../../../../../BetterBTD.Tests/Services/ParagonStatsToolServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ParagonStatsToolServiceTests |
 | [ParagonToolServiceTests.cs](../../../../../BetterBTD.Tests/Services/ParagonToolServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ParagonToolServiceTests |
 | [RoundCatalogServiceTests.cs](../../../../../BetterBTD.Tests/Services/RoundCatalogServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RoundCatalogServiceTests |
+| [RuntimeLogManagementServiceTests.cs](../../../../../BetterBTD.Tests/Services/RuntimeLogManagementServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RuntimeLogManagementServiceTests |
 | [ScriptDocumentServiceCompatibilityTests.cs](../../../../../BetterBTD.Tests/Services/ScriptDocumentServiceCompatibilityTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptDocumentServiceCompatibilityTests |
 | [ScriptEditorInstructionServiceTests.cs](../../../../../BetterBTD.Tests/Services/ScriptEditorInstructionServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptEditorInstructionServiceTests |
 | [ScriptEditorSequenceServiceTests.cs](../../../../../BetterBTD.Tests/Services/ScriptEditorSequenceServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptEditorSequenceServiceTests |
@@ -131,7 +133,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 
 | File | Description |
 | --- | --- |
-| [DebugModeConfigurationTests.cs](../../../../../BetterBTD.Tests/Settings/DebugModeConfigurationTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: DebugModeConfigurationTests |
+| [RuntimeLoggingConfigurationTests.cs](../../../../../BetterBTD.Tests/Settings/RuntimeLoggingConfigurationTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RuntimeLoggingConfigurationTests |
 
 ### `BetterBTD.Tests/TestApi`
 
@@ -158,6 +160,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [CollectionScriptBindingWindowViewModelTests.cs](../../../../../BetterBTD.Tests/ViewModels/CollectionScriptBindingWindowViewModelTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: CollectionScriptBindingWindowViewModelTests |
 | [MyScriptsPageViewModelTests.cs](../../../../../BetterBTD.Tests/ViewModels/MyScriptsPageViewModelTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: MyScriptsPageViewModelTests |
 | [ScriptEditorPageViewModelTests.cs](../../../../../BetterBTD.Tests/ViewModels/ScriptEditorPageViewModelTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptEditorPageViewModelTests |
+| [SettingsPageViewModelRuntimeLogsTests.cs](../../../../../BetterBTD.Tests/ViewModels/SettingsPageViewModelRuntimeLogsTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: SettingsPageViewModelRuntimeLogsTests |
 | [TaskRuntimeWindowViewModelTests.cs](../../../../../BetterBTD.Tests/ViewModels/TaskRuntimeWindowViewModelTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: TaskRuntimeWindowViewModelTests, ManualTimeProvider |
 
 ### `BetterBTD.Tests/Vision`

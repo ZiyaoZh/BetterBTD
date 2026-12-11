@@ -17,6 +17,7 @@ public sealed class AutoTaskRunner
     private readonly IAutoTaskStrategyRegistry _strategyRegistry;
     private readonly AutoTaskRuntimeServices _defaultRuntimeServices;
     private readonly AutoTaskRuntimeScriptPreviewService _scriptPreviewService;
+    private readonly Func<bool> _isRuntimeLoggingEnabled;
 
     private AutoTaskExecutionSession? _currentSession;
     private IAutoTaskScriptExecutor? _currentScriptExecutor;
@@ -26,18 +27,21 @@ public sealed class AutoTaskRunner
         : this(
             AutoTaskStrategyRegistry.Instance,
             AutoTaskRuntimeServiceFactory.CreateDefault(),
-            AutoTaskRuntimeScriptPreviewService.Instance)
+            AutoTaskRuntimeScriptPreviewService.Instance,
+            () => ConfigurationService.Instance.Current.RuntimeLoggingEnabled)
     {
     }
 
     internal AutoTaskRunner(
         IAutoTaskStrategyRegistry strategyRegistry,
         AutoTaskRuntimeServices defaultRuntimeServices,
-        AutoTaskRuntimeScriptPreviewService scriptPreviewService)
+        AutoTaskRuntimeScriptPreviewService scriptPreviewService,
+        Func<bool>? isRuntimeLoggingEnabled = null)
     {
         _strategyRegistry = strategyRegistry ?? throw new ArgumentNullException(nameof(strategyRegistry));
         _defaultRuntimeServices = defaultRuntimeServices ?? throw new ArgumentNullException(nameof(defaultRuntimeServices));
         _scriptPreviewService = scriptPreviewService ?? throw new ArgumentNullException(nameof(scriptPreviewService));
+        _isRuntimeLoggingEnabled = isRuntimeLoggingEnabled ?? (() => true);
     }
 
     public AutoTaskExecutionSession? CurrentSession => _currentSession;
@@ -83,11 +87,13 @@ public sealed class AutoTaskRunner
         }
 
         var runtimeServices = options.RuntimeServices ?? _defaultRuntimeServices;
-        using var observationScope = ExecutionObservationScope.Begin(ConfigurationService.Instance.Current.DebugModeEnabled);
+        var runtimeLoggingEnabled = _isRuntimeLoggingEnabled();
+        using var observationScope = ExecutionObservationScope.Begin(runtimeLoggingEnabled);
         var result = await ExecuteCoreAsync(request, options, runtimeServices, cancellationToken)
             .ConfigureAwait(false);
 
-        if (result.Status == AutoTaskExecutionStatus.Failed &&
+        if (runtimeLoggingEnabled &&
+            result.Status == AutoTaskExecutionStatus.Failed &&
             runtimeServices.FailureArtifactWriter is not null)
         {
             try

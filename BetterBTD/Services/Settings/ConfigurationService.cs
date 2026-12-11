@@ -40,6 +40,8 @@ public sealed class ConfigurationService
 
     public AppConfiguration Current { get; }
 
+    public event EventHandler<AppConfiguration>? ConfigurationSaved;
+
     public void Save(AppConfiguration configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
@@ -54,7 +56,7 @@ public sealed class ConfigurationService
         Current.CaptureModeName = configuration.CaptureModeName;
         Current.CaptureIntervalMs = Math.Clamp(configuration.CaptureIntervalMs, 10, 2000);
         Current.AutoFixWin11BitBlt = configuration.AutoFixWin11BitBlt;
-        Current.DebugModeEnabled = configuration.DebugModeEnabled;
+        Current.RuntimeLoggingEnabled = configuration.RuntimeLoggingEnabled;
         Current.LaunchGameWithCapturer = configuration.LaunchGameWithCapturer;
         Current.GameInstallPath = NormalizeGameInstallPath(configuration.GameInstallPath);
         Current.LanguageCode = configuration.LanguageCode;
@@ -77,6 +79,7 @@ public sealed class ConfigurationService
 
         var json = JsonSerializer.Serialize(Current, JsonOptions);
         File.WriteAllText(_configFilePath, json);
+        ConfigurationSaved?.Invoke(this, Current);
     }
 
     public ScriptExecutionWindowSettings GetScriptExecutionWindowSettings()
