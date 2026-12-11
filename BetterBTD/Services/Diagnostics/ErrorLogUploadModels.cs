@@ -36,7 +36,7 @@ public sealed class ErrorLogUploadOptions
 
     public int MaxImageHeight { get; init; } = 1080;
 
-    public int MaxImageBase64Chars { get; init; } = 600_000;
+    public int MaxImageBase64Chars { get; init; } = 750_000;
 
     public int MaxLogTextChars { get; init; } = 65_536;
 

@@ -21,8 +21,8 @@ public sealed partial class TencentClsErrorLogUploadService : IErrorLogUploadSer
     private static readonly Lazy<TencentClsErrorLogUploadService> InstanceHolder =
         new(() => new TencentClsErrorLogUploadService());
 
-    private static readonly int[] PrimaryEncodeQualities = [75, 60, 45];
-    private static readonly int[] FallbackEncodeQualities = [65, 50];
+    private static readonly int[] PrimaryEncodeQualities = [90, 80, 65];
+    private static readonly int[] FallbackEncodeQualities = [80, 65];
 
     private readonly ErrorLogUploadOptions _options;
     private readonly Func<bool> _isRuntimeLoggingEnabled;
