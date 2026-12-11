@@ -367,3 +367,4 @@ digits/
 scripts/
 artifacts/
 .artifacts/
+tools/*.local.json

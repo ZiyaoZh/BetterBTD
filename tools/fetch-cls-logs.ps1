@@ -11,6 +11,7 @@ param(
     [ValidateSet("desc", "asc")]
     [string]$Sort = "desc",
     [string]$OutputDir = "",
+    [string]$ConfigPath = "",
     [string]$SecretId = $env:TENCENTCLOUD_SECRET_ID,
     [string]$SecretKey = $env:TENCENTCLOUD_SECRET_KEY,
     [string]$Token = $env:TENCENTCLOUD_TOKEN,
@@ -450,10 +451,31 @@ if ($MyInvocation.InvocationName -eq '.') {
     return
 }
 
+$resolvedConfigPath = if (-not [string]::IsNullOrWhiteSpace($ConfigPath)) {
+    $ConfigPath
+} else {
+    Join-Path $PSScriptRoot "cls-fetch.local.json"
+}
+
+if (Test-Path -LiteralPath $resolvedConfigPath -PathType Leaf) {
+    $localConfig = Get-Content -LiteralPath $resolvedConfigPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    if ([string]::IsNullOrWhiteSpace($SecretId)) { $SecretId = Get-FieldValue -Obj $localConfig -Name "SecretId" }
+    if ([string]::IsNullOrWhiteSpace($SecretKey)) { $SecretKey = Get-FieldValue -Obj $localConfig -Name "SecretKey" }
+    if ([string]::IsNullOrWhiteSpace($Token)) { $Token = Get-FieldValue -Obj $localConfig -Name "Token" }
+    if (-not $PSBoundParameters.ContainsKey("TopicId")) {
+        $cfgTopic = Get-FieldValue -Obj $localConfig -Name "TopicId"
+        if (-not [string]::IsNullOrWhiteSpace($cfgTopic)) { $TopicId = $cfgTopic }
+    }
+    if (-not $PSBoundParameters.ContainsKey("Region")) {
+        $cfgRegion = Get-FieldValue -Obj $localConfig -Name "Region"
+        if (-not [string]::IsNullOrWhiteSpace($cfgRegion)) { $Region = $cfgRegion }
+    }
+}
+
 if ([string]::IsNullOrWhiteSpace($SecretId) -or [string]::IsNullOrWhiteSpace($SecretKey)) {
     throw @"
 Missing Tencent Cloud read-only credentials.
-Set environment variables first (recommended: CAM sub-account with only cls:SearchLog permission):
+Set environment variables or create gitignored tools\cls-fetch.local.json (recommended: CAM sub-account with only cls:SearchLog permission):
   `$env:TENCENTCLOUD_SECRET_ID  = "<your-secret-id>"
   `$env:TENCENTCLOUD_SECRET_KEY = "<your-secret-key>"
 Then re-run:
