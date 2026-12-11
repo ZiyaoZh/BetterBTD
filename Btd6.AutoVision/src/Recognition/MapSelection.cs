@@ -55,18 +55,22 @@ internal sealed class MapSelection
     ];
 
     private const int PointCount = 216;
-    private static readonly (string Label, Area Bounds)[] SpecialModes =
+    private static readonly (string Label, Area Bounds)[] LegacySpecialModes =
     [
         ("双倍现金模式", new Area(204, 935, 90, 50)),
         ("快速路径模式", new Area(204, 993, 90, 50))
     ];
 
-    private static readonly (string Label, Area Bounds)[] SpecialModesWithMods =
+    private static readonly (string Label, Area Bounds)[] LegacySpecialModesWithMods =
     [
         ("双倍现金模式", new Area(204, 903, 90, 50)),
         ("快速路径模式", new Area(204, 958, 90, 50)),
         ("模组开关", new Area(204, 1013, 90, 50))
     ];
+
+    // Clients with the talent switch use four evenly spaced rows. Identify each
+    // row by its icon because optional switches can change the display order.
+    private static readonly int[] SpecialModeRows = [848, 903, 958, 1013];
 
     public MapSelection(string path)
     {
@@ -166,12 +170,19 @@ internal sealed class MapSelection
             var frame = new Frame(data);
             if (controls.Any(GamePages.Maps.SearchQuery.Matches) && FindGoldenBloonFilter(frame) is { } filter)
                 controls.Add(new VisualControl("金气球挑战筛选", filter, null));
-            // The clipboard and orange pencil identify the three-toggle layout even with mods off.
+            var modes = ReadSpecialModes(frame);
+            if (modes.Count > 0)
+            {
+                controls.AddRange(modes);
+                return detection with { Controls = controls.ToArray() };
+            }
+
+            // Keep recognizing older clients that use only two or three rows.
             var pencil = frame.Average(234, 1033, 1);
             var clipboard = frame.Average(220, 1040, 1);
             bool hasModIcon = pencil.R > 190 && pencil.G > 95 && pencil.B < 65 &&
                 Error(clipboard, Color.FromArgb(169, 176, 186)) < 65;
-            foreach (var (label, bounds) in hasModIcon ? SpecialModesWithMods : SpecialModes)
+            foreach (var (label, bounds) in hasModIcon ? LegacySpecialModesWithMods : LegacySpecialModes)
             {
                 if (ReadSpecialMode(frame, bounds) is { } state)
                     controls.Add(new VisualControl(label, bounds, state));
@@ -182,6 +193,46 @@ internal sealed class MapSelection
             bitmap.UnlockBits(data);
         }
         return detection with { Controls = controls.ToArray() };
+    }
+
+    private static List<VisualControl> ReadSpecialModes(Frame frame)
+    {
+        var controls = new List<VisualControl>();
+        foreach (int row in SpecialModeRows)
+        {
+            var bounds = new Area(204, row, 90, 50);
+            if (ReadSpecialMode(frame, bounds) is not { } state ||
+                ReadSpecialModeLabel(frame, bounds) is not { } label)
+                continue;
+            controls.Add(new VisualControl(label, bounds, state));
+        }
+        return controls;
+    }
+
+    private static string? ReadSpecialModeLabel(Frame frame, Area bounds)
+    {
+        int orange = 0, green = 0, pink = 0, cyan = 0;
+        for (int y = bounds.Y + 4; y <= bounds.Y + 46; y += 2)
+        for (int x = bounds.X + 6; x <= bounds.X + 50; x += 2)
+        {
+            var color = frame.Read(x, y);
+            if (color.R > 180 && color.G is > 65 and < 190 && color.B < 100)
+                orange++;
+            if (color.G > 140 && color.G > color.R * 1.25 && color.G > color.B * 1.15)
+                green++;
+            if (color.R > 170 && color.B > 80 && color.G < 150 && color.R > color.G * 1.25)
+                pink++;
+            if (color.B > 150 && color.G > 130 && color.B > color.R * 1.25)
+                cyan++;
+        }
+
+        if (green >= 12)
+            return "快速路径模式";
+        if (pink >= 12)
+            return "天赋开关";
+        if (orange >= 55)
+            return "双倍现金模式";
+        return cyan >= 225 ? "模组开关" : null;
     }
 
     // Sample the blue button face on both sides and the highlight, shadow and

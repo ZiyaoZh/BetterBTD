@@ -55,6 +55,7 @@ public sealed class AutoVisionFrameTests
     [Theory]
     [InlineData("insta-reward-zh.jpg", "skip_all")]
     [InlineData("insta-reward-en.jpg", "dismiss")]
+    [InlineData("reward-knowledge-zh.png", "dismiss")]
     [InlineData("reward-claimed-wide-zh.png", "ok")]
     public void ReadsAvailableRewardAction(string fixture, string expectedAction)
     {
@@ -63,6 +64,18 @@ public sealed class AutoVisionFrameTests
         Assert.Equal("reward", snapshot.PageId);
         Assert.Null(snapshot.PopupId);
         Assert.Contains(snapshot.Controls, control => control.Id == expectedAction && control.CanClick);
+    }
+
+    [Fact]
+    public void ReadsTwoActionVictoryControls()
+    {
+        using var bgr = OpenFixture("victory-two-actions-zh.png");
+        var snapshot = AutoVisionFrames.Read(bgr);
+        Assert.Equal("recognized", snapshot.Status);
+        Assert.Equal("victory", snapshot.PageId);
+        Assert.Null(snapshot.PopupId);
+        var clickable = snapshot.Controls.Where(control => control.CanClick).Select(control => control.Id).ToHashSet();
+        Assert.True(clickable.SetEquals(["home", "freeplay"]));
     }
 
     [Fact]

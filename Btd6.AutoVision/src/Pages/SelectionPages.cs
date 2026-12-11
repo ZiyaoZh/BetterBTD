@@ -23,7 +23,7 @@ internal sealed class MapsPage() : SelectionPage("maps")
             SearchQuery, new Button("goldenBloonFilter", "金气球挑战筛选"),
             new Button("friends", "好友"), new Button("community", "社区内容"),
             new Toggle("doubleCash", "双倍现金模式"), new Toggle("fastTrack", "快速路径模式"),
-            new Toggle("mods", "模组开关")];
+            new Toggle("mods", "模组开关"), new Toggle("talent", "天赋开关")];
 
     public bool NeedsSearchButton(ProfileDefinition profile) => profile.Key == "maps";
 

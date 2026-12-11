@@ -153,7 +153,8 @@ internal sealed class Recognizer
         currentMapProfiles = profiles.Where(profile =>
             profile.Definition.Key is "maps_58_1" or "map_search_58_1").ToArray();
         resultProfiles = profiles.Where(profile => profile.Definition.Key is
-            "victory_stats_58" or "victory_58" or "freeplay_stats_58" or "freeplay_defeat_58").ToArray();
+            "victory_stats_58" or "victory_58" or "victory_two_actions_zh" or
+            "freeplay_stats_58" or "freeplay_defeat_58").ToArray();
         playerLevelUp = profiles.First(p => p.Definition.Key == "player_level_up");
         maps = new MapSelection(Path.Combine(Path.GetDirectoryName(configPath)!, "map-catalog.json"));
         mapProfiles = profiles.Where(p => p.Definition.Key is "maps" or "map_search" or "map_search_results")
