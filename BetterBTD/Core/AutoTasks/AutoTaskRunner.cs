@@ -212,7 +212,9 @@ public sealed class AutoTaskRunner
                     observedStuckTrackingGeneration = currentStuckTrackingGeneration;
                 }
 
-                if (stuckUiTracker?.Observe(snapshot, state.Phase, state.CompletedStageCount) == true)
+                var scanProgress = state.TryGetProperty<BlackBorderScan>(BlackBorderAutoTaskStateKeys.Scan, out var scan)
+                    ? scan.Progress : 0;
+                if (stuckUiTracker?.Observe(snapshot, state.Phase, state.CompletedStageCount, scanProgress) == true)
                 {
                     return BuildFailedResult(
                         session,

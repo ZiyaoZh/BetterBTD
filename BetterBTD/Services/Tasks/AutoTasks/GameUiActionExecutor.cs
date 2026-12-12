@@ -122,6 +122,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
                 "freeplay_intro" => Click("dismiss", () => state.SetProperty(LoopStageAutoTaskStateKeys.FreeplayPromptConfirmed, true)),
                 "golden_bloon_intro" or "deflation_intro" or "impoppable_intro" or "half_cash_intro" or "chimps_intro" or "sandbox_intro" => Click("dismiss"),
                 "apopalypse_intro" => Click("start"),
+                "map_locked_notice" when state.Request.Kind == AutoTaskKind.BlackBorder => Click("dismiss"),
                 "player_level_up" => Click("advance"),
                 "monkey_unlock" => Click("unlock"),
                 "exit_game_confirm" => Click("cancel"),
@@ -176,6 +177,18 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
                 return Wait("Waiting for a changed filter result with one beginner map and its script.");
             var card = vision.Controls.FirstOrDefault(c => c.Id == "map" && VisionGameElements.TryGetMap(c.InstanceId, out var map) && map == found);
             return Apply(card, $"map.{found}", () => state.SetProperty("Vision.SelectedMap", found));
+        }
+
+        if (state.Request.Kind == AutoTaskKind.BlackBorder)
+        {
+            if (snapshot.State == GameUiStateId.MapSearch)
+                return Click(Find("closeSearch")?.CanClick == true ? "closeSearch" : "back");
+            if (vision.PageId == "maps" &&
+                state.TryGetProperty<BlackBorderScan>(BlackBorderAutoTaskStateKeys.Scan, out var scan) &&
+                scan.Action is { } action)
+                return Click(action);
+            if (target is null && vision.PageId is "difficulty" or "easy" or "medium" or "hard" or "heroes")
+                return Click("back");
         }
 
         if (target is null) return Fail("The active task has no resolved stage metadata.");
@@ -239,10 +252,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
                     if (control.Value.ValueKind != JsonValueKind.Object || !control.Value.TryGetProperty("medals", out _))
                         return Wait("Waiting for map medal details.");
                     if (VisionGameElements.HasMedal(control, target.Difficulty, target.Mode))
-                    {
-                        state.SetProperty(BlackBorderAutoTaskStateKeys.SkipCurrentTaskRequested, true);
                         return Wait($"The {target.Difficulty}/{target.Mode} medal is already earned.");
-                    }
                 }
                 return Apply(control, $"{control.Id}.{control.InstanceId}", () =>
                 {

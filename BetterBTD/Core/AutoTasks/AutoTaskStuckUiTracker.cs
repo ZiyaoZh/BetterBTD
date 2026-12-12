@@ -15,7 +15,8 @@ internal sealed class AutoTaskStuckUiTracker
     public bool Observe(
         GameUiSnapshot snapshot,
         AutoTaskPhase phase,
-        int completedStageCount)
+        int completedStageCount,
+        int scanProgress = 0)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
@@ -29,6 +30,7 @@ internal sealed class AutoTaskStuckUiTracker
             snapshot.State,
             phase,
             completedStageCount,
+            scanProgress,
             GetObservedControlsHash(snapshot),
             snapshot.CapturedAt);
 
@@ -69,6 +71,7 @@ internal sealed class AutoTaskStuckUiTracker
         return baseline.State == current.State &&
                baseline.Phase == current.Phase &&
                baseline.CompletedStageCount == current.CompletedStageCount &&
+               baseline.ScanProgress == current.ScanProgress &&
                baseline.ObservedControlsHash == current.ObservedControlsHash;
     }
 
@@ -76,6 +79,7 @@ internal sealed class AutoTaskStuckUiTracker
         GameUiStateId State,
         AutoTaskPhase Phase,
         int CompletedStageCount,
+        int ScanProgress,
         int? ObservedControlsHash,
         DateTimeOffset CapturedAt);
 }

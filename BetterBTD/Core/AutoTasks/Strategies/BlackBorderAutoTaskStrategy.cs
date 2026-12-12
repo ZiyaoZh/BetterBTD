@@ -1,3 +1,6 @@
+using System.Text.Json;
+using Btd6.AutoVision;
+using BetterBTD.Services.Shell.Localization;
 using BetterBTD.Core.AutoTasks.Runtime;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.GameElements;
@@ -11,120 +14,201 @@ public sealed class BlackBorderAutoTaskStrategy : IAutoTaskStrategy
 {
     private const int DefaultWaitDelayMs = 500;
 
-    private readonly ManagedAutoTaskScriptResolver _scriptResolver;
-    private readonly ScriptDocumentService _scriptDocumentService;
+    private readonly ManagedScriptLibraryService _library;
 
-    public BlackBorderAutoTaskStrategy()
-        : this(ManagedAutoTaskScriptResolver.Instance, ScriptDocumentService.Instance)
-    {
-    }
+    public BlackBorderAutoTaskStrategy() : this(ManagedScriptLibraryService.Instance) { }
 
-    internal BlackBorderAutoTaskStrategy(
-        ManagedAutoTaskScriptResolver scriptResolver,
-        ScriptDocumentService scriptDocumentService)
-    {
-        _scriptResolver = scriptResolver ?? throw new ArgumentNullException(nameof(scriptResolver));
-        _scriptDocumentService = scriptDocumentService ?? throw new ArgumentNullException(nameof(scriptDocumentService));
-    }
+    internal BlackBorderAutoTaskStrategy(ManagedScriptLibraryService library) => _library = library;
 
     public AutoTaskKind Kind => AutoTaskKind.BlackBorder;
 
-    public async Task<AutoTaskDecision> DecideNextAsync(
-        AutoTaskRuntimeState state,
-        GameUiSnapshot snapshot,
-        CancellationToken cancellationToken = default)
+    public Task<AutoTaskDecision> DecideNextAsync(AutoTaskRuntimeState state, GameUiSnapshot snapshot,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Decide(state, snapshot, cancellationToken));
+
+    private AutoTaskDecision Decide(AutoTaskRuntimeState state, GameUiSnapshot snapshot, CancellationToken token)
     {
-        ArgumentNullException.ThrowIfNull(state);
-        ArgumentNullException.ThrowIfNull(snapshot);
-
-        cancellationToken.ThrowIfCancellationRequested();
-
-        EnsureTaskQueueInitialized(state);
-        AdvanceCurrentTaskIfNeeded(state, snapshot);
-        RecoverScriptLifecycleIfNeeded(state, snapshot);
-
-        if (!TryGetCurrentTask(state, out _))
+        token.ThrowIfCancellationRequested();
+        if (!state.TryGetProperty<BlackBorderScan>(BlackBorderAutoTaskStateKeys.Scan, out var scan))
         {
-            return snapshot.State == GameUiStateId.MainMenu
-                ? AutoTaskDecision.Complete("Black border task queue completed.")
-                : AutoTaskDecision.Navigate(
-                    "Black border task queue completed. Return to the main menu.",
-                    AutoTaskPhase.AdvancingObjective);
+            var (category, code) = ParseScope(state.Request);
+            var maps = BlackBorderTaskCatalog.GetMapsByCategory(category)
+                .Where(m => code == "__all__" || m.Type.ToString().Equals(code, StringComparison.OrdinalIgnoreCase))
+                .Select(m => m.Type).ToHashSet();
+            if (maps.Count == 0) return AutoTaskDecision.Fail(Text("Incomplete"));
+            scan = new BlackBorderScan { Category = category, Remaining = maps };
+            state.SetProperty(BlackBorderAutoTaskStateKeys.Scan, scan);
         }
+
+        scan.Action = null;
+        if (scan.Remaining.Count == 0 && snapshot.State == GameUiStateId.MainMenu)
+            return AutoTaskDecision.Complete(Text("Summary", scan.Confirmed, scan.LockedMaps.Count,
+                scan.LockedModes.Count, scan.MissingScripts.Count, scan.Unconfirmed.Count));
 
         if (state.HasPendingScriptOutcome)
-        {
             return DecideAfterScriptExecution(state, snapshot);
+
+        var vision = snapshot.Vision;
+        if (snapshot.State == GameUiStateId.MapGrid && vision is { Status: "recognized", PopupId: null } &&
+            GameUiActionExecutor.IsFrameAfterLastInput(state, snapshot))
+        {
+            ClearTarget(state);
+            return ScanPage(state, snapshot, vision, scan, token);
         }
 
-        var preloadDecision = await TryPreloadCurrentScriptContextAsync(state, cancellationToken).ConfigureAwait(false);
-        if (preloadDecision is not null)
-        {
-            return preloadDecision;
-        }
+        scan.Observation = null;
+        if (snapshot.State == GameUiStateId.InLevel)
+            return TryBuildStartScriptDecision(state);
 
-        return snapshot.State switch
+        if (state.TryGetProperty<BlackBorderAutoTaskScriptContext>(
+                BlackBorderAutoTaskStateKeys.ResolvedScriptContext, out var context))
         {
-            GameUiStateId.InLevel => TryBuildStartScriptDecision(state),
-            GameUiStateId.Loading => AutoTaskDecision.Wait(
-                "Waiting for the black border stage to finish loading.",
-                DefaultWaitDelayMs,
-                AutoTaskPhase.WaitingForLevelLoad),
-            GameUiStateId.MainMenu => AutoTaskDecision.Navigate(
-                "Open the black border stage flow from the main menu.",
-                state.Phase == AutoTaskPhase.AdvancingObjective
-                    ? AutoTaskPhase.PreparingStage
-                    : AutoTaskPhase.NavigatingToStage),
-            _ => AutoTaskDecision.Navigate(
-                "Advance the black border navigation flow.",
-                state.Phase == AutoTaskPhase.AdvancingObjective
-                    ? AutoTaskPhase.AdvancingObjective
-                    : AutoTaskPhase.NavigatingToStage)
-        };
+            var target = context.Target;
+            if (vision is { Status: "recognized", PageId: "maps", PopupId: "map_locked_notice" } &&
+                GameUiActionExecutor.IsFrameAfterLastInput(state, snapshot))
+            {
+                scan.LockedMaps.Add(target.Map);
+                ClearTarget(state);
+            }
+            else if (snapshot.State == GameUiStateId.MainMenu)
+                ClearTarget(state);
+            else if (vision is { Status: "recognized", PopupId: null } &&
+                     vision.PageId == target.Difficulty.ToString().ToLowerInvariant() &&
+                     vision.Controls.Any(c => c.Id == VisionGameElements.ModeId(target.Mode) && c.Availability == "locked"))
+            {
+                scan.LockedModes.Add(Slot(target));
+                ClearTarget(state);
+            }
+        }
+        return AutoTaskDecision.Navigate(Text("Scan", scan.Remaining.Count));
     }
 
-    private async Task<AutoTaskDecision?> TryPreloadCurrentScriptContextAsync(
-        AutoTaskRuntimeState state,
-        CancellationToken cancellationToken)
+    private static void ClearTarget(AutoTaskRuntimeState state)
     {
-        if (state.TryGetProperty<BlackBorderAutoTaskScriptContext>(
-                BlackBorderAutoTaskStateKeys.ResolvedScriptContext,
-                out _))
+        state.ClearActiveScript();
+        state.RemoveProperty(BlackBorderAutoTaskStateKeys.ResolvedScriptContext);
+        state.SetProperty(BlackBorderAutoTaskStateKeys.HeroSelected, false);
+        SetScriptRunState(state, BlackBorderAutoTaskScriptRunState.NotStarted);
+    }
+
+    private static string Text(string key, params object[] args) =>
+        string.Format(LocalizationService.Instance.T("Tasks.BlackBorderScan." + key), args);
+
+    private static string Slot(StageEntryTarget target) =>
+        ManagedScriptSlotIdFactory.CreateBlackBorderSlotId(target.Map, target.Difficulty, target.Mode);
+
+    private AutoTaskDecision ScanPage(AutoTaskRuntimeState state, GameUiSnapshot snapshot, VisionSnapshot vision,
+        BlackBorderScan scan, CancellationToken token)
+    {
+        AutoTaskDecision Wait() => AutoTaskDecision.Wait(Text("Stable"), 200);
+        var cards = vision.Controls.Where(c => c.Id == "map").OrderBy(c => c.Bounds.Y).ThenBy(c => c.Bounds.X).ToArray();
+        var maps = new Dictionary<GameMapType, VisionControl>();
+        foreach (var card in cards)
         {
-            return null;
+            if (!VisionGameElements.TryGetMap(card.InstanceId, out var map) || !maps.TryAdd(map, card) ||
+                (card.Availability != "locked" && (!card.CanClick || card.Value.ValueKind != JsonValueKind.Object ||
+                 !card.Value.TryGetProperty("medals", out var medals) || medals.ValueKind != JsonValueKind.Array)))
+            {
+                scan.Observation = null;
+                return Wait();
+            }
+        }
+        if (snapshot.SourceFrameSequence <= scan.Sequence) return Wait();
+        scan.Sequence = snapshot.SourceFrameSequence;
+        if (maps.Count == 0)
+        {
+            scan.Observation = null;
+            return Wait();
+        }
+        var page = string.Join("|", maps.Keys);
+        var observation = string.Join("|", cards.Select(c => $"{c.InstanceId}:{c.Availability}:{c.Value}"));
+        if (scan.Observation != observation)
+        {
+            scan.Observation = observation;
+            return Wait();
         }
 
-        while (TryGetCurrentTask(state, out var currentTask))
+        var tiers = maps.Keys.Select(InferCategoryFromMap).Distinct().ToArray();
+        if (tiers.Length != 1) return Wait();
+        if (tiers[0] != scan.Category)
         {
-            var query = BuildScriptQuery(currentTask);
-            var resolution = await _scriptResolver.ResolveAsync(query, state, cancellationToken).ConfigureAwait(false);
-            if (!resolution.IsResolved || string.IsNullOrWhiteSpace(resolution.FilePath))
+            scan.Action = scan.Category.ToString().ToLowerInvariant();
+            return AutoTaskDecision.Navigate(Text("Scan", scan.Remaining.Count));
+        }
+
+        if (page != scan.LastPage)
+        {
+            if (!scan.Pages.Add(page)) return AutoTaskDecision.Fail(Text("Incomplete"));
+            scan.LastPage = page;
+            scan.Progress++;
+        }
+
+        if (scan.Verify is { } previous && maps.TryGetValue(previous.Map, out var played))
+        {
+            if (played.Availability == "locked") return Wait();
+            if (VisionGameElements.HasMedal(played, previous.Difficulty, previous.Mode))
+                scan.Confirmed++;
+            else if (scan.Attempts[Slot(previous)] >= 2)
+                scan.Unconfirmed.Add(Slot(previous));
+            scan.Verify = null;
+            // Pages crossed while relocating the played map still need their own scan.
+            scan.Pages.Clear();
+            scan.Pages.Add(page);
+            scan.Progress++;
+        }
+
+        if (scan.Verify is null)
+        {
+            foreach (var (map, card) in maps)
             {
-                AdvanceToNextTask(state);
+                token.ThrowIfCancellationRequested();
+                if (!scan.Remaining.Contains(map)) continue;
+                if (card.Availability == "locked" || scan.LockedMaps.Contains(map))
+                    scan.LockedMaps.Add(map);
+                else if (SelectStage(state, scan, map, card, token) is { } decision)
+                    return decision;
+
+                scan.Remaining.Remove(map);
+                scan.Progress++;
+            }
+        }
+
+        scan.Action = scan.Remaining.Count == 0 ? "back" : "nextPage";
+        return AutoTaskDecision.Navigate(Text("Scan", scan.Remaining.Count));
+    }
+
+    private AutoTaskDecision? SelectStage(AutoTaskRuntimeState state, BlackBorderScan scan, GameMapType map,
+        VisionControl card, CancellationToken token)
+    {
+        foreach (var difficulty in BlackBorderTaskCatalog.Difficulties)
+        foreach (var mode in BlackBorderTaskCatalog.GetModesForDifficulty(difficulty))
+        {
+            if (VisionGameElements.HasMedal(card, difficulty, mode)) continue;
+            token.ThrowIfCancellationRequested();
+            var target = new StageEntryTarget { Map = map, Difficulty = difficulty, Mode = mode };
+            var slot = Slot(target);
+            if (scan.LockedModes.Contains(slot) || scan.Unconfirmed.Contains(slot)) continue;
+            scan.Bindings ??= _library.GetTaskBindingSnapshot(Kind).Slots
+                .Where(s => s.BoundScript is { HasMissingFile: false })
+                .ToDictionary(s => s.Definition.SlotId, s => s.BoundScript?.StoredFilePath ?? string.Empty,
+                    StringComparer.OrdinalIgnoreCase);
+            if (!scan.Bindings.TryGetValue(slot, out var path) || !File.Exists(path))
+            {
+                scan.MissingScripts.Add(slot);
                 continue;
             }
 
-            var scriptDocument = _scriptDocumentService.LoadCompatible(resolution.FilePath).Document;
-            var context = new BlackBorderAutoTaskScriptContext
+            var document = ScriptDocumentService.Instance.LoadCompatible(path).Document;
+            state.SetProperty(BlackBorderAutoTaskStateKeys.ResolvedScriptContext, new BlackBorderAutoTaskScriptContext
             {
-                Category = currentTask.Category,
-                Target = currentTask.Target,
-                Hero = ParseEnum(scriptDocument.Metadata.Hero, HeroType.Quincy),
-                FilePath = resolution.FilePath
-            };
-
-            state.RecordScriptResolution(resolution);
-            state.SetProperty(BlackBorderAutoTaskStateKeys.ResolvedScriptContext, context);
-            state.SetProperty(BlackBorderAutoTaskStateKeys.HeroSelected, false);
-            state.SetProperty(BlackBorderAutoTaskStateKeys.MapLocateAttempts, 0);
-            state.SetProperty(BlackBorderAutoTaskStateKeys.SkipCurrentTaskRequested, false);
-            SetScriptRunState(state, BlackBorderAutoTaskScriptRunState.NotStarted);
-            return null;
+                Category = scan.Category,
+                Target = target,
+                Hero = ParseEnum(document.Metadata.Hero, HeroType.Quincy),
+                FilePath = path
+            });
+            return AutoTaskDecision.Navigate(Text("Select", map, difficulty, mode));
         }
-
-        return AutoTaskDecision.Navigate(
-            "No black border script bindings remain in the current queue. Return to the main menu.",
-            AutoTaskPhase.AdvancingObjective);
+        return null;
     }
 
     private static AutoTaskDecision TryBuildStartScriptDecision(AutoTaskRuntimeState state)
@@ -155,6 +239,14 @@ public sealed class BlackBorderAutoTaskStrategy : IAutoTaskStrategy
                 AutoTaskPhase.SettlingResult);
         }
 
+        if (state.TryGetProperty<BlackBorderScan>(BlackBorderAutoTaskStateKeys.Scan, out var scan))
+        {
+            var slot = Slot(context.Target);
+            scan.Attempts[slot] = scan.Attempts.GetValueOrDefault(slot) + 1;
+            scan.Verify = context.Target;
+            scan.Pages.Clear();
+            scan.LastPage = null;
+        }
         SetScriptRunState(state, BlackBorderAutoTaskScriptRunState.Running);
         return AutoTaskDecision.StartScript(
             new AutoTaskScriptQuery
@@ -187,159 +279,10 @@ public sealed class BlackBorderAutoTaskStrategy : IAutoTaskStrategy
                 "Black border script already finished for the current stage. Waiting for the result UI.",
                 DefaultWaitDelayMs,
                 AutoTaskPhase.SettlingResult),
-            GameUiStateId.Defeat => AutoTaskDecision.Navigate(
-                "Black border stage ended in defeat. Return to the main menu and continue the queue.",
-                AutoTaskPhase.AdvancingObjective),
             _ => AutoTaskDecision.Navigate(
                 "Black border script completed. Continue the result flow.",
                 AutoTaskPhase.AdvancingObjective)
         };
-    }
-
-    private static AutoTaskScriptQuery BuildScriptQuery(BlackBorderAutoTaskStageTask task)
-    {
-        return new AutoTaskScriptQuery
-        {
-            Kind = AutoTaskKind.BlackBorder,
-            StageTarget = task.Target,
-            SlotId = ManagedScriptSlotIdFactory.CreateBlackBorderSlotId(
-                task.Target.Map,
-                task.Target.Difficulty,
-                task.Target.Mode),
-            RequiredTags = ["black-border"],
-            Description = "Resolve a black-border script for the current queued stage."
-        };
-    }
-
-    private static void EnsureTaskQueueInitialized(AutoTaskRuntimeState state)
-    {
-        if (state.TryGetProperty<IReadOnlyList<BlackBorderAutoTaskStageTask>>(
-                BlackBorderAutoTaskStateKeys.TaskQueue,
-                out _))
-        {
-            return;
-        }
-
-        var (category, selectedMapCode) = ParseScope(state.Request);
-        var queue = BuildTaskQueue(category, selectedMapCode);
-        state.SetProperty(BlackBorderAutoTaskStateKeys.TaskQueue, queue);
-        state.SetProperty(BlackBorderAutoTaskStateKeys.CurrentTaskIndex, 0);
-        state.SetProperty(BlackBorderAutoTaskStateKeys.MapLocateAttempts, 0);
-        state.SetProperty(BlackBorderAutoTaskStateKeys.HeroSelected, false);
-        state.SetProperty(BlackBorderAutoTaskStateKeys.SkipCurrentTaskRequested, false);
-        SetScriptRunState(state, BlackBorderAutoTaskScriptRunState.NotStarted);
-    }
-
-    private static void AdvanceCurrentTaskIfNeeded(AutoTaskRuntimeState state, GameUiSnapshot snapshot)
-    {
-        var skipRequested = state.TryGetProperty<bool>(
-                                BlackBorderAutoTaskStateKeys.SkipCurrentTaskRequested,
-                                out var shouldSkip) &&
-                            shouldSkip;
-        if (skipRequested)
-        {
-            AdvanceToNextTask(state);
-            return;
-        }
-
-        if (GetScriptRunState(state) == BlackBorderAutoTaskScriptRunState.FinishedCurrentStage &&
-            snapshot.State == GameUiStateId.MainMenu)
-        {
-            AdvanceToNextTask(state);
-        }
-    }
-
-    private static void RecoverScriptLifecycleIfNeeded(AutoTaskRuntimeState state, GameUiSnapshot snapshot)
-    {
-        if (GetScriptRunState(state) != BlackBorderAutoTaskScriptRunState.Running ||
-            !ShouldResetScriptLifecycle(snapshot.State))
-        {
-            return;
-        }
-
-        state.ClearActiveScript();
-        SetScriptRunState(state, BlackBorderAutoTaskScriptRunState.NotStarted);
-    }
-
-    private static bool ShouldResetScriptLifecycle(GameUiStateId state)
-    {
-        return state is
-            GameUiStateId.MainMenu or
-            GameUiStateId.MapCategorySelect or
-            GameUiStateId.MapGrid or
-            GameUiStateId.DifficultySelect or
-            GameUiStateId.EasyModeSelect or
-            GameUiStateId.MediumModeSelect or
-            GameUiStateId.HardModeSelect or
-            GameUiStateId.ModeSelect or
-            GameUiStateId.HeroSelect or
-            GameUiStateId.Returnable;
-    }
-
-    private static void AdvanceToNextTask(AutoTaskRuntimeState state)
-    {
-        var currentIndex = state.TryGetProperty<int>(BlackBorderAutoTaskStateKeys.CurrentTaskIndex, out var storedIndex)
-            ? storedIndex
-            : 0;
-
-        state.SetProperty(BlackBorderAutoTaskStateKeys.CurrentTaskIndex, currentIndex + 1);
-        state.RemoveProperty(BlackBorderAutoTaskStateKeys.ResolvedScriptContext);
-        state.SetProperty(BlackBorderAutoTaskStateKeys.HeroSelected, false);
-        state.SetProperty(BlackBorderAutoTaskStateKeys.MapLocateAttempts, 0);
-        state.SetProperty(BlackBorderAutoTaskStateKeys.SkipCurrentTaskRequested, false);
-        state.ClearActiveScript();
-        SetScriptRunState(state, BlackBorderAutoTaskScriptRunState.NotStarted);
-    }
-
-    private static bool TryGetCurrentTask(AutoTaskRuntimeState state, out BlackBorderAutoTaskStageTask task)
-    {
-        task = null!;
-
-        if (!state.TryGetProperty<IReadOnlyList<BlackBorderAutoTaskStageTask>>(
-                BlackBorderAutoTaskStateKeys.TaskQueue,
-                out var queue))
-        {
-            return false;
-        }
-
-        var currentIndex = state.TryGetProperty<int>(BlackBorderAutoTaskStateKeys.CurrentTaskIndex, out var storedIndex)
-            ? storedIndex
-            : 0;
-        if (currentIndex < 0 || currentIndex >= queue.Count)
-        {
-            return false;
-        }
-
-        task = queue[currentIndex];
-        return true;
-    }
-
-    private static IReadOnlyList<BlackBorderAutoTaskStageTask> BuildTaskQueue(
-        BlackBorderMapCategory category,
-        string selectedMapCode)
-    {
-        var maps = !string.Equals(selectedMapCode, "__all__", StringComparison.OrdinalIgnoreCase) &&
-                   Enum.TryParse<GameMapType>(selectedMapCode, ignoreCase: true, out var selectedMap)
-            ? GameElementCatalog.Maps.Where(map => map.Type == selectedMap)
-            : BlackBorderTaskCatalog.GetMapsByCategory(category);
-
-        return maps
-            .SelectMany(
-                map => BlackBorderTaskCatalog.Difficulties,
-                (map, difficulty) => new { map.Type, Difficulty = difficulty })
-            .SelectMany(
-                item => BlackBorderTaskCatalog.GetModesForDifficulty(item.Difficulty),
-                (item, mode) => new BlackBorderAutoTaskStageTask
-                {
-                    Category = category,
-                    Target = new StageEntryTarget
-                    {
-                        Map = item.Type,
-                        Difficulty = item.Difficulty,
-                        Mode = mode
-                    }
-                })
-            .ToList();
     }
 
     private static (BlackBorderMapCategory Category, string SelectedMapCode) ParseScope(AutoTaskRequest request)
