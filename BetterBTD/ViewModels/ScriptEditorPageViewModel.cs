@@ -142,6 +142,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         SaveScriptFileCommand = new RelayCommand(SaveScriptFile);
         SaveScriptFileAsCommand = new RelayCommand(SaveScriptFileAs);
         CreateNewScriptFileCommand = new RelayCommand(CreateNewScriptFile);
+        ImportMitchellScriptCommand = new RelayCommand(OpenMitchellScriptImportDialog);
         OpenTagEditorCommand = new RelayCommand(OpenTagEditor);
         AddScriptTagCommand = new RelayCommand(AddScriptTag);
         RemoveScriptTagCommand = new RelayCommand<string?>(RemoveScriptTag);
@@ -175,6 +176,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
     public IRelayCommand SaveScriptFileCommand { get; }
     public IRelayCommand SaveScriptFileAsCommand { get; }
     public IRelayCommand CreateNewScriptFileCommand { get; }
+    public IRelayCommand ImportMitchellScriptCommand { get; }
     public IRelayCommand OpenTagEditorCommand { get; }
     public IRelayCommand AddScriptTagCommand { get; }
     public IRelayCommand<string?> RemoveScriptTagCommand { get; }
@@ -349,6 +351,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
     public string FileSaveText => _localizationService.T("Editor.File.Save");
     public string FileSaveAsText => _localizationService.T("Editor.File.SaveAs");
     public string FileNewText => _localizationService.T("Editor.File.New");
+    public string FileImportMitchellText => _localizationService.T("Editor.File.ImportMitchell");
     public string FileCloseText => _localizationService.T("Editor.File.Close");
     public string CurrentFileText => BuildCurrentFileText();
 
@@ -540,6 +543,57 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         MarkWorkspaceAsPersisted();
     }
 
+    public MitchellScriptConversionResult ImportMitchellScriptFromText(string rawScriptText)
+    {
+        ArgumentNullException.ThrowIfNull(rawScriptText);
+
+        var hero = ResolveCurrentHeroType();
+        var conversionResult = MitchellScriptConversionService.Instance.Convert(rawScriptText, hero);
+        if (conversionResult.IsNoPlay || conversionResult.Document.Instructions.Count == 0)
+        {
+            return conversionResult;
+        }
+
+        var document = conversionResult.Document;
+        var monkeyObjectsByBindingId = document.MonkeyObjects
+            .Where(x => !string.IsNullOrWhiteSpace(x.BindingId))
+            .GroupBy(x => x.BindingId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(x => x.Key, x => x.First(), StringComparer.OrdinalIgnoreCase);
+        var templatesByType = InstructionLibrary.ToDictionary(x => x.Type);
+        var instructions = document.Instructions
+            .Select(x => _scriptEditorInstructionService.CreateInstructionInstanceFromDocument(
+                x,
+                monkeyObjectsByBindingId,
+                templatesByType,
+                ResolveDefaultMonkeyObjectCode(),
+                InventoryOptions.FirstOrDefault()?.Code ?? string.Empty,
+                ActivatedAbilityOptions.FirstOrDefault()?.Code ?? string.Empty))
+            .ToList();
+
+        PushUndoSnapshot();
+        _suppressHistoryTracking = true;
+        _pendingMonkeyObjectOptionsRebuild = false;
+        try
+        {
+            InstructionSequence.Clear();
+            foreach (var instruction in instructions)
+            {
+                InstructionSequence.Add(instruction);
+            }
+
+            SelectedSequenceInstruction = InstructionSequence.FirstOrDefault();
+        }
+        finally
+        {
+            _suppressHistoryTracking = false;
+            FlushPendingMonkeyObjectOptionsRebuild();
+            _sequenceSnapshot = CaptureSequenceSnapshot();
+            RefreshHistoryCommandState();
+        }
+
+        return conversionResult;
+    }
+
     public static bool TryRunScriptFromExternal(string filePath, LocalizationService localizationService)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
@@ -599,6 +653,87 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         }
 
         _ = window.ShowDialog();
+    }
+
+    private void OpenMitchellScriptImportDialog()
+    {
+        var heroDisplayName = SelectedHeroOption?.DisplayName ?? ResolveCurrentHeroType().ToString();
+        var window = new MitchellScriptImportWindow(
+            _localizationService.T("Editor.File.ImportMitchell.WindowTitle"),
+            string.Format(_localizationService.T("Editor.File.ImportMitchell.Hint"), heroDisplayName),
+            _localizationService.T("Editor.File.ImportMitchell.Confirm"),
+            _localizationService.T("Editor.Dialog.Cancel"));
+        var owner = Application.Current?.Windows
+            .OfType<Window>()
+            .FirstOrDefault(x => x.IsActive)
+            ?? Application.Current?.MainWindow;
+        if (owner is not null && !ReferenceEquals(owner, window))
+        {
+            window.Owner = owner;
+        }
+
+        if (window.ShowDialog() != true)
+        {
+            return;
+        }
+
+        var rawText = window.ScriptText;
+        if (string.IsNullOrWhiteSpace(rawText))
+        {
+            ShowMessageDialog(
+                _localizationService.T("Editor.File.ImportMitchell.WindowTitle"),
+                _localizationService.T("Editor.File.ImportMitchell.EmptyMessage"));
+            return;
+        }
+
+        var result = ImportMitchellScriptFromText(rawText);
+        ShowMitchellScriptImportedMessage(result);
+    }
+
+    private HeroType ResolveCurrentHeroType()
+    {
+        var code = SelectedHeroOption?.Code;
+        return Enum.TryParse<HeroType>(code, ignoreCase: true, out var hero)
+            ? hero
+            : HeroType.Quincy;
+    }
+
+    private void ShowMitchellScriptImportedMessage(MitchellScriptConversionResult result)
+    {
+        var title = _localizationService.T("Editor.File.ImportMitchell.ResultTitle");
+        if (result.IsNoPlay)
+        {
+            ShowMessageDialog(title, _localizationService.T("Editor.File.ImportMitchell.NoPlayMessage"));
+            return;
+        }
+
+        if (result.ConvertedInstructionCount == 0)
+        {
+            ShowMessageDialog(title, _localizationService.T("Editor.File.ImportMitchell.NoInstructionsMessage"));
+            return;
+        }
+
+        var summary = string.Format(
+            _localizationService.T("Editor.File.ImportMitchell.ResultSummary"),
+            result.ConvertedInstructionCount,
+            result.UnsupportedCommandCount);
+
+        if (result.Warnings.Count == 0)
+        {
+            ShowMessageDialog(title, summary);
+            return;
+        }
+
+        var warningLines = string.Join(
+            Environment.NewLine,
+            result.Warnings.Take(8).Select(x => $"- {x}"));
+        var moreSuffix = result.Warnings.Count > 8
+            ? $"{Environment.NewLine}{string.Format(_localizationService.T("Editor.File.ImportMitchell.MoreWarnings"), result.Warnings.Count - 8)}"
+            : string.Empty;
+
+        ShowMessageDialog(
+            title,
+            $"{summary}{Environment.NewLine}{Environment.NewLine}{warningLines}{moreSuffix}");
     }
 
     private void AddScriptTag()
@@ -2459,6 +2594,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         OnPropertyChanged(nameof(FileSaveText));
         OnPropertyChanged(nameof(FileSaveAsText));
         OnPropertyChanged(nameof(FileNewText));
+        OnPropertyChanged(nameof(FileImportMitchellText));
         OnPropertyChanged(nameof(FileCloseText));
         OnPropertyChanged(nameof(CurrentFileText));
         OnPropertyChanged(nameof(MetadataMapText));

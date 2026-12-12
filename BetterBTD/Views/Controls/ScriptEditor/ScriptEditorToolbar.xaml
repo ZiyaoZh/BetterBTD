@@ -15,6 +15,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
@@ -43,13 +44,18 @@
                        Command="{Binding CreateNewScriptFileCommand}"
                        Icon="{ui:SymbolIcon DocumentAdd24}" />
             <ui:Button Grid.Column="3"
+                       Margin="0,0,8,0"
+                       Content="{Binding FileImportMitchellText}"
+                       Command="{Binding ImportMitchellScriptCommand}"
+                       Icon="{ui:SymbolIcon ClipboardPaste24}" />
+            <ui:Button Grid.Column="4"
                        Margin="0,0,6,0"
                        Padding="6"
                        Appearance="Transparent"
                        BorderThickness="0"
                        Icon="{ui:SymbolIcon ArrowUndo24}"
                        Command="{Binding UndoSequenceCommand}" />
-            <ui:Button Grid.Column="4"
+            <ui:Button Grid.Column="5"
                        Margin="0,0,8,0"
                        Padding="6"
                        Appearance="Transparent"
@@ -57,13 +63,13 @@
                        Icon="{ui:SymbolIcon ArrowRedo24}"
                        Command="{Binding RedoSequenceCommand}" />
 
-            <TextBlock Grid.Column="5"
+            <TextBlock Grid.Column="6"
                        Margin="0,0,12,0"
                        VerticalAlignment="Center"
                        Foreground="{DynamicResource TextFillColorPrimaryBrush}"
                        Text="{Binding CurrentFileText}" />
 
-            <ui:Button Grid.Column="6"
+            <ui:Button Grid.Column="7"
                        Appearance="Primary"
                        Content="{Binding DebugOpenRuntimeText}"
                        Command="{Binding RunScriptCommand}"

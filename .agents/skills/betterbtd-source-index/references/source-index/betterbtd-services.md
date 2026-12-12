@@ -18,7 +18,7 @@ Capture, recognition, persistence, settings, editor, task adapters, and protocol
 | `BetterBTD/Services/ChildSession` | 11 |
 | `BetterBTD/Services/Diagnostics` | 8 |
 | `BetterBTD/Services/Editor` | 3 |
-| `BetterBTD/Services/MyScripts` | 9 |
+| `BetterBTD/Services/MyScripts` | 10 |
 | `BetterBTD/Services/Settings` | 3 |
 | `BetterBTD/Services/Shared` | 3 |
 | `BetterBTD/Services/Shell/Localization` | 16 |
@@ -85,6 +85,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [LegacyScriptDocumentService.cs](../../../../../BetterBTD/Services/MyScripts/LegacyScriptDocumentService.cs) | Script documents, library, compatibility conversion, and bindings; primary symbols: LegacyScriptDocumentService |
 | [ManagedScriptLibraryService.cs](../../../../../BetterBTD/Services/MyScripts/ManagedScriptLibraryService.cs) | Script documents, library, compatibility conversion, and bindings; primary symbols: ManagedScriptLibraryService, is, in |
 | [ManagedScriptSlotCatalogService.cs](../../../../../BetterBTD/Services/MyScripts/ManagedScriptSlotCatalogService.cs) | Script documents, library, compatibility conversion, and bindings; primary symbols: ManagedScriptSlotCatalogService |
+| [MitchellScriptConversionService.cs](../../../../../BetterBTD/Services/MyScripts/MitchellScriptConversionService.cs) | Script documents, library, compatibility conversion, and bindings; primary symbols: MitchellScriptConversionResult, MitchellScriptConversionService, ConversionContext, struct |
 | [ScriptDocumentService.cs](../../../../../BetterBTD/Services/MyScripts/ScriptDocumentService.cs) | Script documents, library, compatibility conversion, and bindings; primary symbols: ScriptDocumentService, ScriptDocumentSourceKind, ScriptDocumentLoadResult |
 | [ScriptInstructionOptimizationService.cs](../../../../../BetterBTD/Services/MyScripts/ScriptInstructionOptimizationService.cs) | Script documents, library, compatibility conversion, and bindings; primary symbols: ScriptInstructionOptimizationService |
 

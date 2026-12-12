@@ -30,7 +30,7 @@ WPF pages, windows, controls, ViewModels, and presentation support.
 | `BetterBTD/Views/Converters` | 11 |
 | `BetterBTD/Views/Pages` | 12 |
 | `BetterBTD/Views/Theming` | 2 |
-| `BetterBTD/Views/Windows` | 32 |
+| `BetterBTD/Views/Windows` | 34 |
 | `BetterBTD/Views/Windows/Overlay` | 6 |
 
 ## File Inventory
@@ -226,6 +226,8 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [KeyBindingsWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/KeyBindingsWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: KeyBindingsWindow |
 | [MaskWindow.xaml](../../../../../BetterBTD/Views/Windows/MaskWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.MaskWindow, Window |
 | [MaskWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/MaskWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: MaskWindow |
+| [MitchellScriptImportWindow.xaml](../../../../../BetterBTD/Views/Windows/MitchellScriptImportWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.MitchellScriptImportWindow, FluentWindow |
+| [MitchellScriptImportWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/MitchellScriptImportWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: MitchellScriptImportWindow |
 | [PickerWindow.xaml](../../../../../BetterBTD/Views/Windows/PickerWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.PickerWindow, FluentWindow |
 | [PickerWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/PickerWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: CapturableWindow, PickerWindow, bool |
 | [ScriptExecutionWindow.xaml](../../../../../BetterBTD/Views/Windows/ScriptExecutionWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.ScriptExecutionWindow, FluentWindow |

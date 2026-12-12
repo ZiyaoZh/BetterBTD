@@ -21,7 +21,7 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | `BetterBTD.Tests/RobotControl` | 2 |
 | `BetterBTD.Tests/ScriptExecution` | 8 |
 | `BetterBTD.Tests/ScriptExecution/Handlers` | 9 |
-| `BetterBTD.Tests/Services` | 23 |
+| `BetterBTD.Tests/Services` | 24 |
 | `BetterBTD.Tests/Settings` | 1 |
 | `BetterBTD.Tests/TestApi` | 4 |
 | `BetterBTD.Tests/TestDoubles` | 4 |
@@ -120,6 +120,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [HardwareInputSimulationServiceTests.cs](../../../../../BetterBTD.Tests/Services/HardwareInputSimulationServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: HardwareInputSimulationServiceTests |
 | [LegacyScriptConversionServiceTests.cs](../../../../../BetterBTD.Tests/Services/LegacyScriptConversionServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: LegacyScriptConversionServiceTests |
 | [ManagedScriptLibraryServiceTests.cs](../../../../../BetterBTD.Tests/Services/ManagedScriptLibraryServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ManagedScriptLibraryServiceTests |
+| [MitchellScriptConversionServiceTests.cs](../../../../../BetterBTD.Tests/Services/MitchellScriptConversionServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: MitchellScriptConversionServiceTests |
 | [ParagonStatsToolServiceTests.cs](../../../../../BetterBTD.Tests/Services/ParagonStatsToolServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ParagonStatsToolServiceTests |
 | [ParagonToolServiceTests.cs](../../../../../BetterBTD.Tests/Services/ParagonToolServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ParagonToolServiceTests |
 | [RoundCatalogServiceTests.cs](../../../../../BetterBTD.Tests/Services/RoundCatalogServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RoundCatalogServiceTests |
