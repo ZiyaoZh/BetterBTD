@@ -21,7 +21,7 @@ UI-independent execution, automatic tasks, simulation, control leases, and helpe
 | `BetterBTD/Core/GameControl` | 2 |
 | `BetterBTD/Core/RobotControl` | 2 |
 | `BetterBTD/Core/ScriptExecution` | 10 |
-| `BetterBTD/Core/ScriptExecution/Handlers` | 16 |
+| `BetterBTD/Core/ScriptExecution/Handlers` | 18 |
 | `BetterBTD/Core/ScriptExecution/Handlers/Support` | 2 |
 | `BetterBTD/Core/ScriptExecution/Runtime` | 1 |
 | `BetterBTD/Core/Simulator` | 7 |
@@ -115,11 +115,13 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [NextRoundInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/NextRoundInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: NextRoundInstructionHandler |
 | [PlaceHeroInventoryInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/PlaceHeroInventoryInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: PlaceHeroInventoryInstructionHandler |
 | [PlaceMonkeyInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/PlaceMonkeyInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: PlaceMonkeyInstructionHandler |
+| [RemoveObstacleInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/RemoveObstacleInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: RemoveObstacleInstructionHandler |
 | [ScriptInstructionHandlerBase.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/ScriptInstructionHandlerBase.cs) | Script instruction handlers and support code; primary symbols: ScriptInstructionHandlerBase |
 | [ScriptInstructionHandlerRegistry.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/ScriptInstructionHandlerRegistry.cs) | Script instruction handlers and support code; primary symbols: ScriptInstructionHandlerRegistry |
 | [SellMonkeyInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/SellMonkeyInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: SellMonkeyInstructionHandler |
 | [SetMonkeyAbilityInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/SetMonkeyAbilityInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: SetMonkeyAbilityInstructionHandler |
 | [SwitchMonkeyTargetInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/SwitchMonkeyTargetInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: SwitchMonkeyTargetInstructionHandler |
+| [ToggleAutoStartInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/ToggleAutoStartInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: ToggleAutoStartInstructionHandler |
 | [UpgradeMonkeyInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/UpgradeMonkeyInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: UpgradeMonkeyInstructionHandler |
 | [WaitInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/WaitInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: WaitInstructionHandler |
 

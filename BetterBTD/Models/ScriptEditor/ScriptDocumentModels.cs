@@ -124,6 +124,8 @@ public sealed class ScriptInstructionDocument
 
     public int SwitchCount { get; set; }
 
+    public string AutoStartState { get; set; } = string.Empty;
+
     public string SelectedAbility { get; set; } = string.Empty;
 
     public bool RequiresAbilityCoordinate { get; set; }

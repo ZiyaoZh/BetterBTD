@@ -143,6 +143,113 @@ public sealed class GameStageStateService : IGameStageStateService
             });
     }
 
+    public Task<ScriptPauseAutoStartSnapshot?> GetPauseAutoStartAsync(
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var debug = ExecutionObservationScope.Current;
+        var vision = CaptureVisionSession.Shared.ReadLatest(out var info);
+        if (vision is null || vision.Status != "recognized" ||
+            vision.PageId != "pause" || vision.PopupId is not null)
+        {
+            debug?.Describe(vision is null
+                ? "pauseAutoStart=none vision=null"
+                : $"pauseAutoStart=none {vision.Status} page={vision.PageId} popup={vision.PopupId}");
+            return Task.FromResult<ScriptPauseAutoStartSnapshot?>(null);
+        }
+
+        var autoStart = vision.Controls.FirstOrDefault(control =>
+            control.Id == "autoStart" && control.Bounds.Width > 0 && control.Bounds.Height > 0);
+        var resume = vision.Controls.FirstOrDefault(control =>
+            control.Id == "resume" && control.Bounds.Width > 0 && control.Bounds.Height > 0);
+
+        bool? enabled = autoStart?.Value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => null
+        };
+
+        WpfPoint? autoStartCenter = autoStart is null
+            ? null
+            : new WpfPoint(autoStart.Bounds.X + autoStart.Bounds.Width / 2d, autoStart.Bounds.Y + autoStart.Bounds.Height / 2d);
+        WpfPoint? resumeCenter = resume is null
+            ? null
+            : new WpfPoint(resume.Bounds.X + resume.Bounds.Width / 2d, resume.Bounds.Y + resume.Bounds.Height / 2d);
+
+        debug?.Describe($"pauseAutoStart enabled={enabled} coord={autoStartCenter} seq={info.Sequence}");
+        return Task.FromResult<ScriptPauseAutoStartSnapshot?>(
+            new ScriptPauseAutoStartSnapshot
+            {
+                AutoStartEnabled = enabled,
+                AutoStartCoordinate = autoStartCenter,
+                ResumeCoordinate = resumeCenter,
+                SourceFrameSequence = info.Sequence,
+                CapturedAt = info.CapturedAt
+            });
+    }
+
+    public Task<ScriptFreeplayUiSnapshot?> GetFreeplayUiAsync(
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var debug = ExecutionObservationScope.Current;
+        var vision = CaptureVisionSession.Shared.ReadLatest(out var info);
+        if (vision is null || vision.Status != "recognized")
+        {
+            debug?.Describe(vision is null
+                ? "freeplayUi=none vision=null"
+                : $"freeplayUi=none {vision.Status} page={vision.PageId} popup={vision.PopupId}");
+            return Task.FromResult<ScriptFreeplayUiSnapshot?>(null);
+        }
+
+        WpfPoint? FindControlCenter(string controlId)
+        {
+            var control = vision.Controls.FirstOrDefault(item =>
+                item.Id == controlId && item.Bounds.Width > 0 && item.Bounds.Height > 0);
+            return control is null
+                ? null
+                : new WpfPoint(control.Bounds.X + control.Bounds.Width / 2d, control.Bounds.Y + control.Bounds.Height / 2d);
+        }
+
+        ScriptFreeplayUiStage stage;
+        WpfPoint? actionCoordinate = null;
+        if (vision.PopupId == "freeplay_intro")
+        {
+            stage = ScriptFreeplayUiStage.FreeplayIntro;
+            actionCoordinate = FindControlCenter("dismiss");
+        }
+        else if (vision.PopupId is null && vision.PageId == "victory_stats")
+        {
+            stage = ScriptFreeplayUiStage.VictoryStats;
+            actionCoordinate = FindControlCenter("next");
+        }
+        else if (vision.PopupId is null && vision.PageId == "victory")
+        {
+            stage = ScriptFreeplayUiStage.VictoryRewards;
+            actionCoordinate = FindControlCenter("freeplay");
+        }
+        else if (vision.PopupId is null && vision.PageId == "battle")
+        {
+            stage = ScriptFreeplayUiStage.InLevel;
+        }
+        else
+        {
+            debug?.Describe($"freeplayUi=other page={vision.PageId} popup={vision.PopupId}");
+            return Task.FromResult<ScriptFreeplayUiSnapshot?>(null);
+        }
+
+        debug?.Describe($"freeplayUi={stage} action={actionCoordinate} seq={info.Sequence}");
+        return Task.FromResult<ScriptFreeplayUiSnapshot?>(
+            new ScriptFreeplayUiSnapshot
+            {
+                Stage = stage,
+                ActionCoordinate = actionCoordinate,
+                SourceFrameSequence = info.Sequence,
+                CapturedAt = info.CapturedAt
+            });
+    }
+
     private async Task<T?> ReadAsync<T>(Func<GameStageStateSnapshot, T?> selector, CancellationToken cancellationToken)
         where T : struct
     {

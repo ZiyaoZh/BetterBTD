@@ -28,6 +28,8 @@ public sealed class ScriptInstructionEditorTemplateSelector : DataTemplateSelect
 
     public DataTemplate? RemoveObstacleTemplate { get; set; }
 
+    public DataTemplate? ToggleAutoStartTemplate { get; set; }
+
     public DataTemplate? ModifyMonkeyCoordinateTemplate { get; set; }
 
     public DataTemplate? FreeplayBoundaryTemplate { get; set; }
@@ -54,6 +56,7 @@ public sealed class ScriptInstructionEditorTemplateSelector : DataTemplateSelect
             ScriptCommandType.NextRound => NextRoundTemplate,
             ScriptCommandType.Wait => WaitTemplate,
             ScriptCommandType.RemoveObstacle => RemoveObstacleTemplate,
+            ScriptCommandType.ToggleAutoStart => ToggleAutoStartTemplate,
             ScriptCommandType.ModifyMonkeyCoordinate => ModifyMonkeyCoordinateTemplate,
             ScriptCommandType.FreeplayBoundary => FreeplayBoundaryTemplate,
             ScriptCommandType.Comment => CommentTemplate,

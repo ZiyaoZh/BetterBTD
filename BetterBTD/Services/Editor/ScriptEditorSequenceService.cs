@@ -316,6 +316,11 @@ public sealed class ScriptEditorSequenceService
                 FormatCoordinate(instruction.PositionX),
                 FormatCoordinate(instruction.PositionY),
                 instruction.ObstaclePrice),
+            ScriptCommandType.ToggleAutoStart => string.Format(
+                localizationService.T("Editor.Display.ToggleAutoStart"),
+                localizationService.T(instruction.AutoStartState == AutoStartStateType.Disabled
+                    ? "Editor.Property.AutoStartState.Disabled"
+                    : "Editor.Property.AutoStartState.Enabled")),
             ScriptCommandType.ModifyMonkeyCoordinate => string.Format(
                 localizationService.T("Editor.Display.ModifyMonkeyCoordinate"),
                 GetTargetMonkeyDisplayName(instruction, instructions, localizationService),

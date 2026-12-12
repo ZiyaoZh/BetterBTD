@@ -755,6 +755,18 @@
             </StackPanel>
         </DataTemplate>
 
+        <DataTemplate x:Key="ToggleAutoStartEditorTemplate">
+            <StackPanel Margin="0,0,0,10">
+                <TextBlock Style="{StaticResource CardDescriptionTextStyle}"
+                           Text="{Binding DataContext.PropertyAutoStartStateText, RelativeSource={RelativeSource AncestorType=controls:ScriptInstructionPropertiesPanel}}" />
+                <ComboBox Margin="0,4,0,0"
+                          DisplayMemberPath="DisplayName"
+                          SelectedValuePath="Code"
+                          ItemsSource="{Binding DataContext.AutoStartStateOptions, RelativeSource={RelativeSource AncestorType=controls:ScriptInstructionPropertiesPanel}}"
+                          SelectedValue="{Binding AutoStartState, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+            </StackPanel>
+        </DataTemplate>
+
         <DataTemplate x:Key="FreeplayBoundaryEditorTemplate">
             <StackPanel Margin="0,0,0,10">
                 <TextBlock Style="{StaticResource CardDescriptionTextStyle}"
@@ -774,6 +786,7 @@
                                                           MouseClickTemplate="{StaticResource MouseClickEditorTemplate}"
                                                           NextRoundTemplate="{StaticResource NextRoundEditorTemplate}"
                                                           RemoveObstacleTemplate="{StaticResource RemoveObstacleEditorTemplate}"
+                                                          ToggleAutoStartTemplate="{StaticResource ToggleAutoStartEditorTemplate}"
                                                           WaitTemplate="{StaticResource WaitEditorTemplate}"
                                                           ModifyMonkeyCoordinateTemplate="{StaticResource ModifyMonkeyCoordinateEditorTemplate}"
                                                           FreeplayBoundaryTemplate="{StaticResource FreeplayBoundaryEditorTemplate}"

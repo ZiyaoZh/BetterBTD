@@ -54,7 +54,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | File | Description |
 | --- | --- |
 | [AutoTaskExecutionModels.cs](../../../../../BetterBTD/Models/AutoTasks/AutoTaskExecutionModels.cs) | Automatic-task configuration and runtime models; primary symbols: AutoTaskKind, LoopStageRunMode, AutoTaskRunState, AutoTaskPhase, AutoTaskActivityKind |
-| [BlackBorderAutoTaskModels.cs](../../../../../BetterBTD/Models/AutoTasks/BlackBorderAutoTaskModels.cs) | Automatic-task configuration and runtime models; primary symbols: BlackBorderAutoTaskScriptRunState, BlackBorderAutoTaskStageTask, BlackBorderAutoTaskScriptContext, BlackBorderAutoTaskStateKeys |
+| [BlackBorderAutoTaskModels.cs](../../../../../BetterBTD/Models/AutoTasks/BlackBorderAutoTaskModels.cs) | Automatic-task configuration and runtime models; primary symbols: BlackBorderAutoTaskScriptRunState, BlackBorderScan, BlackBorderAutoTaskScriptContext, BlackBorderAutoTaskStateKeys |
 | [GoldBalloonAutoTaskModels.cs](../../../../../BetterBTD/Models/AutoTasks/GoldBalloonAutoTaskModels.cs) | Automatic-task configuration and runtime models; primary symbols: GoldBalloonAutoTaskScriptRunState, GoldBalloonAutoTaskScriptContext, GoldBalloonAutoTaskStateKeys |
 | [LoopStageAutoTaskModels.cs](../../../../../BetterBTD/Models/AutoTasks/LoopStageAutoTaskModels.cs) | Automatic-task configuration and runtime models; primary symbols: LoopStageScriptRunState, LoopStageAutoTaskScriptContext, LoopStageAutoTaskStateKeys, LoopStageRoundProgressTracker |
 | [NavigationCoordinationModels.cs](../../../../../BetterBTD/Models/AutoTasks/NavigationCoordinationModels.cs) | Automatic-task configuration and runtime models; primary symbols: StageChallengeState, NavigationObservation, NavigationObservationDiagnostics, StageChallengeStateTransition |
@@ -107,7 +107,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | --- | --- |
 | [LegacyScriptModels.cs](../../../../../BetterBTD/Models/ScriptEditor/LegacyScriptModels.cs) | Script-editor input and presentation models; primary symbols: LegacyScriptFormat, LegacyActionType, LegacyUpgradeType, LegacyTargetType, LegacyMonkeyFunctionType |
 | [ScriptDocumentModels.cs](../../../../../BetterBTD/Models/ScriptEditor/ScriptDocumentModels.cs) | Script-editor input and presentation models; primary symbols: ScriptDocumentFormat, ScriptDocument, ScriptMetadataDocument, ScriptMonkeyObjectDocument, ScriptInstructionDocument |
-| [ScriptInstructionModels.cs](../../../../../BetterBTD/Models/ScriptEditor/ScriptInstructionModels.cs) | Script-editor input and presentation models; primary symbols: ScriptCommandType, ScriptCommandTypeExtensions, UpgradePathType, SwitchDirectionType, MonkeyAbilityType |
+| [ScriptInstructionModels.cs](../../../../../BetterBTD/Models/ScriptEditor/ScriptInstructionModels.cs) | Script-editor input and presentation models; primary symbols: ScriptCommandType, ScriptCommandTypeExtensions, AutoStartStateType, UpgradePathType, SwitchDirectionType |
 | [ScriptTagCatalog.cs](../../../../../BetterBTD/Models/ScriptEditor/ScriptTagCatalog.cs) | Script-editor input and presentation models; primary symbols: ScriptTagDefinition, ScriptTagCatalog |
 | [ScriptUpgradeLevelState.cs](../../../../../BetterBTD/Models/ScriptEditor/ScriptUpgradeLevelState.cs) | Script-editor input and presentation models; primary symbols: struct |
 

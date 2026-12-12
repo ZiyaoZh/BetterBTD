@@ -17,6 +17,7 @@ public enum ScriptCommandType
     NextRound,
     Wait,
     RemoveObstacle,
+    ToggleAutoStart,
     ModifyMonkeyCoordinate,
     FreeplayBoundary,
     Comment
@@ -26,8 +27,14 @@ public static class ScriptCommandTypeExtensions
 {
     public static bool IsExecutable(this ScriptCommandType type)
     {
-        return type is not ScriptCommandType.Comment and not ScriptCommandType.FreeplayBoundary;
+        return type is not ScriptCommandType.Comment;
     }
+}
+
+public enum AutoStartStateType
+{
+    Enabled,
+    Disabled
 }
 
 public enum UpgradePathType
@@ -121,6 +128,7 @@ public sealed class ScriptInstructionInstance : ObservableObject
     private int _upgradeCount = 1;
     private SwitchDirectionType _switchDirection = SwitchDirectionType.Left;
     private int _switchCount = 1;
+    private AutoStartStateType _autoStartState = AutoStartStateType.Enabled;
     private MonkeyAbilityType _selectedAbility = MonkeyAbilityType.Ability1;
     private bool _requiresAbilityCoordinate;
     private double _abilityCoordinateX;
@@ -405,6 +413,12 @@ public sealed class ScriptInstructionInstance : ObservableObject
     {
         get => _switchCount;
         set => SetProperty(ref _switchCount, value < 1 ? 1 : (value > 3 ? 3 : value));
+    }
+
+    public AutoStartStateType AutoStartState
+    {
+        get => _autoStartState;
+        set => SetProperty(ref _autoStartState, value);
     }
 
     public MonkeyAbilityType SelectedAbility

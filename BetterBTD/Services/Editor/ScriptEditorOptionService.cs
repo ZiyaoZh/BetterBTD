@@ -63,6 +63,11 @@ public sealed class ScriptEditorOptionService
                 new LanguageOption { Code = WaitModeType.Gold.ToString(), DisplayName = localizationService.T("Editor.Property.WaitMode.Gold") },
                 new LanguageOption { Code = WaitModeType.Round.ToString(), DisplayName = localizationService.T("Editor.Property.WaitMode.Round") },
                 new LanguageOption { Code = WaitModeType.CoordinateColor.ToString(), DisplayName = localizationService.T("Editor.Property.WaitMode.CoordinateColor") }
+            ],
+            AutoStartStateOptions =
+            [
+                new LanguageOption { Code = AutoStartStateType.Enabled.ToString(), DisplayName = localizationService.T("Editor.Property.AutoStartState.Enabled") },
+                new LanguageOption { Code = AutoStartStateType.Disabled.ToString(), DisplayName = localizationService.T("Editor.Property.AutoStartState.Disabled") }
             ]
         };
     }
@@ -127,6 +132,7 @@ public sealed class ScriptEditorParameterOptions
     public required IReadOnlyList<LanguageOption> ActivatedAbilityOptions { get; init; }
     public required IReadOnlyList<LanguageOption> NextRoundActionOptions { get; init; }
     public required IReadOnlyList<LanguageOption> WaitModeOptions { get; init; }
+    public required IReadOnlyList<LanguageOption> AutoStartStateOptions { get; init; }
 }
 
 public sealed class ScriptEditorMetadataOptions

@@ -220,8 +220,8 @@ public sealed class LoopStageAutoTaskStrategy : IAutoTaskStrategy
             GameUiStateId.InLevel => TryBuildStartScriptDecision(
                 state,
                 0,
-                context => context.FreeplayBoundaryIndex + 1,
-                LoopStageScriptRunState.RunningBeforeBoundary),
+                null,
+                LoopStageScriptRunState.RunningAfterBoundary),
             GameUiStateId.Loading => AutoTaskDecision.Wait(
                 "Waiting for the configured stage to finish loading.",
                 DefaultWaitDelayMs,
@@ -390,15 +390,7 @@ public sealed class LoopStageAutoTaskStrategy : IAutoTaskStrategy
                     AutoTaskPhase.SettlingResult);
             }
 
-            if (GetScriptRunState(state) == LoopStageScriptRunState.RunningBeforeBoundary)
-            {
-                SetScriptRunState(state, LoopStageScriptRunState.WaitingForFreeplayPrompt);
-                return AutoTaskDecision.Navigate(
-                    "Continue the stage settlement and freeplay confirmation flow.",
-                    AutoTaskPhase.SettlingResult);
-            }
-
-            if (GetScriptRunState(state) == LoopStageScriptRunState.RunningAfterBoundary)
+            if (GetScriptRunState(state) is LoopStageScriptRunState.RunningBeforeBoundary or LoopStageScriptRunState.RunningAfterBoundary)
             {
                 SetScriptRunState(state, LoopStageScriptRunState.WaitingForTargetRound);
                 return AutoTaskDecision.Wait(

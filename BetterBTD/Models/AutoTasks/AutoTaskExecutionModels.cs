@@ -305,7 +305,7 @@ public sealed class AutoTaskExecutionOptions
     /// </summary>
     public TimeSpan WorkerAcknowledgementTimeout { get; init; } = TimeSpan.FromSeconds(5);
 
-    public TimeSpan ScriptOffLevelGracePeriod { get; init; } = TimeSpan.FromSeconds(5);
+    public TimeSpan ScriptOffLevelGracePeriod { get; init; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// Maximum number of UI decision loops to execute. A null value means no limit.

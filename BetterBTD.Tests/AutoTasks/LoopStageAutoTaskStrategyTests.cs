@@ -11,7 +11,7 @@ namespace BetterBTD.Tests.AutoTasks;
 public sealed class LoopStageAutoTaskStrategyTests
 {
     [Fact]
-    public async Task FreeplayMode_SplitsScriptAroundBoundary()
+    public async Task FreeplayMode_RunsEntireScriptIncludingBoundary()
     {
         var scriptPath = CreateScript(
             ScriptCommandType.Comment,
@@ -35,37 +35,21 @@ public sealed class LoopStageAutoTaskStrategyTests
                 new GameUiSnapshot { State = GameUiStateId.MainMenu });
             Assert.Equal(AutoTaskDecisionKind.Navigate, navigationDecision.Kind);
 
-            var firstScriptDecision = await strategy.DecideNextAsync(
+            var scriptDecision = await strategy.DecideNextAsync(
                 state,
                 new GameUiSnapshot { State = GameUiStateId.InLevel });
-            Assert.Equal(AutoTaskDecisionKind.StartScriptExecution, firstScriptDecision.Kind);
-            Assert.NotNull(firstScriptDecision.ScriptQuery);
-            Assert.Equal(0, firstScriptDecision.ScriptQuery!.StartStepIndex);
-            Assert.Equal(2, firstScriptDecision.ScriptQuery.EndStepIndexExclusive);
+            Assert.Equal(AutoTaskDecisionKind.StartScriptExecution, scriptDecision.Kind);
+            Assert.NotNull(scriptDecision.ScriptQuery);
+            Assert.Equal(0, scriptDecision.ScriptQuery!.StartStepIndex);
+            Assert.Null(scriptDecision.ScriptQuery.EndStepIndexExclusive);
 
-            state.SetProperty(
-                LoopStageAutoTaskStateKeys.InterruptedUiState,
-                GameUiStateId.StageSettlement);
             state.RecordScriptExecutionResult(CreateSuccessfulScriptResult());
 
-            var promptDecision = await strategy.DecideNextAsync(
-                state,
-                new GameUiSnapshot { State = GameUiStateId.StageSettlement });
-            Assert.Equal(AutoTaskDecisionKind.Navigate, promptDecision.Kind);
-
-            var unconfirmedDecision = await strategy.DecideNextAsync(
+            var afterScriptDecision = await strategy.DecideNextAsync(
                 state,
                 new GameUiSnapshot { State = GameUiStateId.InLevel });
-            Assert.Equal(AutoTaskDecisionKind.Wait, unconfirmedDecision.Kind);
-
-            state.SetProperty(LoopStageAutoTaskStateKeys.FreeplayPromptConfirmed, true);
-            var freeplayScriptDecision = await strategy.DecideNextAsync(
-                state,
-                new GameUiSnapshot { State = GameUiStateId.InLevel });
-            Assert.Equal(AutoTaskDecisionKind.StartScriptExecution, freeplayScriptDecision.Kind);
-            Assert.NotNull(freeplayScriptDecision.ScriptQuery);
-            Assert.Equal(2, freeplayScriptDecision.ScriptQuery!.StartStepIndex);
-            Assert.Null(freeplayScriptDecision.ScriptQuery.EndStepIndexExclusive);
+            Assert.Equal(AutoTaskDecisionKind.Wait, afterScriptDecision.Kind);
+            Assert.Equal(LoopStageScriptRunState.WaitingForTargetRound, GetScriptRunState(state));
         }
         finally
         {
@@ -241,7 +225,7 @@ public sealed class LoopStageAutoTaskStrategyTests
     }
 
     [Fact]
-    public async Task FreeplayMode_TreatsStageChallengeWithHintAsTheFreeplayTransition()
+    public async Task FreeplayMode_WaitsForTargetRoundAfterScriptCompletesOnSettlementState()
     {
         var scriptPath = CreateScript(
             ScriptCommandType.Comment,
@@ -267,17 +251,14 @@ public sealed class LoopStageAutoTaskStrategyTests
                 state,
                 new GameUiSnapshot { State = GameUiStateId.InLevel });
 
-            state.SetProperty(
-                LoopStageAutoTaskStateKeys.InterruptedUiState,
-                GameUiStateId.StageSettlement);
             state.RecordScriptExecutionResult(CreateSuccessfulScriptResult());
 
             var decision = await strategy.DecideNextAsync(
                 state,
-                new GameUiSnapshot { State = GameUiStateId.StageChallengeWithHint });
+                new GameUiSnapshot { State = GameUiStateId.InLevel });
 
-            Assert.Equal(AutoTaskDecisionKind.Navigate, decision.Kind);
-            Assert.Equal(LoopStageScriptRunState.WaitingForFreeplayPrompt, GetScriptRunState(state));
+            Assert.Equal(AutoTaskDecisionKind.Wait, decision.Kind);
+            Assert.Equal(LoopStageScriptRunState.WaitingForTargetRound, GetScriptRunState(state));
         }
         finally
         {

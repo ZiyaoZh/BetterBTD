@@ -26,6 +26,7 @@ public sealed class AutoTaskNavigationController
     private Guid _runId;
     private bool _startRequested;
     private DateTimeOffset? _offLevelSince;
+    private string? _offLevelScreenKey;
     private ScriptWorkerEvent? _terminalEvent;
 
     public AutoTaskNavigationController(
@@ -40,7 +41,7 @@ public sealed class AutoTaskNavigationController
         _worker = worker ?? throw new ArgumentNullException(nameof(worker));
         _timeProvider = timeProvider ?? TimeProvider.System;
         _acknowledgementTimeout = acknowledgementTimeout ?? TimeSpan.FromSeconds(5);
-        _offLevelGracePeriod = offLevelGracePeriod ?? TimeSpan.FromSeconds(5);
+        _offLevelGracePeriod = offLevelGracePeriod ?? TimeSpan.FromSeconds(3);
         _handlesSharedActivityResults = handlesSharedActivityResults;
 
         if (_acknowledgementTimeout <= TimeSpan.Zero)
@@ -124,6 +125,7 @@ public sealed class AutoTaskNavigationController
         _requestSequence = 0;
         _startRequested = false;
         _offLevelSince = null;
+        _offLevelScreenKey = null;
         _terminalEvent = null;
         State = StageChallengeState.Navigating;
         lock (_syncRoot)
@@ -183,6 +185,7 @@ public sealed class AutoTaskNavigationController
             GameUiStateService.IsBattleMapConfirmation(vision))
         {
             _offLevelSince = null;
+            _offLevelScreenKey = null;
             TransitionIfAllowed(StageChallengeState.InLevel, "The script owns the map interaction.", observation.Sequence);
             return null;
         }
@@ -199,7 +202,17 @@ public sealed class AutoTaskNavigationController
         if (_worker.CurrentRunId == _runId && IsTerminal(_worker.State))
             return HandoffToNavigation(observation);
 
-        _offLevelSince ??= observation.CapturedAt;
+        var screenKey = ResolveOffLevelScreenKey(observation.Snapshot);
+        if (!string.Equals(_offLevelScreenKey, screenKey, StringComparison.Ordinal))
+        {
+            _offLevelScreenKey = screenKey;
+            _offLevelSince = observation.CapturedAt;
+        }
+        else
+        {
+            _offLevelSince ??= observation.CapturedAt;
+        }
+
         TransitionIfAllowed(StageChallengeState.OffLevelGrace, $"Script is active while UI is '{uiState}'.", observation.Sequence);
 
         if (!navigationPopup && observation.CapturedAt - _offLevelSince < _offLevelGracePeriod)
@@ -220,6 +233,7 @@ public sealed class AutoTaskNavigationController
         ScriptExecutionOptions scriptOptions)
     {
         _offLevelSince = null;
+        _offLevelScreenKey = null;
 
         TransitionIfAllowed(StageChallengeState.InLevel, "In-level UI confirmed.", observation.Sequence);
         if (!_startRequested)
@@ -410,6 +424,13 @@ public sealed class AutoTaskNavigationController
         lock (_syncRoot)
             _transitions.Add(StageChallengeStateTransitions.Create(State, next, reason, at, sequence));
         State = next;
+    }
+
+    private static string ResolveOffLevelScreenKey(GameUiSnapshot snapshot)
+    {
+        return snapshot.Vision is { Status: "recognized" } vision
+            ? $"{vision.PageId}/{vision.PopupId}"
+            : snapshot.State.ToString();
     }
 
     private static bool IsTerminal(ScriptWorkerState state)

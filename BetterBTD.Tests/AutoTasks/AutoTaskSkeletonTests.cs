@@ -340,7 +340,7 @@ public sealed class AutoTaskSkeletonTests
 
         Assert.Null(options.MaxLoopIterations);
         Assert.Equal(TimeSpan.FromSeconds(5), options.WorkerAcknowledgementTimeout);
-        Assert.Equal(TimeSpan.FromSeconds(5), options.ScriptOffLevelGracePeriod);
+        Assert.Equal(TimeSpan.FromSeconds(3), options.ScriptOffLevelGracePeriod);
     }
 
     [Fact]

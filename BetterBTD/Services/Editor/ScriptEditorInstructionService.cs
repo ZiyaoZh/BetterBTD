@@ -29,6 +29,7 @@ public sealed class ScriptEditorInstructionService
             CreateTemplate(ScriptCommandType.NextRound, "Editor.Command.NextRound.Title", "Editor.Command.NextRound.Description"),
             CreateTemplate(ScriptCommandType.Wait, "Editor.Command.Wait.Title", "Editor.Command.Wait.Description"),
             CreateTemplate(ScriptCommandType.RemoveObstacle, "Editor.Command.RemoveObstacle.Title", "Editor.Command.RemoveObstacle.Description"),
+            CreateTemplate(ScriptCommandType.ToggleAutoStart, "Editor.Command.ToggleAutoStart.Title", "Editor.Command.ToggleAutoStart.Description"),
             CreateTemplate(ScriptCommandType.ModifyMonkeyCoordinate, "Editor.Command.ModifyMonkeyCoordinate.Title", "Editor.Command.ModifyMonkeyCoordinate.Description"),
             CreateTemplate(ScriptCommandType.FreeplayBoundary, "Editor.Command.FreeplayBoundary.Title", "Editor.Command.FreeplayBoundary.Description"),
             CreateTemplate(ScriptCommandType.Comment, "Editor.Command.Comment.Title", "Editor.Command.Comment.Description")
@@ -151,6 +152,7 @@ public sealed class ScriptEditorInstructionService
             UpgradeCount = instruction.UpgradeCount,
             SwitchDirection = instruction.SwitchDirection.ToString(),
             SwitchCount = instruction.SwitchCount,
+            AutoStartState = instruction.AutoStartState.ToString(),
             SelectedAbility = instruction.SelectedAbility.ToString(),
             RequiresAbilityCoordinate = instruction.RequiresAbilityCoordinate,
             AbilityCoordinateX = instruction.AbilityCoordinateX,
@@ -251,6 +253,9 @@ public sealed class ScriptEditorInstructionService
             ? switchDirection
             : instruction.SwitchDirection;
         instruction.SwitchCount = document.SwitchCount <= 0 ? instruction.SwitchCount : document.SwitchCount;
+        instruction.AutoStartState = Enum.TryParse<AutoStartStateType>(document.AutoStartState, true, out var autoStartState)
+            ? autoStartState
+            : instruction.AutoStartState;
         instruction.SelectedAbility = Enum.TryParse<MonkeyAbilityType>(document.SelectedAbility, true, out var ability)
             ? ability
             : instruction.SelectedAbility;
@@ -314,6 +319,7 @@ public sealed class ScriptEditorInstructionService
             UpgradeCount = source.UpgradeCount,
             SwitchDirection = source.SwitchDirection,
             SwitchCount = source.SwitchCount,
+            AutoStartState = source.AutoStartState,
             SelectedAbility = source.SelectedAbility,
             RequiresAbilityCoordinate = source.RequiresAbilityCoordinate,
             AbilityCoordinateX = source.AbilityCoordinateX,

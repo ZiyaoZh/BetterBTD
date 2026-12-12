@@ -114,19 +114,32 @@ internal sealed class QueueGameStageStateService : IGameStageStateService
 {
     private readonly Queue<GameStageStateSnapshot?> _snapshots;
     private readonly Queue<ScriptObstacleConfirmationSnapshot?> _obstacleConfirmations;
+    private readonly Queue<ScriptPauseAutoStartSnapshot?> _pauseAutoStartSnapshots;
+    private readonly Queue<ScriptFreeplayUiSnapshot?> _freeplayUiSnapshots;
     private GameStageStateSnapshot? _lastSnapshot;
 
     public QueueGameStageStateService(IEnumerable<GameStageStateSnapshot?> snapshots)
-        : this(snapshots, [])
+        : this(snapshots, [], [], [])
     {
     }
 
     public QueueGameStageStateService(
         IEnumerable<GameStageStateSnapshot?> snapshots,
         IEnumerable<ScriptObstacleConfirmationSnapshot?> obstacleConfirmations)
+        : this(snapshots, obstacleConfirmations, [], [])
+    {
+    }
+
+    public QueueGameStageStateService(
+        IEnumerable<GameStageStateSnapshot?> snapshots,
+        IEnumerable<ScriptObstacleConfirmationSnapshot?> obstacleConfirmations,
+        IEnumerable<ScriptPauseAutoStartSnapshot?> pauseAutoStartSnapshots,
+        IEnumerable<ScriptFreeplayUiSnapshot?> freeplayUiSnapshots)
     {
         _snapshots = new Queue<GameStageStateSnapshot?>(snapshots);
         _obstacleConfirmations = new Queue<ScriptObstacleConfirmationSnapshot?>(obstacleConfirmations);
+        _pauseAutoStartSnapshots = new Queue<ScriptPauseAutoStartSnapshot?>(pauseAutoStartSnapshots);
+        _freeplayUiSnapshots = new Queue<ScriptFreeplayUiSnapshot?>(freeplayUiSnapshots);
         _lastSnapshot = _snapshots.Count > 0 ? _snapshots.Peek() : new GameStageStateSnapshot();
     }
 
@@ -222,6 +235,22 @@ internal sealed class QueueGameStageStateService : IGameStageStateService
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(_obstacleConfirmations.Count > 0
             ? _obstacleConfirmations.Dequeue()
+            : null);
+    }
+
+    public Task<ScriptPauseAutoStartSnapshot?> GetPauseAutoStartAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(_pauseAutoStartSnapshots.Count > 0
+            ? _pauseAutoStartSnapshots.Dequeue()
+            : null);
+    }
+
+    public Task<ScriptFreeplayUiSnapshot?> GetFreeplayUiAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(_freeplayUiSnapshots.Count > 0
+            ? _freeplayUiSnapshots.Dequeue()
             : null);
     }
 }

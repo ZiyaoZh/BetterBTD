@@ -20,7 +20,7 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | `BetterBTD.Tests/GameControl` | 2 |
 | `BetterBTD.Tests/RobotControl` | 2 |
 | `BetterBTD.Tests/ScriptExecution` | 8 |
-| `BetterBTD.Tests/ScriptExecution/Handlers` | 6 |
+| `BetterBTD.Tests/ScriptExecution/Handlers` | 9 |
 | `BetterBTD.Tests/Services` | 23 |
 | `BetterBTD.Tests/Settings` | 1 |
 | `BetterBTD.Tests/TestApi` | 4 |
@@ -96,10 +96,13 @@ Paths are relative to the repository root. Open the linked file and verify curre
 
 | File | Description |
 | --- | --- |
+| [FreeplayBoundaryInstructionHandlerTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/Handlers/FreeplayBoundaryInstructionHandlerTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: FreeplayBoundaryInstructionHandlerTests |
 | [MonkeyPanelInteractionHandlerTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/Handlers/MonkeyPanelInteractionHandlerTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: MonkeyPanelInteractionHandlerTests |
 | [NextRoundInstructionHandlerTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/Handlers/NextRoundInstructionHandlerTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: NextRoundInstructionHandlerTests |
 | [PlaceMonkeyInstructionHandlerTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/Handlers/PlaceMonkeyInstructionHandlerTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: PlaceMonkeyInstructionHandlerTests |
+| [RemoveObstacleInstructionHandlerTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/Handlers/RemoveObstacleInstructionHandlerTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RemoveObstacleInstructionHandlerTests |
 | [ScriptInstructionHandlerSupportTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/Handlers/ScriptInstructionHandlerSupportTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptInstructionHandlerSupportTests, ClickAwareGameStageStateService |
+| [ToggleAutoStartInstructionHandlerTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/Handlers/ToggleAutoStartInstructionHandlerTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ToggleAutoStartInstructionHandlerTests, StatefulPauseGameStageStateService |
 | [UpgradeMonkeyInstructionHandlerTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/Handlers/UpgradeMonkeyInstructionHandlerTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: UpgradeMonkeyInstructionHandlerTests |
 | [WaitInstructionHandlerTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/Handlers/WaitInstructionHandlerTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: WaitInstructionHandlerTests, RecordingCoordinateColorGameStageStateService |
 

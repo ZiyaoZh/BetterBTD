@@ -195,6 +195,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
     public ObservableCollection<LanguageOption> ActivatedAbilityOptions { get; } = [];
     public ObservableCollection<LanguageOption> NextRoundActionOptions { get; } = [];
     public ObservableCollection<LanguageOption> WaitModeOptions { get; } = [];
+    public ObservableCollection<LanguageOption> AutoStartStateOptions { get; } = [];
 
     public ObservableCollection<ScriptInstructionTemplate> InstructionLibrary { get; } = [];
     public ObservableCollection<ScriptInstructionInstance> InstructionSequence { get; } = [];
@@ -322,7 +323,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
 
     public bool ShowNonExecutableInstructionHint => SelectedSequenceInstruction is { IsExecutable: false };
 
-    public bool ShowAdvancedProperties => SelectedSequenceInstruction?.Type is not ScriptCommandType.ModifyMonkeyCoordinate and not ScriptCommandType.FreeplayBoundary and not ScriptCommandType.Comment;
+    public bool ShowAdvancedProperties => SelectedSequenceInstruction?.Type is not ScriptCommandType.ModifyMonkeyCoordinate and not ScriptCommandType.Comment;
 
     public bool ShowMouseClickAdvancedProperties => SelectedSequenceInstruction?.Type == ScriptCommandType.MouseClick;
 
@@ -431,6 +432,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
     public string NonExecutableInstructionHintText => _localizationService.T("Editor.Property.NonExecutableHint");
     public string PropertyNotesText => _localizationService.T("Editor.Property.Notes");
     public string PropertyFreeplayBoundaryText => _localizationService.T("Editor.Property.FreeplayBoundary");
+    public string PropertyAutoStartStateText => _localizationService.T("Editor.Property.AutoStartState");
     public string DeleteSelectedInstructionText => _localizationService.T("Editor.Command.DeleteSelected");
     public string CutSelectedInstructionText => _localizationService.T("Editor.Command.CutSelected");
     public string CopySelectedInstructionText => _localizationService.T("Editor.Command.CopySelected");
@@ -2414,6 +2416,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         ReplaceCollection(ActivatedAbilityOptions, options.ActivatedAbilityOptions);
         ReplaceCollection(NextRoundActionOptions, options.NextRoundActionOptions);
         ReplaceCollection(WaitModeOptions, options.WaitModeOptions);
+        ReplaceCollection(AutoStartStateOptions, options.AutoStartStateOptions);
     }
 
     private void BuildMetadataOptions()
@@ -2520,6 +2523,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         OnPropertyChanged(nameof(NonExecutableInstructionHintText));
         OnPropertyChanged(nameof(PropertyNotesText));
         OnPropertyChanged(nameof(PropertyFreeplayBoundaryText));
+        OnPropertyChanged(nameof(PropertyAutoStartStateText));
         OnPropertyChanged(nameof(DeleteSelectedInstructionText));
         OnPropertyChanged(nameof(CutSelectedInstructionText));
         OnPropertyChanged(nameof(CopySelectedInstructionText));

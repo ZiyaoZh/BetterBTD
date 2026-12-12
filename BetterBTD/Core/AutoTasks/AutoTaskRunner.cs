@@ -275,13 +275,23 @@ public sealed class AutoTaskRunner
                 }
                 else if ((handlingPopupRewardChain &&
                           (isSharedActivityResult || isBattleLevelUp || snapshot.State == GameUiStateId.Reward)) ||
-                         (interruptedScript is not null && GameUiActionExecutor.IsBattleIntro(snapshot)))
+                         (interruptedScript is not null &&
+                          (GameUiActionExecutor.IsBattleIntro(snapshot) || snapshot.State == GameUiStateId.StageSettings)))
                 {
-                    decision = AutoTaskDecision.Navigate("Handle the blocking popup or reward.");
+                    if (snapshot.State == GameUiStateId.StageSettings)
+                    {
+                        state.SetProperty(GameUiActionExecutor.ResumeUnexpectedPauseKey, true);
+                    }
+
+                    decision = AutoTaskDecision.Navigate(
+                        snapshot.State == GameUiStateId.StageSettings
+                            ? "Resume from unexpected pause screen."
+                            : "Handle the blocking popup or reward.");
                 }
                 else
                 {
                     handlingPopupRewardChain = false;
+                    state.RemoveProperty(GameUiActionExecutor.ResumeUnexpectedPauseKey);
                     if (interruptedScript is { } interrupted)
                     {
                         interruptedScript = null;
@@ -482,11 +492,13 @@ public sealed class AutoTaskRunner
                         }
 
                         if (handlesSharedActivityResults && !cancellationToken.IsCancellationRequested &&
-                            scriptResult.Status is (ScriptExecutionStatus.Cancelled or ScriptExecutionStatus.Completed) &&
                             scriptInterruptedSnapshot is { } blockingPopup &&
-                            (GameUiActionExecutor.IsSharedActivityResult(blockingPopup) ||
-                             GameUiActionExecutor.IsBattleIntro(blockingPopup) ||
-                             GameUiActionExecutor.IsBattleLevelUp(blockingPopup)))
+                            ((scriptResult.Status is (ScriptExecutionStatus.Cancelled or ScriptExecutionStatus.Completed) &&
+                              (GameUiActionExecutor.IsSharedActivityResult(blockingPopup) ||
+                               GameUiActionExecutor.IsBattleIntro(blockingPopup) ||
+                               GameUiActionExecutor.IsBattleLevelUp(blockingPopup))) ||
+                             (scriptResult.Status == ScriptExecutionStatus.Cancelled &&
+                              blockingPopup.State == GameUiStateId.StageSettings)))
                         {
                             battleStableSince = null;
                             handlingPopupRewardChain = GameUiActionExecutor.IsSharedActivityResult(blockingPopup) ||

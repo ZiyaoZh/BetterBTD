@@ -139,6 +139,24 @@ public sealed class ScriptObservationService : IScriptObservationService
             null,
             cancellationToken);
 
+    public Task<ScriptPauseAutoStartSnapshot?> GetPauseAutoStartAsync(
+        CancellationToken cancellationToken = default) =>
+        ObserveAsync(
+            "PauseAutoStart",
+            _inner.GetPauseAutoStartAsync,
+            static _ => true,
+            null,
+            cancellationToken);
+
+    public Task<ScriptFreeplayUiSnapshot?> GetFreeplayUiAsync(
+        CancellationToken cancellationToken = default) =>
+        ObserveAsync(
+            "FreeplayUi",
+            _inner.GetFreeplayUiAsync,
+            static _ => true,
+            null,
+            cancellationToken);
+
     private Task<T?> ObserveNullableAsync<T>(
         string checkpoint,
         Func<CancellationToken, Task<T?>> operation,
@@ -220,6 +238,8 @@ public sealed class ScriptObservationService : IScriptObservationService
         {
             GameStageStateSnapshot snapshot => snapshot.CapturedAt,
             ScriptObstacleConfirmationSnapshot confirmation => confirmation.CapturedAt,
+            ScriptPauseAutoStartSnapshot pauseAutoStart => pauseAutoStart.CapturedAt,
+            ScriptFreeplayUiSnapshot freeplayUi => freeplayUi.CapturedAt,
             _ => _timeProvider.GetUtcNow()
         };
         lock (_syncRoot)

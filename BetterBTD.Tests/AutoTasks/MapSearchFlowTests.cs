@@ -196,8 +196,8 @@ public sealed class MapSearchFlowTests
 
     [Theory]
     [InlineData(LoopStageRunMode.Standard, "home")]
-    [InlineData(LoopStageRunMode.FreeplayUntilRound, "freeplay")]
-    public async Task TwoActionVictory_ClicksObservedHomeOrFreeplayControl(LoopStageRunMode runMode, string expectedControlId)
+    [InlineData(LoopStageRunMode.FreeplayUntilRound, "home")]
+    public async Task TwoActionVictory_AlwaysClicksObservedHomeControl(LoopStageRunMode runMode, string expectedControlId)
     {
         var targets = new List<VisionControl>();
         var dispatcher = new RecordingInputSimulationCommandDispatcher();
@@ -226,5 +226,48 @@ public sealed class MapSearchFlowTests
         var move = Assert.Single(dispatcher.Commands, command => command.Type == InputSimulationCommandType.MoveMouseToVirtualDesktop);
         Assert.Equal(selected.Bounds.X + selected.Bounds.Width / 2, move.X);
         Assert.Equal(selected.Bounds.Y + selected.Bounds.Height / 2, move.Y);
+    }
+
+    [Theory]
+    [InlineData(false, "home")]
+    [InlineData(true, "resume")]
+    public async Task StageSettings_ClicksResumeWhenRecoveringUnexpectedPauseAndHomeOtherwise(
+        bool resumeUnexpectedPause,
+        string expectedControlId)
+    {
+        var targets = new List<VisionControl>();
+        var dispatcher = new RecordingInputSimulationCommandDispatcher();
+        var input = new ScriptInputSimulationService(new FakeScriptInputSimulationEnvironment(
+            new GameWindowInfo((nint)123, "test", new NativeWindowBounds(0, 0, 1920, 1080),
+                new NativeWindowBounds(0, 0, 1920, 1080), 1d)), dispatcher);
+        var executor = new GameUiActionExecutor(input);
+        var state = new AutoTaskRuntimeState(new AutoTaskRequest
+        {
+            Kind = AutoTaskKind.LoopStage,
+            StageTarget = new StageEntryTarget { Map = GameMapType.Logs, Difficulty = StageDifficulty.Easy, Mode = StageMode.Standard }
+        })
+        {
+            NavigationTargetSelected = (_, target) => targets.Add(target)
+        };
+        if (resumeUnexpectedPause)
+        {
+            state.SetProperty(GameUiActionExecutor.ResumeUnexpectedPauseKey, true);
+        }
+
+        var vision = new VisionSnapshot(
+            "recognized",
+            "pause",
+            null,
+            [
+                new VisionControl("home", null, new Rectangle(700, 720, 120, 120), "available", true, default),
+                new VisionControl("resume", null, new Rectangle(960, 720, 120, 120), "available", true, default)
+            ]);
+        var snapshot = GameUiStateService.Observe(vision, 1, DateTimeOffset.UtcNow);
+
+        var result = await executor.ExecuteAsync(state, snapshot);
+
+        Assert.True(result.Succeeded);
+        var selected = Assert.Single(targets);
+        Assert.Equal(expectedControlId, selected.Id);
     }
 }

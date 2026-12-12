@@ -43,6 +43,34 @@ public sealed class ScriptEditorInstructionServiceTests
         Assert.Equal(123.5, instruction.PositionX);
         Assert.Equal(456.25, instruction.PositionY);
     }
+
+    [Fact]
+    public void CreateInstructionInstance_ToggleAutoStart_UsesEnabledDefaultAndRoundTrips()
+    {
+        var service = ScriptEditorInstructionService.Instance;
+        var template = service.CreateInstructionLibrary().Single(x => x.Type == ScriptCommandType.ToggleAutoStart);
+        var templates = service.CreateInstructionLibrary().ToDictionary(x => x.Type);
+
+        var instruction = service.CreateInstructionInstance(template, string.Empty, string.Empty, string.Empty);
+        Assert.True(instruction.IsExecutable);
+        Assert.Equal(AutoStartStateType.Enabled, instruction.AutoStartState);
+
+        instruction.AutoStartState = AutoStartStateType.Disabled;
+        var document = service.BuildInstructionDocuments([instruction]).Single();
+        Assert.Equal(AutoStartStateType.Disabled.ToString(), document.AutoStartState);
+
+        var loaded = service.CreateInstructionInstanceFromDocument(
+            document,
+            new Dictionary<string, ScriptMonkeyObjectDocument>(),
+            templates,
+            string.Empty,
+            string.Empty,
+            string.Empty);
+        Assert.Equal(AutoStartStateType.Disabled, loaded.AutoStartState);
+
+        var cloned = service.CloneInstructionInstance(loaded);
+        Assert.Equal(AutoStartStateType.Disabled, cloned.AutoStartState);
+    }
     [Fact]
     public void CreateInstructionInstance_PlaceMonkey_UsesPlacementAdvancedDefaults()
     {

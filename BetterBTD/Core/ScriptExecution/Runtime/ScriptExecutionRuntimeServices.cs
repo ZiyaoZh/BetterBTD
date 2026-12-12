@@ -81,6 +81,14 @@ public interface IGameStageStateService
 
     Task<ScriptObstacleConfirmationSnapshot?> GetObstacleConfirmationAsync(
         CancellationToken cancellationToken = default);
+
+    Task<ScriptPauseAutoStartSnapshot?> GetPauseAutoStartAsync(
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<ScriptPauseAutoStartSnapshot?>(null);
+
+    Task<ScriptFreeplayUiSnapshot?> GetFreeplayUiAsync(
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<ScriptFreeplayUiSnapshot?>(null);
 }
 
 public interface IScriptObservationService : IGameStageStateService

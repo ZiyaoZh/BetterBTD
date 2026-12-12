@@ -140,14 +140,38 @@ public sealed class ScriptTaskFlowExecutorGameControlTests
                 {
                     Capture = new NullScriptCaptureService(),
                     Input = input,
-                    GameStageState = new QueueGameStageStateService([null])
+                    GameStageState = new QueueGameStageStateService(
+                        [null],
+                        [],
+                        [],
+                        [
+                            new ScriptFreeplayUiSnapshot
+                            {
+                                Stage = ScriptFreeplayUiStage.VictoryStats,
+                                ActionCoordinate = new System.Windows.Point(960, 910)
+                            },
+                            new ScriptFreeplayUiSnapshot
+                            {
+                                Stage = ScriptFreeplayUiStage.VictoryRewards,
+                                ActionCoordinate = new System.Windows.Point(1220, 845)
+                            },
+                            new ScriptFreeplayUiSnapshot
+                            {
+                                Stage = ScriptFreeplayUiStage.FreeplayIntro,
+                                ActionCoordinate = new System.Windows.Point(960, 760)
+                            },
+                            new ScriptFreeplayUiSnapshot
+                            {
+                                Stage = ScriptFreeplayUiStage.InLevel
+                            }
+                        ])
                 }
             });
 
         Assert.Equal(ScriptExecutionStatus.Completed, result.Status);
         Assert.Equal(1, result.ExecutedStepCount);
         Assert.Equal(1, result.LastCompletedStepIndex);
-        Assert.Empty(input.Clicks);
+        Assert.Equal(3, input.Clicks.Count);
         Assert.Empty(input.PressedKeys);
         Assert.False(leaseCoordinator.HasActiveLease);
     }

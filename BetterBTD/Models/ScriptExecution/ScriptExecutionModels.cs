@@ -251,6 +251,39 @@ public sealed class ScriptObstacleConfirmationSnapshot
     public DateTimeOffset CapturedAt { get; init; } = DateTimeOffset.UtcNow;
 }
 
+public sealed class ScriptPauseAutoStartSnapshot
+{
+    public bool? AutoStartEnabled { get; init; }
+
+    public Point? AutoStartCoordinate { get; init; }
+
+    public Point? ResumeCoordinate { get; init; }
+
+    public long SourceFrameSequence { get; init; }
+
+    public DateTimeOffset CapturedAt { get; init; } = DateTimeOffset.UtcNow;
+}
+
+public enum ScriptFreeplayUiStage
+{
+    Unknown,
+    InLevel,
+    VictoryStats,
+    VictoryRewards,
+    FreeplayIntro
+}
+
+public sealed class ScriptFreeplayUiSnapshot
+{
+    public required ScriptFreeplayUiStage Stage { get; init; }
+
+    public Point? ActionCoordinate { get; init; }
+
+    public long SourceFrameSequence { get; init; }
+
+    public DateTimeOffset CapturedAt { get; init; } = DateTimeOffset.UtcNow;
+}
+
 public sealed class ScriptExecutionResult
 {
     public required ScriptExecutionStatus Status { get; init; }

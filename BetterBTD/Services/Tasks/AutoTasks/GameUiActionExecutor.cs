@@ -11,6 +11,7 @@ namespace BetterBTD.Services.Tasks.AutoTasks;
 public sealed class GameUiActionExecutor : IGameUiActionExecutor
 {
     private readonly ScriptInputSimulationService _input;
+    internal const string ResumeUnexpectedPauseKey = "Vision.ResumeUnexpectedPause";
     private const string LastInputKey = "Vision.LastInput";
     private const string RouteKey = "Vision.BattleRoute";
     private const string HeroScrollKey = "Vision.HeroScroll";
@@ -119,7 +120,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
             if (vision.PageId is null) return Wait($"Waiting for the host page of {popup}.");
             return popup switch
             {
-                "freeplay_intro" => Click("dismiss", () => state.SetProperty(LoopStageAutoTaskStateKeys.FreeplayPromptConfirmed, true)),
+                "freeplay_intro" => Click("dismiss"),
                 "golden_bloon_intro" or "deflation_intro" or "impoppable_intro" or "half_cash_intro" or "chimps_intro" or "sandbox_intro" => Click("dismiss"),
                 "apopalypse_intro" => Click("start"),
                 "map_locked_notice" when state.Request.Kind == AutoTaskKind.BlackBorder => Click("dismiss"),
@@ -145,9 +146,18 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
                 return Click("pause");
             return Wait("The stage is running.");
         }
-        if (snapshot.State == GameUiStateId.StageSettings) return Click("home");
+        if (snapshot.State == GameUiStateId.StageSettings)
+        {
+            if (state.TryGetProperty<bool>(ResumeUnexpectedPauseKey, out var resumeUnexpectedPause) &&
+                resumeUnexpectedPause)
+            {
+                return Click("resume");
+            }
+
+            return Click("home");
+        }
         if (vision.PageId is "victory_stats" or "freeplay_stats") return Click("next");
-        if (vision.PageId == "victory") return Click(state.Request.LoopStageRunMode == LoopStageRunMode.FreeplayUntilRound ? "freeplay" : "home");
+        if (vision.PageId == "victory") return Click("home");
         if (vision.PageId == "defeat") return Click("home");
         if (vision.PageId == "reward") return Click(Find("ok")?.CanClick == true ? "ok" : Find("skip_all")?.CanClick == true ? "skip_all" : "dismiss");
         if (vision.PageId == "welcome") return Click("start");

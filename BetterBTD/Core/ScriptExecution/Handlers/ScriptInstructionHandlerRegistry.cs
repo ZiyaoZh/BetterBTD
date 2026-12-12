@@ -19,6 +19,7 @@ public sealed class ScriptInstructionHandlerRegistry
         Register(new ActivateAbilityInstructionHandler());
         Register(new MouseClickInstructionHandler());
         Register(new RemoveObstacleInstructionHandler());
+        Register(new ToggleAutoStartInstructionHandler());
         Register(new NextRoundInstructionHandler());
         Register(new WaitInstructionHandler());
         Register(new ModifyMonkeyCoordinateInstructionHandler());

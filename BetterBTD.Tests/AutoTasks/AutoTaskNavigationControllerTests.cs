@@ -185,6 +185,7 @@ public sealed class AutoTaskNavigationControllerTests
         observations.Publish(GameUiStateId.StageHint, startedAt.AddSeconds(5));
         observations.Publish(GameUiStateId.Unknown, startedAt.AddSeconds(7));
         observations.Publish(GameUiStateId.MainMenu, startedAt.AddSeconds(10));
+        observations.Publish(GameUiStateId.MainMenu, startedAt.AddSeconds(16));
 
         var result = await runTask.WaitAsync(TimeSpan.FromSeconds(2));
         Assert.Equal(ScriptExecutionStatus.Cancelled, result.ScriptResult.Status);
@@ -192,6 +193,43 @@ public sealed class AutoTaskNavigationControllerTests
         Assert.Equal(ScriptWorkerState.Cancelled, worker.State);
         Assert.Equal(1, engine.RequestPauseCallCount);
         Assert.True(engine.RequestStopCallCount > 0);
+        await worker.StopAsync();
+    }
+
+    [Fact]
+    public async Task OffLevelScreenTransitions_ResetPerScreenGracePeriodAndAllowScriptFlow()
+    {
+        var observations = new TestObservationService();
+        var engine = new ControllableEngine();
+        var worker = new ScriptTaskFlowWorker(engine, TimeProvider.System);
+        var controller = new AutoTaskNavigationController(
+            observations,
+            worker,
+            acknowledgementTimeout: TimeSpan.FromSeconds(2),
+            offLevelGracePeriod: TimeSpan.FromSeconds(3));
+        var startedAt = DateTimeOffset.UtcNow;
+
+        var runTask = controller.RunAsync("freeplay-flow.json", CreateOptions());
+        observations.Publish(GameUiStateId.InLevel, startedAt);
+        await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        observations.Publish(GameUiStateId.StageSettlement, startedAt.AddSeconds(1));
+        observations.Publish(GameUiStateId.StageSettlement, startedAt.AddSeconds(3));
+        observations.Publish(GameUiStateId.Victory, startedAt.AddSeconds(3.5));
+        observations.Publish(GameUiStateId.Victory, startedAt.AddSeconds(5.5));
+        observations.Publish(GameUiStateId.FreeplayPrompt, startedAt.AddSeconds(6));
+        observations.Publish(GameUiStateId.InLevel, startedAt.AddSeconds(7.5));
+
+        await WaitUntilAsync(() => controller.Transitions.Any(transition =>
+            transition.CurrentState == StageChallengeState.InLevel && transition.NavigationSequence == 7));
+
+        Assert.Equal(0, engine.RequestPauseCallCount);
+        Assert.Equal(1, engine.ExecuteCallCount);
+        engine.Complete(ScriptExecutionStatus.Completed);
+        await WaitUntilAsync(() => worker.State == ScriptWorkerState.Completed);
+        observations.Publish(GameUiStateId.Victory, startedAt.AddSeconds(9));
+        var result = await runTask.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(ScriptExecutionStatus.Completed, result.ScriptResult.Status);
         await worker.StopAsync();
     }
 
