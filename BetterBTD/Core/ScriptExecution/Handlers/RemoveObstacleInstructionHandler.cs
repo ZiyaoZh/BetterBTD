@@ -81,9 +81,9 @@ public sealed class RemoveObstacleInstructionHandler : ScriptInstructionHandlerB
                 PollIntervalMilliseconds = ConfirmationPollIntervalMilliseconds,
                 Description = "obstacle confirmation dialog dismissed"
             },
-            async token => !await context.RuntimeServices.GameStageState
-                .IsObstacleConfirmationVisibleAsync(token)
-                .ConfigureAwait(false),
+            async token => await context.RuntimeServices.GameStageState
+                .GetObstacleConfirmationAsync(token)
+                .ConfigureAwait(false) is null,
             cancellationToken).ConfigureAwait(false);
     }
 
@@ -105,7 +105,7 @@ public sealed class RemoveObstacleInstructionHandler : ScriptInstructionHandlerB
                 confirmation = await context.RuntimeServices.GameStageState
                     .GetObstacleConfirmationAsync(token)
                     .ConfigureAwait(false);
-                return confirmation?.CanClick == true;
+                return confirmation is not null;
             },
             cancellationToken).ConfigureAwait(false);
 

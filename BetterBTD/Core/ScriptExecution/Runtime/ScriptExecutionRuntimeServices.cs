@@ -82,10 +82,6 @@ public interface IGameStageStateService
     Task<ScriptObstacleConfirmationSnapshot?> GetObstacleConfirmationAsync(
         CancellationToken cancellationToken = default) =>
         Task.FromResult<ScriptObstacleConfirmationSnapshot?>(null);
-
-    Task<bool> IsObstacleConfirmationVisibleAsync(
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult(false);
 }
 
 public interface IScriptObservationService : IGameStageStateService
