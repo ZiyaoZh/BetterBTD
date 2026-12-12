@@ -115,8 +115,12 @@ public sealed class GameStageStateService : IGameStageStateService
             return Task.FromResult<ScriptObstacleConfirmationSnapshot?>(null);
         }
 
+        // The confirmation button's visual state can be reported as unknown while
+        // the dialog is animating or when the capture color profile differs. The
+        // script command needs the dynamically detected check-button bounds; the
+        // game remains responsible for ignoring a genuinely disabled click.
         var confirm = vision.Controls.FirstOrDefault(control =>
-            control.Id == "confirm" && control.CanClick);
+            control.Id == "confirm" && control.Bounds.Width > 0 && control.Bounds.Height > 0);
         if (confirm is null)
         {
             return Task.FromResult<ScriptObstacleConfirmationSnapshot?>(null);
