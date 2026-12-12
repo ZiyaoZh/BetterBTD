@@ -131,9 +131,18 @@ public sealed class GameStageStateService : IGameStageStateService
             new ScriptObstacleConfirmationSnapshot
             {
                 ConfirmCoordinate = new WpfPoint(bounds.X + bounds.Width / 2d, bounds.Y + bounds.Height / 2d),
+                CanClick = confirm.CanClick,
                 SourceFrameSequence = info.Sequence,
                 CapturedAt = info.CapturedAt
             });
+    }
+
+    public Task<bool> IsObstacleConfirmationVisibleAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var vision = CaptureVisionSession.Shared.ReadLatest(out _);
+        return Task.FromResult(vision is not null && vision.Status == "recognized" &&
+            vision.PageId == "battle" && vision.PopupId == "battle_map_confirm");
     }
 
     private async Task<T?> ReadAsync<T>(Func<GameStageStateSnapshot, T?> selector, CancellationToken cancellationToken)

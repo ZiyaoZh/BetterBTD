@@ -16,6 +16,7 @@ public sealed class RemoveObstacleInstructionHandlerTests
         var confirmation = new ScriptObstacleConfirmationSnapshot
         {
             ConfirmCoordinate = new WpfPoint(900, 500),
+            CanClick = true,
             SourceFrameSequence = 12
         };
         var stage = new QueueGameStageStateService(
