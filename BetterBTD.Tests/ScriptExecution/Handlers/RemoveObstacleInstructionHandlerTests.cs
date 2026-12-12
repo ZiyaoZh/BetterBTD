@@ -2,6 +2,7 @@ using BetterBTD.Core.ScriptExecution.Handlers;
 using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Models.ScriptEditor;
 using BetterBTD.Models.ScriptExecution;
+using BetterBTD.Services.Tasks.ScriptExecution;
 using BetterBTD.Tests.TestDoubles;
 using WpfPoint = System.Windows.Point;
 
@@ -25,7 +26,7 @@ public sealed class RemoveObstacleInstructionHandlerTests
         {
             Capture = new NullScriptCaptureService(),
             Input = input,
-            GameStageState = stage
+            GameStageState = new ScriptObservationService(stage, TimeProvider.System)
         };
         var context = TestScriptExecutionContextFactory.Create(
             new ScriptInstructionDocument

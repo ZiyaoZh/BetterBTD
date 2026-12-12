@@ -103,4 +103,8 @@ internal sealed class RecordingCoordinateColorGameStageStateService : IGameStage
 
     public Task<GameStageStateSnapshot?> CaptureSnapshotAsync(CancellationToken cancellationToken = default)
         => Task.FromResult<GameStageStateSnapshot?>(new GameStageStateSnapshot());
+
+    public Task<ScriptObstacleConfirmationSnapshot?> GetObstacleConfirmationAsync(
+        CancellationToken cancellationToken = default)
+        => Task.FromResult<ScriptObstacleConfirmationSnapshot?>(null);
 }

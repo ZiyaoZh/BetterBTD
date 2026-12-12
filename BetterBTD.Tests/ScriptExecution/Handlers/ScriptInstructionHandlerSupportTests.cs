@@ -314,4 +314,10 @@ internal sealed class ClickAwareGameStageStateService : IGameStageStateService
 
         return Task.FromResult<GameStageStateSnapshot?>(_lastSnapshot);
     }
+
+    public Task<ScriptObstacleConfirmationSnapshot?> GetObstacleConfirmationAsync(
+        CancellationToken cancellationToken = default)
+    {
+        return Task.FromResult<ScriptObstacleConfirmationSnapshot?>(null);
+    }
 }

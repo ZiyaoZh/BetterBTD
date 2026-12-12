@@ -80,8 +80,7 @@ public interface IGameStageStateService
     Task<GameStageStateSnapshot?> CaptureSnapshotAsync(CancellationToken cancellationToken = default);
 
     Task<ScriptObstacleConfirmationSnapshot?> GetObstacleConfirmationAsync(
-        CancellationToken cancellationToken = default) =>
-        Task.FromResult<ScriptObstacleConfirmationSnapshot?>(null);
+        CancellationToken cancellationToken = default);
 }
 
 public interface IScriptObservationService : IGameStageStateService

@@ -35,11 +35,71 @@ public sealed class ScriptObservationServiceTests
         Assert.Contains("fallback", service.GetDiagnostics().Message, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task GetObstacleConfirmationAsync_ForwardsSnapshotAndNullWithoutRetryingNull()
+    {
+        var expected = new ScriptObstacleConfirmationSnapshot
+        {
+            ConfirmCoordinate = new WpfPoint(1012, 615),
+            SourceFrameSequence = 42,
+            CapturedAt = new DateTimeOffset(2026, 12, 12, 12, 0, 0, TimeSpan.Zero)
+        };
+        var source = new FlakyStageStateService
+        {
+            ObstacleConfirmation = expected
+        };
+        var service = new ScriptObservationService(source, TimeProvider.System);
+
+        var observed = await service.GetObstacleConfirmationAsync();
+
+        Assert.Same(expected, observed);
+        Assert.Equal(1, source.ObstacleConfirmationCallCount);
+        Assert.Equal("ObstacleConfirmation", service.GetDiagnostics().Checkpoint);
+        Assert.Equal(1, service.GetDiagnostics().Attempt);
+        Assert.Equal(expected.CapturedAt, service.GetDiagnostics().LastCapturedAt);
+
+        source.ObstacleConfirmation = null;
+        var absent = await service.GetObstacleConfirmationAsync();
+
+        Assert.Null(absent);
+        Assert.Equal(2, source.ObstacleConfirmationCallCount);
+        Assert.Equal(1, service.GetDiagnostics().Attempt);
+    }
+
+    [Fact]
+    public async Task GetObstacleConfirmationAsync_RetriesTransientFailureAndRecovers()
+    {
+        var expected = new ScriptObstacleConfirmationSnapshot
+        {
+            ConfirmCoordinate = new WpfPoint(900, 500),
+            SourceFrameSequence = 7
+        };
+        var source = new FlakyStageStateService
+        {
+            ObstacleConfirmation = expected,
+            ThrowOnFirstObstacleConfirmation = true
+        };
+        var service = new ScriptObservationService(source, TimeProvider.System);
+
+        var observed = await service.GetObstacleConfirmationAsync();
+
+        Assert.Same(expected, observed);
+        Assert.Equal(2, source.ObstacleConfirmationCallCount);
+        Assert.Equal("ObstacleConfirmation", service.GetDiagnostics().Checkpoint);
+        Assert.Equal(2, service.GetDiagnostics().Attempt);
+    }
+
     private sealed class FlakyStageStateService : IGameStageStateService
     {
         public bool AlwaysThrow { get; init; }
 
+        public bool ThrowOnFirstObstacleConfirmation { get; init; }
+
+        public ScriptObstacleConfirmationSnapshot? ObstacleConfirmation { get; set; }
+
         public int CaptureCallCount { get; private set; }
+
+        public int ObstacleConfirmationCallCount { get; private set; }
 
         public bool IsAvailable => true;
 
@@ -90,5 +150,16 @@ public sealed class ScriptObservationServiceTests
             int tolerance,
             CancellationToken cancellationToken = default) => Task.FromResult(false);
 
+        public Task<ScriptObstacleConfirmationSnapshot?> GetObstacleConfirmationAsync(
+            CancellationToken cancellationToken = default)
+        {
+            ObstacleConfirmationCallCount++;
+            if (AlwaysThrow || (ThrowOnFirstObstacleConfirmation && ObstacleConfirmationCallCount == 1))
+            {
+                throw new InvalidOperationException("transient obstacle confirmation failure");
+            }
+
+            return Task.FromResult(ObstacleConfirmation);
+        }
     }
 }

@@ -130,6 +130,15 @@ public sealed class ScriptObservationService : IScriptObservationService
     public Task<GameStageStateSnapshot?> CaptureSnapshotAsync(CancellationToken cancellationToken = default) =>
         ObserveNullableAsync("StageSnapshot", _inner.CaptureSnapshotAsync, cancellationToken);
 
+    public Task<ScriptObstacleConfirmationSnapshot?> GetObstacleConfirmationAsync(
+        CancellationToken cancellationToken = default) =>
+        ObserveAsync(
+            "ObstacleConfirmation",
+            _inner.GetObstacleConfirmationAsync,
+            static _ => true,
+            null,
+            cancellationToken);
+
     private Task<T?> ObserveNullableAsync<T>(
         string checkpoint,
         Func<CancellationToken, Task<T?>> operation,
@@ -207,9 +216,12 @@ public sealed class ScriptObservationService : IScriptObservationService
 
     private void RecordSuccess<T>(string checkpoint, int attempt, T value)
     {
-        var capturedAt = value is GameStageStateSnapshot snapshot
-            ? snapshot.CapturedAt
-            : _timeProvider.GetUtcNow();
+        var capturedAt = value switch
+        {
+            GameStageStateSnapshot snapshot => snapshot.CapturedAt,
+            ScriptObstacleConfirmationSnapshot confirmation => confirmation.CapturedAt,
+            _ => _timeProvider.GetUtcNow()
+        };
         lock (_syncRoot)
         {
             _diagnostics = new ScriptObservationDiagnostics(

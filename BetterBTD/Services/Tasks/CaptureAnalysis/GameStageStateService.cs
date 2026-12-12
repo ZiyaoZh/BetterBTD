@@ -108,10 +108,14 @@ public sealed class GameStageStateService : IGameStageStateService
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        var debug = ExecutionObservationScope.Current;
         var vision = CaptureVisionSession.Shared.ReadLatest(out var info);
         if (vision is null || vision.Status != "recognized" ||
             vision.PageId != "battle" || vision.PopupId != "battle_map_confirm")
         {
+            debug?.Describe(vision is null
+                ? "obstacleConfirm=none vision=null"
+                : $"obstacleConfirm=none {vision.Status} page={vision.PageId} popup={vision.PopupId}");
             return Task.FromResult<ScriptObstacleConfirmationSnapshot?>(null);
         }
 
@@ -123,14 +127,17 @@ public sealed class GameStageStateService : IGameStageStateService
             control.Id == "confirm" && control.Bounds.Width > 0 && control.Bounds.Height > 0);
         if (confirm is null)
         {
+            debug?.Describe($"obstacleConfirm=missingControl {vision.Status} page={vision.PageId} popup={vision.PopupId}");
             return Task.FromResult<ScriptObstacleConfirmationSnapshot?>(null);
         }
 
         var bounds = confirm.Bounds;
+        var center = new WpfPoint(bounds.X + bounds.Width / 2d, bounds.Y + bounds.Height / 2d);
+        debug?.Describe($"obstacleConfirm=({center.X:0.##},{center.Y:0.##}) canClick={confirm.CanClick} seq={info.Sequence}");
         return Task.FromResult<ScriptObstacleConfirmationSnapshot?>(
             new ScriptObstacleConfirmationSnapshot
             {
-                ConfirmCoordinate = new WpfPoint(bounds.X + bounds.Width / 2d, bounds.Y + bounds.Height / 2d),
+                ConfirmCoordinate = center,
                 SourceFrameSequence = info.Sequence,
                 CapturedAt = info.CapturedAt
             });
