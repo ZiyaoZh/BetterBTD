@@ -1,6 +1,6 @@
 # 脚本与脚本库
 
-完整教程：[导入与管理](https://ziyaozh.github.io/BetterBTD/#scripts) · [第一个脚本](https://ziyaozh.github.io/BetterBTD/#editor) · [全部 13 类指令](https://ziyaozh.github.io/BetterBTD/#instructions)。
+完整教程：[导入与管理](https://ziyaozh.github.io/BetterBTD/#scripts) · [第一个脚本](https://ziyaozh.github.io/BetterBTD/#editor) · [全部 14 类指令](https://ziyaozh.github.io/BetterBTD/#instructions)。
 
 BetterBTD 使用托管脚本库保存脚本文件、显示信息和自动任务绑定。日常导入、编辑、运行和导出都应从“我的脚本”页面开始。
 
@@ -72,6 +72,7 @@ BetterBTD 使用托管脚本库保存脚本文件、显示信息和自动任务�
 | 放置与管理 | 放置防御塔或英雄、升级、卖出、切换目标、修改坐标 |
 | 技能与物品 | 设置塔能力、使用英雄物品、触发技能栏技能 |
 | 流程控制 | 等待时间、金钱、回合或颜色，发送下一轮，切换快进 |
+| 地图交互 | 等待金币达到价格后点击并确认拆除障碍物 |
 | 通用操作 | 鼠标点击、注释 |
 | 自由游戏 | 自由游戏分界点，供循环刷关分开通关前后两段 |
 

@@ -113,11 +113,20 @@ internal sealed record RecordedClick(WpfPoint Coordinate, InputMouseButton Butto
 internal sealed class QueueGameStageStateService : IGameStageStateService
 {
     private readonly Queue<GameStageStateSnapshot?> _snapshots;
+    private readonly Queue<ScriptObstacleConfirmationSnapshot?> _obstacleConfirmations;
     private GameStageStateSnapshot? _lastSnapshot;
 
     public QueueGameStageStateService(IEnumerable<GameStageStateSnapshot?> snapshots)
+        : this(snapshots, [])
+    {
+    }
+
+    public QueueGameStageStateService(
+        IEnumerable<GameStageStateSnapshot?> snapshots,
+        IEnumerable<ScriptObstacleConfirmationSnapshot?> obstacleConfirmations)
     {
         _snapshots = new Queue<GameStageStateSnapshot?>(snapshots);
+        _obstacleConfirmations = new Queue<ScriptObstacleConfirmationSnapshot?>(obstacleConfirmations);
         _lastSnapshot = _snapshots.Count > 0 ? _snapshots.Peek() : new GameStageStateSnapshot();
     }
 
@@ -206,5 +215,13 @@ internal sealed class QueueGameStageStateService : IGameStageStateService
         }
 
         return Task.FromResult(_lastSnapshot);
+    }
+
+    public Task<ScriptObstacleConfirmationSnapshot?> GetObstacleConfirmationAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return Task.FromResult(_obstacleConfirmations.Count > 0
+            ? _obstacleConfirmations.Dequeue()
+            : null);
     }
 }

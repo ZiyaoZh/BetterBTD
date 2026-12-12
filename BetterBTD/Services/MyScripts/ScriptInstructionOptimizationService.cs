@@ -168,6 +168,7 @@ public sealed class ScriptInstructionOptimizationService
             MonkeyPanelOperationIntervalMilliseconds = instruction.MonkeyPanelOperationIntervalMilliseconds,
             SellDetectionEnabled = instruction.SellDetectionEnabled,
             WaitGoldAmount = instruction.WaitGoldAmount,
+            ObstaclePrice = instruction.ObstaclePrice,
             WaitRoundCount = instruction.WaitRoundCount,
             PositionX = instruction.PositionX,
             PositionY = instruction.PositionY,

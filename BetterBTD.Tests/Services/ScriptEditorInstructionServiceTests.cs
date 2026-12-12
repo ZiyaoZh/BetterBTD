@@ -6,6 +6,44 @@ namespace BetterBTD.Tests.Services;
 public sealed class ScriptEditorInstructionServiceTests
 {
     [Fact]
+    public void CreateInstructionInstance_RemoveObstacle_UsesSafeDefaults()
+    {
+        var service = ScriptEditorInstructionService.Instance;
+        var template = service.CreateInstructionLibrary().Single(x => x.Type == ScriptCommandType.RemoveObstacle);
+
+        var instruction = service.CreateInstructionInstance(template, string.Empty, string.Empty, string.Empty);
+
+        Assert.Equal(0, instruction.ObstaclePrice);
+        Assert.Equal(0, instruction.PositionX);
+        Assert.Equal(0, instruction.PositionY);
+    }
+
+    [Fact]
+    public void CreateInstructionInstanceFromDocument_RemoveObstacle_LoadsPriceAndCoordinate()
+    {
+        var service = ScriptEditorInstructionService.Instance;
+        var templates = service.CreateInstructionLibrary().ToDictionary(x => x.Type);
+        var document = new ScriptInstructionDocument
+        {
+            CommandType = ScriptCommandType.RemoveObstacle.ToString(),
+            ObstaclePrice = 450,
+            PositionX = 123.5,
+            PositionY = 456.25
+        };
+
+        var instruction = service.CreateInstructionInstanceFromDocument(
+            document,
+            new Dictionary<string, ScriptMonkeyObjectDocument>(),
+            templates,
+            string.Empty,
+            string.Empty,
+            string.Empty);
+
+        Assert.Equal(450, instruction.ObstaclePrice);
+        Assert.Equal(123.5, instruction.PositionX);
+        Assert.Equal(456.25, instruction.PositionY);
+    }
+    [Fact]
     public void CreateInstructionInstance_PlaceMonkey_UsesPlacementAdvancedDefaults()
     {
         var service = ScriptEditorInstructionService.Instance;

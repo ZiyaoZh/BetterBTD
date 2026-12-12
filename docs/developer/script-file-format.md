@@ -72,6 +72,7 @@
 - 资源和技能：`selectedInventoryItem`、`selectedActivatedAbility`
 - 节奏控制：`nextRoundAction`、`nextRoundSendCount`、`waitMode`、`clickIntervalMilliseconds`
 - 等待参数：`waitTimeMilliseconds`、`waitGoldAmount`、`waitRoundCount`
+- 障碍物拆除参数：`obstaclePrice`（与 `positionX`、`positionY` 配合；旧脚本缺失时默认为 `0`）
 - 坐标参数：`positionX`、`positionY`、`abilityCoordinateX`、`abilityCoordinateY`
 - 颜色等待：`waitColorCoordinateX`、`waitColorCoordinateY`、`waitColorHex`、`waitColorTolerance`
 - 附加信息：`commentContent`、`intervalToNextInstructionMs`、`notes`

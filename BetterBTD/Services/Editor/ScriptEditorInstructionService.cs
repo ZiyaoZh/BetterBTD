@@ -28,6 +28,7 @@ public sealed class ScriptEditorInstructionService
             CreateTemplate(ScriptCommandType.MouseClick, "Editor.Command.MouseClick.Title", "Editor.Command.MouseClick.Description"),
             CreateTemplate(ScriptCommandType.NextRound, "Editor.Command.NextRound.Title", "Editor.Command.NextRound.Description"),
             CreateTemplate(ScriptCommandType.Wait, "Editor.Command.Wait.Title", "Editor.Command.Wait.Description"),
+            CreateTemplate(ScriptCommandType.RemoveObstacle, "Editor.Command.RemoveObstacle.Title", "Editor.Command.RemoveObstacle.Description"),
             CreateTemplate(ScriptCommandType.ModifyMonkeyCoordinate, "Editor.Command.ModifyMonkeyCoordinate.Title", "Editor.Command.ModifyMonkeyCoordinate.Description"),
             CreateTemplate(ScriptCommandType.FreeplayBoundary, "Editor.Command.FreeplayBoundary.Title", "Editor.Command.FreeplayBoundary.Description"),
             CreateTemplate(ScriptCommandType.Comment, "Editor.Command.Comment.Title", "Editor.Command.Comment.Description")
@@ -156,6 +157,7 @@ public sealed class ScriptEditorInstructionService
             AbilityCoordinateY = instruction.AbilityCoordinateY,
             WaitColorHex = instruction.WaitColorHex,
             WaitColorTolerance = instruction.WaitColorTolerance,
+            ObstaclePrice = instruction.ObstaclePrice,
             CommentContent = instruction.CommentContent,
             IntervalToNextInstructionMs = instruction.IntervalToNextInstructionMs,
             Notes = instruction.Notes
@@ -217,6 +219,7 @@ public sealed class ScriptEditorInstructionService
             ? instruction.NextRoundOperationIntervalMilliseconds
             : document.NextRoundOperationIntervalMilliseconds.Value;
         instruction.WaitTimeMilliseconds = document.WaitTimeMilliseconds < 0 ? instruction.WaitTimeMilliseconds : document.WaitTimeMilliseconds;
+        instruction.ObstaclePrice = document.ObstaclePrice;
         instruction.PlacementDetectionEnabled = document.PlacementDetectionEnabled ?? instruction.PlacementDetectionEnabled;
         instruction.PlacementFailureAdjustmentEnabled = document.PlacementFailureAdjustmentEnabled ?? instruction.PlacementFailureAdjustmentEnabled;
         instruction.PlacementAttemptIntervalMilliseconds = document.PlacementAttemptIntervalMilliseconds is null or < 0
@@ -301,6 +304,7 @@ public sealed class ScriptEditorInstructionService
             MonkeyPanelOperationIntervalMilliseconds = source.MonkeyPanelOperationIntervalMilliseconds,
             SellDetectionEnabled = source.SellDetectionEnabled,
             WaitGoldAmount = source.WaitGoldAmount,
+            ObstaclePrice = source.ObstaclePrice,
             WaitRoundCount = source.WaitRoundCount,
             PositionX = source.PositionX,
             PositionY = source.PositionY,

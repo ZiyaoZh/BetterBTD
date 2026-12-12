@@ -104,6 +104,8 @@ public sealed class ScriptInstructionDocument
 
     public int WaitGoldAmount { get; set; }
 
+    public int ObstaclePrice { get; set; }
+
     public int WaitRoundCount { get; set; }
 
     public double PositionX { get; set; }

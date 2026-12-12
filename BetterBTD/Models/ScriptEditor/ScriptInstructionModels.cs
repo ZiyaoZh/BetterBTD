@@ -16,6 +16,7 @@ public enum ScriptCommandType
     MouseClick,
     NextRound,
     Wait,
+    RemoveObstacle,
     ModifyMonkeyCoordinate,
     FreeplayBoundary,
     Comment
@@ -110,6 +111,7 @@ public sealed class ScriptInstructionInstance : ObservableObject
     private int _monkeyPanelOperationIntervalMilliseconds = 200;
     private bool _sellDetectionEnabled = true;
     private int _waitGoldAmount;
+    private int _obstaclePrice;
     private int _waitRoundCount = 1;
     private double _positionX;
     private double _positionY;
@@ -340,6 +342,12 @@ public sealed class ScriptInstructionInstance : ObservableObject
     {
         get => _waitGoldAmount;
         set => SetProperty(ref _waitGoldAmount, value < 0 ? 0 : value);
+    }
+
+    public int ObstaclePrice
+    {
+        get => _obstaclePrice;
+        set => SetProperty(ref _obstaclePrice, value < 0 ? 0 : value);
     }
 
     public int WaitRoundCount

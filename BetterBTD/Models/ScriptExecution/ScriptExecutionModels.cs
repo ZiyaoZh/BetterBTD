@@ -242,6 +242,15 @@ public sealed class GameStageStateSnapshot
     public bool? IsPlacingMonkey { get; init; }
 }
 
+public sealed class ScriptObstacleConfirmationSnapshot
+{
+    public required Point ConfirmCoordinate { get; init; }
+
+    public long SourceFrameSequence { get; init; }
+
+    public DateTimeOffset CapturedAt { get; init; } = DateTimeOffset.UtcNow;
+}
+
 public sealed class ScriptExecutionResult
 {
     public required ScriptExecutionStatus Status { get; init; }

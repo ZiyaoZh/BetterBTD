@@ -413,6 +413,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
     public string PropertyWaitRoundCountText => _localizationService.T("Editor.Property.WaitRoundCount");
     public string PropertyWaitColorHexText => _localizationService.T("Editor.Property.WaitColorHex");
     public string PropertyWaitColorToleranceText => _localizationService.T("Editor.Property.WaitColorTolerance");
+    public string PropertyObstaclePriceText => _localizationService.T("Editor.Property.ObstaclePrice");
     public string PropertyClickCountText => _localizationService.T("Editor.Property.ClickCount");
     public string PropertyCommentContentText => _localizationService.T("Editor.Property.CommentContent");
     public string PropertyAdvancedText => _localizationService.T("Editor.Property.Advanced");
@@ -1678,7 +1679,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
     {
         return target switch
         {
-            CoordinateSelectionTarget.Position => instruction.Type is ScriptCommandType.PlaceMonkey or ScriptCommandType.MouseClick or ScriptCommandType.ModifyMonkeyCoordinate
+            CoordinateSelectionTarget.Position => instruction.Type is ScriptCommandType.PlaceMonkey or ScriptCommandType.MouseClick or ScriptCommandType.RemoveObstacle or ScriptCommandType.ModifyMonkeyCoordinate
                 || (instruction.Type == ScriptCommandType.PlaceHeroInventory && instruction.ShowPlacementCoordinateInputs),
             CoordinateSelectionTarget.Ability => instruction.ShowAbilityCoordinateInputs,
             CoordinateSelectionTarget.WaitColor => instruction.ShowWaitCoordinateColor,
@@ -2501,6 +2502,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         OnPropertyChanged(nameof(PropertyWaitRoundCountText));
         OnPropertyChanged(nameof(PropertyWaitColorHexText));
         OnPropertyChanged(nameof(PropertyWaitColorToleranceText));
+        OnPropertyChanged(nameof(PropertyObstaclePriceText));
         OnPropertyChanged(nameof(PropertyClickCountText));
         OnPropertyChanged(nameof(PropertyCommentContentText));
         OnPropertyChanged(nameof(PropertyAdvancedText));

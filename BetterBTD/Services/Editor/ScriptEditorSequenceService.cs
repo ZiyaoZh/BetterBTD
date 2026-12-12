@@ -311,6 +311,11 @@ public sealed class ScriptEditorSequenceService
                     : string.Empty),
             ScriptCommandType.NextRound => GetNextRoundActionDisplayName(instruction, localizationService),
             ScriptCommandType.Wait => GetWaitDisplayName(instruction, localizationService),
+            ScriptCommandType.RemoveObstacle => string.Format(
+                localizationService.T("Editor.Display.RemoveObstacle"),
+                FormatCoordinate(instruction.PositionX),
+                FormatCoordinate(instruction.PositionY),
+                instruction.ObstaclePrice),
             ScriptCommandType.ModifyMonkeyCoordinate => string.Format(
                 localizationService.T("Editor.Display.ModifyMonkeyCoordinate"),
                 GetTargetMonkeyDisplayName(instruction, instructions, localizationService),

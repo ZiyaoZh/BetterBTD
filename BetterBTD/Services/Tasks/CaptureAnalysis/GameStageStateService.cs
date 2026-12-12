@@ -104,6 +104,34 @@ public sealed class GameStageStateService : IGameStageStateService
         return Task.FromResult<GameStageStateSnapshot?>(snapshot);
     }
 
+    public Task<ScriptObstacleConfirmationSnapshot?> GetObstacleConfirmationAsync(
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var vision = CaptureVisionSession.Shared.ReadLatest(out var info);
+        if (vision is null || vision.Status != "recognized" ||
+            vision.PageId != "battle" || vision.PopupId != "battle_map_confirm")
+        {
+            return Task.FromResult<ScriptObstacleConfirmationSnapshot?>(null);
+        }
+
+        var confirm = vision.Controls.FirstOrDefault(control =>
+            control.Id == "confirm" && control.CanClick);
+        if (confirm is null)
+        {
+            return Task.FromResult<ScriptObstacleConfirmationSnapshot?>(null);
+        }
+
+        var bounds = confirm.Bounds;
+        return Task.FromResult<ScriptObstacleConfirmationSnapshot?>(
+            new ScriptObstacleConfirmationSnapshot
+            {
+                ConfirmCoordinate = new WpfPoint(bounds.X + bounds.Width / 2d, bounds.Y + bounds.Height / 2d),
+                SourceFrameSequence = info.Sequence,
+                CapturedAt = info.CapturedAt
+            });
+    }
+
     private async Task<T?> ReadAsync<T>(Func<GameStageStateSnapshot, T?> selector, CancellationToken cancellationToken)
         where T : struct
     {

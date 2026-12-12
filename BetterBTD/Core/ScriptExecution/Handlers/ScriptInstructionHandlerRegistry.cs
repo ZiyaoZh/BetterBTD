@@ -18,6 +18,7 @@ public sealed class ScriptInstructionHandlerRegistry
         Register(new PlaceHeroInventoryInstructionHandler());
         Register(new ActivateAbilityInstructionHandler());
         Register(new MouseClickInstructionHandler());
+        Register(new RemoveObstacleInstructionHandler());
         Register(new NextRoundInstructionHandler());
         Register(new WaitInstructionHandler());
         Register(new ModifyMonkeyCoordinateInstructionHandler());
