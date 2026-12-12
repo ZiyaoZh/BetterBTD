@@ -100,7 +100,7 @@
   <p>菜单动画可以留时间间隔，买塔/升级通常用现金门槛，某一波前的安排用回合门槛，固定界面出现才继续时可用颜色。游戏现金会受模式、折扣、知识和版本影响，避免把其他难度的价格直接照搬。用过多固定延时，机器变慢或快进状态改变后容易失步。</p>
 </section>
 <section id="instructions">
-  <p class="eyebrow">04 / INSTRUCTION REFERENCE</p><h2>全部 14 类指令：按你想做的事来选</h2>
+  <p class="eyebrow">04 / INSTRUCTION REFERENCE</p><h2>全部 15 类指令：按你想做的事来选</h2>
   <p>下面的标题对应编辑器指令。先看“用途”，再填参数；检测成功也不代表战术能守住下一波。点击各项查看具体用法。</p>
   <details id="place-monkey" data-command="PlaceMonkey"><summary>01 · 放置猴子 <small>把防御塔或英雄放到指定位置</small></summary><div class="detail-body">
     <p><strong>怎么填：</strong>选择防御塔或英雄，用取点工具填写落点。用途包括开局布防、补辅助塔、在预定回合放英雄。</p>
@@ -147,15 +147,19 @@
     <p>填写障碍物的 1920 × 1080 参考坐标和拆除价格。指令会等待现金达到价格，点击障碍物，再从当前识别帧读取局内确认窗口中的确认按钮并点击。</p>
     <p>确认按钮坐标会随弹窗位置动态识别。执行前不要留下旧的地图交互确认窗口；识别不到确认窗口或窗口未在规定时间内关闭时，脚本会失败并记录诊断。</p>
   </div></details>
-  <details id="modify-coordinate" data-command="ModifyMonkeyCoordinate"><summary>12 · 修改猴子坐标 <small>更新后续选塔使用的位置记录</small></summary><div class="detail-body">
+  <details id="toggle-auto-start" data-command="ToggleAutoStart"><summary>12 · 切换自动开始 <small>打开暂停页面并切换自动开始开关</small></summary><div class="detail-body">
+    <p><strong>怎么填：</strong>选择目标自动开始状态（打开或关闭）。指令会按 Esc 打开暂停页面，识别当前“自动开始”开关状态，仅在未达到目标状态时点击切换，确认状态后再按 Esc 返回对局。</p>
+    <p>适合脚本开局或关键回合前统一自动开始状态，避免因玩家当前设置不同导致节奏失步。执行期间不要手动操作暂停菜单。</p>
+  </div></details>
+  <details id="modify-coordinate" data-command="ModifyMonkeyCoordinate"><summary>13 · 修改猴子坐标 <small>更新后续选塔使用的位置记录</small></summary><div class="detail-body">
     <p><strong>怎么填：</strong>选择已有对象并填写新坐标。用于游戏中实际发生搬迁后，让后续升级、卖出等操作找到新位置。</p>
     <p>这条指令只改脚本的记录，不会搬动游戏里的塔，也不会自动寻找塔。如果游戏中的位置没有变化，改记录反而会让后续选塔失准。</p>
   </div></details>
-  <details id="freeplay-boundary" data-command="FreeplayBoundary"><summary>13 · 自由游戏分界点 <small>告诉循环任务在哪里接续自由游戏</small></summary><div class="detail-body">
-    <p>把正常通关部分写在前面，自由游戏操作写在分界点后面。循环刷关选择“自由游戏到指定回合”时，脚本必须恰好有一个分界点；任务负责处理胜利/奖励界面、进入自由游戏并执行后半段。</p>
-    <p>分界点本身不发送输入。单独运行脚本不会因为放了这个标记就自动点击胜利结算；先在对应的循环任务模式下测试。见<a href="#farming">自由游戏刷关流程</a>。</p>
+  <details id="freeplay-boundary" data-command="FreeplayBoundary"><summary>14 · 自由游戏分界点 <small>衔接正常通关结算并进入自由游戏</small></summary><div class="detail-body">
+    <p>把正常通关部分写在前面，自由游戏操作写在分界点后面。执行到分界点时，脚本会等待胜利结算页面并点击下一步，随后在胜利页面点击自由游戏并关闭提示弹窗，进入自由游戏对局继续执行后半段。</p>
+    <p>循环刷关选择“自由游戏到指定回合”时，脚本必须恰好有一个分界点。见<a href="#farming">自由游戏刷关流程</a>。</p>
   </div></details>
-  <details id="comment" data-command="Comment"><summary>14 · 注释 <small>把打法意图留给自己和使用者</small></summary><div class="detail-body">
+  <details id="comment" data-command="Comment"><summary>15 · 注释 <small>把打法意图留给自己和使用者</small></summary><div class="detail-body">
     <p>填写说明文字，不操作游戏。适合标记“这一塔负责迷彩”“此处等技能冷却”等意图；注释不会真的等待或校验条件，需要实际操作时仍要加对应指令。</p>
   </div></details>
 </section>
