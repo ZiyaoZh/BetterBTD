@@ -124,38 +124,32 @@ internal static class BattleHud
         var info = new Area(x + 45, 135, 51, 51);
         var sell = new Area(x + 241, 870, 169, 76);
         var nextTarget = new Area(x + 344, 349, 39, 52);
-        // The panel chrome is stable across towers, upgrade levels and targeting modes.
-        if (Fraction(bitmap, new Area(x + 54, 140, 34, 34), Cyan) < 0.40 ||
-            Fraction(bitmap, new Area(x + 249, 891, 147, 42), Orange) < 0.50)
+        // The shifted HUD and info icon locate the panel even when selling is disabled.
+        if (Fraction(bitmap, new Area(x + 54, 140, 34, 34), Cyan) < 0.40)
             return;
 
-        Set("塔信息", info);
-        Set("出售", sell);
+        controls.Add(new("塔信息", info, null));
+        var sellFace = new Area(x + 249, 891, 147, 42);
+        if (Fraction(bitmap, sellFace, Orange) >= 0.50)
+            controls.Add(new("出售", sell, null));
+        else if (Fraction(bitmap, sellFace, c => c.R is >= 105 and <= 165 &&
+            c.G is >= 10 and <= 75 && c.B < 35 && c.R >= c.G + 60) >= 0.50)
+            controls.Add(new("出售", sell, "禁用"));
         if (Fraction(bitmap, nextTarget, White) >= 0.24)
-            Set("攻击优先级", nextTarget);
+            controls.Add(new("攻击优先级", nextTarget, null));
         // Heroes show a blue level badge where normal towers have their first upgrade row.
         if (Fraction(bitmap, new Area(x + 45, 430, 13, 28), Cyan) >= 0.20 &&
             BattleNumbers.ReadHeroLevel(bitmap, x) is { } heroLevel)
         {
-            Set(heroLevel.Label, heroLevel.Bounds, heroLevel.State);
+            controls.Add(heroLevel);
             return;
         }
         for (int path = 0; path < PathLabels.Length; path++)
         {
             int level = ReadPath(bitmap, x, 440 + path * 149, out bool closed);
             if (level >= 0)
-                Set(PathLabels[path], new Area(x + 244, 421 + path * 149, 162, 137),
-                    closed ? "锁定" : level.ToString(System.Globalization.CultureInfo.InvariantCulture));
-        }
-
-        void Set(string label, Area bounds, string? state = null)
-        {
-            var control = new VisualControl(label, bounds, state);
-            int index = controls.FindIndex(existing => existing.Label == label);
-            if (index >= 0)
-                controls[index] = control;
-            else
-                controls.Add(control);
+                controls.Add(new(PathLabels[path], new Area(x + 244, 421 + path * 149, 162, 137),
+                    closed ? "锁定" : level.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         }
     }
 

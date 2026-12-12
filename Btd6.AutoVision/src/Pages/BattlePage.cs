@@ -33,20 +33,10 @@ internal sealed class BattlePage() : GamePage("battle")
         if (profile?.Key == "placement")
             return template;
 
-        Detection? battle;
-        if (template is null)
-            battle = BattleHud.Recognize(bitmap);
-        else if (profile?.Key is "tower" or "tower_left" && BattleHud.Recognize(bitmap) is { } hud &&
-            hud.Controls.Any(c => c.Label is "力量" or "下一回合"))
-            battle = hud with { Controls = [.. hud.Controls, .. template.Controls.Where(IsSinglePlayerPanelControl)] };
-        else
-            battle = BattleHud.AddPanelControls(bitmap, template,
+        var battle = template is null
+            ? BattleHud.Recognize(bitmap)
+            : BattleHud.AddPanelControls(bitmap, template,
                 profile?.Controls.FirstOrDefault(ReturnToTowers.Matches)?.State);
         return battle is null ? null : BattleHud.AddDetails(bitmap, battle);
     }
-
-    private static bool IsSinglePlayerPanelControl(VisualControl control) =>
-        control.Label != "暂停" &&
-        (control.Bounds.X < Area.ReferenceWidth / 2 ||
-            control.Label is not ("塔信息" or "攻击优先级" or "出售"));
 }
