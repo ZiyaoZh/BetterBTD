@@ -19,6 +19,8 @@ public sealed class AutoTaskNavigationController
     private readonly TimeSpan _acknowledgementTimeout;
     private readonly TimeSpan _offLevelGracePeriod;
     private readonly bool _handlesSharedActivityResults;
+    private readonly bool _handoffOnScriptCompletedInLevel;
+    private readonly Func<GameUiSnapshot, bool>? _shouldCancelScriptInLevel;
     private readonly object _syncRoot = new();
     private readonly List<StageChallengeStateTransition> _transitions = [];
     private readonly Dictionary<long, TaskCompletionSource<ScriptWorkerEvent>> _pendingAcknowledgements = [];
@@ -35,7 +37,9 @@ public sealed class AutoTaskNavigationController
         TimeProvider? timeProvider = null,
         TimeSpan? acknowledgementTimeout = null,
         TimeSpan? offLevelGracePeriod = null,
-        bool handlesSharedActivityResults = false)
+        bool handlesSharedActivityResults = false,
+        bool handoffOnScriptCompletedInLevel = false,
+        Func<GameUiSnapshot, bool>? shouldCancelScriptInLevel = null)
     {
         _observations = observations ?? throw new ArgumentNullException(nameof(observations));
         _worker = worker ?? throw new ArgumentNullException(nameof(worker));
@@ -43,6 +47,8 @@ public sealed class AutoTaskNavigationController
         _acknowledgementTimeout = acknowledgementTimeout ?? TimeSpan.FromSeconds(5);
         _offLevelGracePeriod = offLevelGracePeriod ?? TimeSpan.FromSeconds(3);
         _handlesSharedActivityResults = handlesSharedActivityResults;
+        _handoffOnScriptCompletedInLevel = handoffOnScriptCompletedInLevel;
+        _shouldCancelScriptInLevel = shouldCancelScriptInLevel;
 
         if (_acknowledgementTimeout <= TimeSpan.Zero)
             throw new ArgumentOutOfRangeException(nameof(acknowledgementTimeout));
@@ -253,6 +259,11 @@ public sealed class AutoTaskNavigationController
 
         if (_worker.CurrentRunId == _runId && _worker.State == ScriptWorkerState.Completed)
         {
+            if (_handoffOnScriptCompletedInLevel)
+            {
+                return HandoffToNavigation(observation);
+            }
+
             TransitionIfAllowed(StageChallengeState.InLevel, "Script completed while the level remained active.", observation.Sequence);
             return null;
         }
@@ -263,6 +274,17 @@ public sealed class AutoTaskNavigationController
             return new AutoTaskNavigationControllerResult(
                 ResolveScriptResult(ScriptExecutionStatus.Failed),
                 null);
+        }
+
+        if (_shouldCancelScriptInLevel?.Invoke(observation.Snapshot) == true)
+        {
+            TransitionIfAllowed(StageChallengeState.PausingForHandoff, "In-level stop condition was reached.", observation.Sequence);
+            if (_worker.State == ScriptWorkerState.Running)
+            {
+                await PostAndWaitAsync(ScriptWorkerCommandKind.Pause, "Pause for in-level target-round handoff", scriptOptions).ConfigureAwait(false);
+            }
+
+            return await CancelAndHandoffAsync(observation).ConfigureAwait(false);
         }
 
         return null;

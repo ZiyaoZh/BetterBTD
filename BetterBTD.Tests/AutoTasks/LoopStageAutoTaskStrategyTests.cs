@@ -266,6 +266,59 @@ public sealed class LoopStageAutoTaskStrategyTests
         }
     }
 
+    [Fact]
+    public async Task FreeplayMode_ExitsImmediatelyWhenScriptCancelledAtTargetRound()
+    {
+        var scriptPath = CreateScript(
+            ScriptCommandType.Comment,
+            ScriptCommandType.FreeplayBoundary,
+            ScriptCommandType.Comment);
+
+        try
+        {
+            var strategy = new LoopStageAutoTaskStrategy();
+            var state = new AutoTaskRuntimeState(new AutoTaskRequest
+            {
+                Kind = AutoTaskKind.LoopStage,
+                StageTarget = CreateTarget(),
+                PreferredScriptPath = scriptPath,
+                LoopStageRunMode = LoopStageRunMode.FreeplayUntilRound,
+                ExitAfterRound = 102
+            });
+
+            await strategy.DecideNextAsync(
+                state,
+                new GameUiSnapshot { State = GameUiStateId.MainMenu });
+            await strategy.DecideNextAsync(
+                state,
+                new GameUiSnapshot { State = GameUiStateId.InLevel });
+
+            state.SetProperty(LoopStageAutoTaskStateKeys.TargetRoundReached, true);
+            state.RecordScriptExecutionResult(new ScriptExecutionResult
+            {
+                Status = ScriptExecutionStatus.Cancelled,
+                ExecutedStepCount = 2,
+                LastCompletedStepIndex = 1,
+                FinalProgress = new ScriptExecutionProgressSnapshot()
+            });
+
+            var decision = await strategy.DecideNextAsync(
+                state,
+                new GameUiSnapshot
+                {
+                    State = GameUiStateId.InLevel,
+                    StageState = new GameStageStateSnapshot { Round = 102 }
+                });
+
+            Assert.Equal(AutoTaskDecisionKind.Navigate, decision.Kind);
+            Assert.Equal(LoopStageScriptRunState.WaitingForExit, GetScriptRunState(state));
+        }
+        finally
+        {
+            DeleteScript(scriptPath);
+        }
+    }
+
     private static LoopStageScriptRunState GetScriptRunState(AutoTaskRuntimeState state)
     {
         return state.TryGetProperty<LoopStageScriptRunState>(

@@ -241,6 +241,7 @@ public sealed class AutoTaskRunner
                     previousBattleFrameAt = snapshot.CapturedAt;
 
                     if (!state.HasPendingScriptOutcome &&
+                        state.Phase != AutoTaskPhase.SettlingResult &&
                         (battleStableSince is not { } stableSince ||
                          snapshot.CapturedAt - stableSince < BattleStabilityDuration))
                     {
@@ -465,6 +466,8 @@ public sealed class AutoTaskRunner
                             if (navigationObservation is not null &&
                                 runtimeServices.ScriptWorker is { } scriptWorker)
                             {
+                                var isFreeplayUntilRound = request.Kind == AutoTaskKind.LoopStage &&
+                                    request.LoopStageRunMode == LoopStageRunMode.FreeplayUntilRound;
                                 var controllerResult = await ExecuteScriptViaNavigationControllerAsync(
                                         navigationObservation,
                                         scriptWorker,
@@ -472,6 +475,10 @@ public sealed class AutoTaskRunner
                                         scriptExecutionOptions,
                                         options,
                                         handlesSharedActivityResults,
+                                        handoffOnScriptCompletedInLevel: isFreeplayUntilRound,
+                                        shouldCancelScriptInLevel: isFreeplayUntilRound
+                                            ? currentSnapshot => TryObserveFreeplayTargetRoundReached(state, currentSnapshot)
+                                            : null,
                                         cancellationToken)
                                     .ConfigureAwait(false);
                                 scriptResult = controllerResult.ScriptResult;
@@ -625,6 +632,8 @@ public sealed class AutoTaskRunner
         ScriptExecutionOptions scriptOptions,
         AutoTaskExecutionOptions executionOptions,
         bool handlesSharedActivityResults,
+        bool handoffOnScriptCompletedInLevel,
+        Func<GameUiSnapshot, bool>? shouldCancelScriptInLevel,
         CancellationToken cancellationToken)
     {
         var controller = new AutoTaskNavigationController(
@@ -632,8 +641,32 @@ public sealed class AutoTaskRunner
             worker,
             acknowledgementTimeout: executionOptions.WorkerAcknowledgementTimeout,
             offLevelGracePeriod: executionOptions.ScriptOffLevelGracePeriod,
-            handlesSharedActivityResults: handlesSharedActivityResults);
+            handlesSharedActivityResults: handlesSharedActivityResults,
+            handoffOnScriptCompletedInLevel: handoffOnScriptCompletedInLevel,
+            shouldCancelScriptInLevel: shouldCancelScriptInLevel);
         return await controller.RunAsync(scriptFilePath, scriptOptions, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool TryObserveFreeplayTargetRoundReached(
+        AutoTaskRuntimeState state,
+        GameUiSnapshot snapshot)
+    {
+        if (state.TryGetProperty<bool>(LoopStageAutoTaskStateKeys.TargetRoundReached, out var reached) &&
+            reached)
+        {
+            return true;
+        }
+
+        if (!state.TryGetProperty<LoopStageRoundProgressTracker>(
+                LoopStageAutoTaskStateKeys.RoundProgressTracker,
+                out var tracker) ||
+            !tracker.Observe(snapshot.StageState?.Round))
+        {
+            return false;
+        }
+
+        state.SetProperty(LoopStageAutoTaskStateKeys.TargetRoundReached, true);
+        return true;
     }
 
     private static bool ShouldTrackStuckUi(AutoTaskKind kind)

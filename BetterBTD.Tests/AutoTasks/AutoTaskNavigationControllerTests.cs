@@ -234,6 +234,69 @@ public sealed class AutoTaskNavigationControllerTests
     }
 
     [Fact]
+    public async Task HandoffOnScriptCompletedInLevel_ReturnsImmediatelyWhileStillInLevel()
+    {
+        var observations = new TestObservationService();
+        var engine = new ControllableEngine();
+        var worker = new ScriptTaskFlowWorker(engine, TimeProvider.System);
+        var controller = new AutoTaskNavigationController(
+            observations,
+            worker,
+            acknowledgementTimeout: TimeSpan.FromSeconds(2),
+            offLevelGracePeriod: TimeSpan.FromSeconds(3),
+            handoffOnScriptCompletedInLevel: true);
+        var startedAt = DateTimeOffset.UtcNow;
+
+        var runTask = controller.RunAsync("freeplay-complete.json", CreateOptions());
+        observations.Publish(GameUiStateId.InLevel, startedAt);
+        await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        engine.Complete(ScriptExecutionStatus.Completed);
+        await WaitUntilAsync(() => worker.State == ScriptWorkerState.Completed);
+        observations.Publish(GameUiStateId.InLevel, startedAt.AddSeconds(1));
+
+        var result = await runTask.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(ScriptExecutionStatus.Completed, result.ScriptResult.Status);
+        Assert.Equal(GameUiStateId.InLevel, result.HandoffSnapshot?.State);
+        await worker.StopAsync();
+    }
+
+    [Fact]
+    public async Task ShouldCancelScriptInLevel_CancelsRunningScriptAndHandsOffImmediately()
+    {
+        var observations = new TestObservationService();
+        var engine = new ControllableEngine();
+        var worker = new ScriptTaskFlowWorker(engine, TimeProvider.System);
+        var targetReached = false;
+        var controller = new AutoTaskNavigationController(
+            observations,
+            worker,
+            acknowledgementTimeout: TimeSpan.FromSeconds(2),
+            offLevelGracePeriod: TimeSpan.FromSeconds(3),
+            handoffOnScriptCompletedInLevel: true,
+            shouldCancelScriptInLevel: _ => targetReached);
+        var startedAt = DateTimeOffset.UtcNow;
+
+        var runTask = controller.RunAsync("freeplay-cancel.json", CreateOptions());
+        observations.Publish(GameUiStateId.InLevel, startedAt);
+        await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        observations.Publish(GameUiStateId.InLevel, startedAt.AddSeconds(1));
+        Assert.False(runTask.IsCompleted);
+
+        targetReached = true;
+        observations.Publish(GameUiStateId.InLevel, startedAt.AddSeconds(2));
+
+        var result = await runTask.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(ScriptExecutionStatus.Cancelled, result.ScriptResult.Status);
+        Assert.Equal(GameUiStateId.InLevel, result.HandoffSnapshot?.State);
+        Assert.Equal(ScriptWorkerState.Cancelled, worker.State);
+        Assert.Equal(1, engine.RequestPauseCallCount);
+        Assert.True(engine.RequestStopCallCount > 0);
+        await worker.StopAsync();
+    }
+
+    [Fact]
     public async Task ReusedWorker_StartsScriptForEachNewControllerAttempt()
     {
         var engine = new ControllableEngine();

@@ -13,6 +13,7 @@ public static class StageChallengeStateTransitions
                 StageChallengeState.Cancelled),
             [StageChallengeState.InLevel] = States(
                 StageChallengeState.OffLevelGrace,
+                StageChallengeState.PausingForHandoff,
                 StageChallengeState.NavigationFallback,
                 StageChallengeState.Failed,
                 StageChallengeState.Cancelled),

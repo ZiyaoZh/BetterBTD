@@ -38,6 +38,7 @@ public sealed class NavigationCoordinationContractTests
         {
             (StageChallengeState.Navigating, StageChallengeState.InLevel),
             (StageChallengeState.InLevel, StageChallengeState.OffLevelGrace),
+            (StageChallengeState.InLevel, StageChallengeState.PausingForHandoff),
             (StageChallengeState.InLevel, StageChallengeState.NavigationFallback),
             (StageChallengeState.OffLevelGrace, StageChallengeState.InLevel),
             (StageChallengeState.OffLevelGrace, StageChallengeState.PausingForHandoff),

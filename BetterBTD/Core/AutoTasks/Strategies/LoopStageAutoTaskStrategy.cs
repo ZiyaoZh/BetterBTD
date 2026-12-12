@@ -392,6 +392,14 @@ public sealed class LoopStageAutoTaskStrategy : IAutoTaskStrategy
 
             if (GetScriptRunState(state) is LoopStageScriptRunState.RunningBeforeBoundary or LoopStageScriptRunState.RunningAfterBoundary)
             {
+                if (IsTargetRoundReached(state, snapshot))
+                {
+                    SetScriptRunState(state, LoopStageScriptRunState.WaitingForExit);
+                    return AutoTaskDecision.Navigate(
+                        "Target round reached. Exit the freeplay stage.",
+                        AutoTaskPhase.SettlingResult);
+                }
+
                 SetScriptRunState(state, LoopStageScriptRunState.WaitingForTargetRound);
                 return AutoTaskDecision.Wait(
                     "Freeplay script completed. Waiting for consecutive confirmation of the target round.",
