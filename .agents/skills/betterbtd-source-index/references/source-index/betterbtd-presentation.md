@@ -30,7 +30,7 @@ WPF pages, windows, controls, ViewModels, and presentation support.
 | `BetterBTD/Views/Converters` | 11 |
 | `BetterBTD/Views/Pages` | 12 |
 | `BetterBTD/Views/Theming` | 2 |
-| `BetterBTD/Views/Windows` | 34 |
+| `BetterBTD/Views/Windows` | 36 |
 | `BetterBTD/Views/Windows/Overlay` | 6 |
 
 ## File Inventory
@@ -233,6 +233,8 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [PickerWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/PickerWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: CapturableWindow, PickerWindow, bool |
 | [ScriptExecutionWindow.xaml](../../../../../BetterBTD/Views/Windows/ScriptExecutionWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.ScriptExecutionWindow, FluentWindow |
 | [ScriptExecutionWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/ScriptExecutionWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: ScriptExecutionWindow |
+| [ScriptNamePromptWindow.xaml](../../../../../BetterBTD/Views/Windows/ScriptNamePromptWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.ScriptNamePromptWindow, FluentWindow |
+| [ScriptNamePromptWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/ScriptNamePromptWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: ScriptNamePromptWindow |
 | [ScriptTagEditorWindow.xaml](../../../../../BetterBTD/Views/Windows/ScriptTagEditorWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.ScriptTagEditorWindow, FluentWindow |
 | [ScriptTagEditorWindow.xaml.cs](../../../../../BetterBTD/Views/Windows/ScriptTagEditorWindow.xaml.cs) | WPF windows, dialogs, and overlays; primary symbols: ScriptTagEditorWindow |
 | [TaskRuntimeWindow.xaml](../../../../../BetterBTD/Views/Windows/TaskRuntimeWindow.xaml) | WPF windows, dialogs, and overlays; primary symbols: BetterBTD.Views.Windows.TaskRuntimeWindow, FluentWindow |

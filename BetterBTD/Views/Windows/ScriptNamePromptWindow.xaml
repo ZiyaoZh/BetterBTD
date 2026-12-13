@@ -1,0 +1,65 @@
+<ui:FluentWindow x:Class="BetterBTD.Views.Windows.ScriptNamePromptWindow"
+                 xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                 xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                 xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                 xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                 mc:Ignorable="d"
+                 Width="460"
+                 SizeToContent="Height"
+                 ResizeMode="NoResize"
+                 ShowInTaskbar="False"
+                 ExtendsContentIntoTitleBar="True"
+                 WindowCornerPreference="Round"
+                 WindowStartupLocation="CenterOwner"
+                 PreviewKeyDown="OnPreviewKeyDown">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ui:TitleBar x:Name="WindowTitleBar"
+                     Grid.Row="0"
+                     ShowMaximize="False"
+                     ShowMinimize="False" />
+
+        <Grid Grid.Row="1" Margin="20,16,20,20">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock x:Name="HintTextBlock"
+                       Grid.Row="0"
+                       Margin="0,0,0,12"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                       TextWrapping="Wrap" />
+
+            <TextBlock x:Name="NameLabelTextBlock"
+                       Grid.Row="1"
+                       Margin="0,0,0,6"
+                       Style="{StaticResource CardDescriptionTextStyle}" />
+
+            <TextBox x:Name="ScriptNameTextBox"
+                     Grid.Row="2"
+                     TextChanged="OnScriptNameTextChanged" />
+
+            <StackPanel Grid.Row="3"
+                        Margin="0,16,0,0"
+                        HorizontalAlignment="Right"
+                        Orientation="Horizontal">
+                <ui:Button x:Name="CancelButton"
+                           MinWidth="92"
+                           Margin="0,0,8,0"
+                           Click="OnCancelClick" />
+                <ui:Button x:Name="ConfirmButton"
+                           MinWidth="96"
+                           Appearance="Primary"
+                           Click="OnConfirmClick" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</ui:FluentWindow>

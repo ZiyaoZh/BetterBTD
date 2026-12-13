@@ -9,20 +9,28 @@ namespace BetterBTD.Tests.ViewModels;
 public sealed class ScriptEditorPageViewModelTests
 {
     [Fact]
-    public void SaveScriptDocument_RefreshesInstructionSequenceWithOptimizedInstructions_AndImportsIntoLibrary()
+    public void SaveScriptFileCommand_FirstSavePromptsName_SavesDirectlyToManagedLibrary_AndResaveDoesNotPromptAgain()
     {
         var rootDirectory = Path.Combine(Path.GetTempPath(), $"betterbtd-editor-tests-{Guid.NewGuid():N}");
         var managedRootDirectory = Path.Combine(rootDirectory, "managed");
-        var filePath = Path.Combine(rootDirectory, "external", "optimized-script.btd");
         var libraryService = new ManagedScriptLibraryService(
             managedRootDirectory,
             ScriptDocumentService.Instance,
             ManagedScriptSlotCatalogService.Instance);
-        var viewModel = new ScriptEditorPageViewModel(LocalizationService.Instance, libraryService);
+        var promptCount = 0;
+        string? capturedDefaultName = null;
+        var viewModel = new ScriptEditorPageViewModel(
+            LocalizationService.Instance,
+            libraryService,
+            defaultName =>
+            {
+                promptCount++;
+                capturedDefaultName = defaultName;
+                return "optimized-script";
+            });
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
             viewModel.ImportScriptDocument(new ScriptDocument
             {
                 Metadata = new ScriptMetadataDocument
@@ -68,20 +76,34 @@ public sealed class ScriptEditorPageViewModelTests
 
             Assert.Equal(4, viewModel.InstructionSequence.Count);
 
-            viewModel.SaveScriptDocument(filePath);
-            var saved = ScriptDocumentService.Instance.Load(filePath);
+            viewModel.SaveScriptFileCommand.Execute(null);
 
-            Assert.Equal(filePath, viewModel.CurrentScriptFilePath);
+            var snapshot = libraryService.GetSnapshot();
+            var savedScript = Assert.Single(snapshot.Scripts);
+            var saved = ScriptDocumentService.Instance.Load(savedScript.StoredFilePath);
+
+            Assert.Equal(1, promptCount);
+            Assert.False(string.IsNullOrWhiteSpace(capturedDefaultName));
+            Assert.Equal(savedScript.StoredFilePath, viewModel.CurrentScriptFilePath);
+            Assert.Contains("optimized-script", viewModel.CurrentFileText);
+            Assert.DoesNotContain(savedScript.ScriptId, viewModel.CurrentFileText, StringComparison.OrdinalIgnoreCase);
             Assert.Equal(2, viewModel.InstructionSequence.Count);
             Assert.Equal(3, viewModel.InstructionSequence[0].UpgradeCount);
             Assert.Equal(3, viewModel.InstructionSequence[1].NextRoundSendCount);
             Assert.Equal(["collection", "custom-tag"], saved.Metadata.Tags);
+            Assert.Equal("optimized-script", savedScript.DisplayName);
+            Assert.Equal("optimized-script.btd", savedScript.SourceFileName);
+            Assert.False(savedScript.HasMissingFile);
 
-            var snapshot = libraryService.GetSnapshot();
-            var importedScript = Assert.Single(snapshot.Scripts);
-            Assert.Equal("optimized-script", importedScript.DisplayName);
-            Assert.Equal("optimized-script.btd", importedScript.SourceFileName);
-            Assert.False(importedScript.HasMissingFile);
+            viewModel.ScriptDescription = "updated-in-place";
+            viewModel.SaveScriptFileCommand.Execute(null);
+
+            var snapshotAfterResave = libraryService.GetSnapshot();
+            var updatedScript = Assert.Single(snapshotAfterResave.Scripts);
+            Assert.Equal(1, promptCount);
+            Assert.Equal(savedScript.ScriptId, updatedScript.ScriptId);
+            Assert.Equal("optimized-script", updatedScript.DisplayName);
+            Assert.Equal("updated-in-place", updatedScript.Description);
         }
         finally
         {
@@ -93,7 +115,38 @@ public sealed class ScriptEditorPageViewModelTests
     }
 
     [Fact]
-    public void LoadManagedScript_UsesManagedDisplayNameForRuntimeTitle_AndResaveDoesNotDuplicateLibraryEntry()
+    public void SaveScriptFileCommand_WhenNamePromptCancelled_DoesNotPersistManagedScript()
+    {
+        var rootDirectory = Path.Combine(Path.GetTempPath(), $"betterbtd-editor-tests-{Guid.NewGuid():N}");
+        var managedRootDirectory = Path.Combine(rootDirectory, "managed");
+        var libraryService = new ManagedScriptLibraryService(
+            managedRootDirectory,
+            ScriptDocumentService.Instance,
+            ManagedScriptSlotCatalogService.Instance);
+        var viewModel = new ScriptEditorPageViewModel(
+            LocalizationService.Instance,
+            libraryService,
+            _ => null);
+
+        try
+        {
+            viewModel.ScriptDescription = "unsaved-draft";
+            viewModel.SaveScriptFileCommand.Execute(null);
+
+            Assert.Equal(string.Empty, viewModel.CurrentScriptFilePath);
+            Assert.Empty(libraryService.GetSnapshot().Scripts);
+        }
+        finally
+        {
+            if (Directory.Exists(rootDirectory))
+            {
+                Directory.Delete(rootDirectory, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void LoadManagedScript_UsesManagedDisplayNameForCurrentFileAndRuntimeTitle_AndResaveDoesNotDuplicateLibraryEntry()
     {
         var rootDirectory = Path.Combine(Path.GetTempPath(), $"betterbtd-editor-tests-{Guid.NewGuid():N}");
         var externalFilePath = Path.Combine(rootDirectory, "external", "friendly-name.btd");
@@ -126,6 +179,8 @@ public sealed class ScriptEditorPageViewModelTests
 
             var runtimeDisplayName = (string?)resolveDisplayNameMethod!.Invoke(viewModel, null);
             Assert.Equal("friendly-name", runtimeDisplayName);
+            Assert.Contains("friendly-name", viewModel.CurrentFileText);
+            Assert.DoesNotContain(importedScript.ScriptId, viewModel.CurrentFileText, StringComparison.OrdinalIgnoreCase);
 
             viewModel.ScriptDescription = "after-update";
             viewModel.SaveScriptDocument(importedScript.StoredFilePath);
@@ -147,11 +202,10 @@ public sealed class ScriptEditorPageViewModelTests
     }
 
     [Fact]
-    public void SaveScriptDocument_ToDifferentPath_AssignsNewScriptIdAndDoesNotOverwriteOriginalManagedScript()
+    public void ExportScriptDocumentToFile_WritesExternalCopyWithoutDuplicatingManagedLibraryOrSwitchingCurrentFile()
     {
         var rootDirectory = Path.Combine(Path.GetTempPath(), $"betterbtd-editor-tests-{Guid.NewGuid():N}");
-        var originalFilePath = Path.Combine(rootDirectory, "external", "original-script.btd");
-        var savedAsFilePath = Path.Combine(rootDirectory, "external", "saved-as-script.btd");
+        var exportedFilePath = Path.Combine(rootDirectory, "external", "exported-copy.btd");
         var managedRootDirectory = Path.Combine(rootDirectory, "managed");
         var libraryService = new ManagedScriptLibraryService(
             managedRootDirectory,
@@ -161,45 +215,22 @@ public sealed class ScriptEditorPageViewModelTests
 
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(originalFilePath)!);
-            ScriptDocumentService.Instance.Save(originalFilePath, new ScriptDocument
-            {
-                Metadata = new ScriptMetadataDocument
-                {
-                    Description = "original"
-                }
-            });
+            Directory.CreateDirectory(Path.GetDirectoryName(exportedFilePath)!);
+            viewModel.ScriptDescription = "original";
+            var managedEntry = viewModel.SaveManagedScriptDocument("original-script");
 
-            var originalImported = libraryService.ImportScript(originalFilePath);
-            viewModel.LoadScriptDocument(originalImported.StoredFilePath);
-            viewModel.ScriptDescription = "saved-as";
+            viewModel.ScriptDescription = "exported-draft";
+            viewModel.ExportScriptDocumentToFile(exportedFilePath);
 
-            viewModel.SaveScriptDocument(savedAsFilePath);
+            var exportedDocument = ScriptDocumentService.Instance.Load(exportedFilePath);
+            var snapshotAfterExport = libraryService.GetSnapshot();
+            var remainingScript = Assert.Single(snapshotAfterExport.Scripts);
 
-            var originalDocument = ScriptDocumentService.Instance.Load(originalFilePath);
-            var savedAsDocument = ScriptDocumentService.Instance.Load(savedAsFilePath);
-            var snapshotAfterSaveAs = libraryService.GetSnapshot();
-
-            Assert.NotEqual(originalDocument.Metadata.ScriptId, savedAsDocument.Metadata.ScriptId);
-            Assert.Equal(2, snapshotAfterSaveAs.Scripts.Count);
-            Assert.Contains(snapshotAfterSaveAs.Scripts, script =>
-                script.ScriptId == originalDocument.Metadata.ScriptId &&
-                script.Description == "original");
-            Assert.Contains(snapshotAfterSaveAs.Scripts, script =>
-                script.ScriptId == savedAsDocument.Metadata.ScriptId &&
-                script.Description == "saved-as");
-
-            var reimportedSavedAs = libraryService.ImportScript(savedAsFilePath);
-            var snapshotAfterReimport = libraryService.GetSnapshot();
-
-            Assert.Equal(savedAsDocument.Metadata.ScriptId, reimportedSavedAs.ScriptId);
-            Assert.Equal(2, snapshotAfterReimport.Scripts.Count);
-            Assert.Contains(snapshotAfterReimport.Scripts, script =>
-                script.ScriptId == originalDocument.Metadata.ScriptId &&
-                script.Description == "original");
-            Assert.Contains(snapshotAfterReimport.Scripts, script =>
-                script.ScriptId == savedAsDocument.Metadata.ScriptId &&
-                script.Description == "saved-as");
+            Assert.Equal(managedEntry.StoredFilePath, viewModel.CurrentScriptFilePath);
+            Assert.Contains("original-script", viewModel.CurrentFileText);
+            Assert.Equal(managedEntry.ScriptId, remainingScript.ScriptId);
+            Assert.Equal("original", remainingScript.Description);
+            Assert.Equal("exported-draft", exportedDocument.Metadata.Description);
         }
         finally
         {

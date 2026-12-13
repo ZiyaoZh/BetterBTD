@@ -305,6 +305,108 @@ public sealed class ManagedScriptLibraryService
         }
     }
 
+    public ManagedScriptAssetEntry SaveScriptDocument(
+        ScriptDocument scriptDocument,
+        string? scriptId = null,
+        string? displayName = null)
+    {
+        ArgumentNullException.ThrowIfNull(scriptDocument);
+        ChildSessionRuntimeState.EnsureSharedDataWritable();
+
+        lock (_syncRoot)
+        {
+            EnsureStorage();
+
+            scriptDocument.Metadata ??= new ScriptMetadataDocument();
+            var documentScriptId = string.IsNullOrWhiteSpace(scriptDocument.Metadata.ScriptId)
+                ? Guid.NewGuid().ToString("N")
+                : scriptDocument.Metadata.ScriptId.Trim();
+            scriptDocument.Metadata.ScriptId = documentScriptId;
+
+            var scriptFingerprint = BuildDocumentFingerprint(scriptDocument);
+            var document = LoadManifest();
+            MigrateDedicatedBindings(document);
+            var currentBindings = LoadCurrentBindings(document);
+            var associatedRecord = FindRecordById(document, scriptId);
+            var documentIdRecord = FindRecordById(document, documentScriptId);
+            if (associatedRecord is not null &&
+                documentIdRecord is not null &&
+                !ReferenceEquals(associatedRecord, documentIdRecord))
+            {
+                throw new InvalidOperationException(
+                    $"Script ID '{documentScriptId}' is already used by another managed script.");
+            }
+
+            var record = associatedRecord ?? documentIdRecord;
+            var now = DateTimeOffset.UtcNow;
+
+            if (record is null)
+            {
+                var resolvedDisplayName = string.IsNullOrWhiteSpace(displayName)
+                    ? documentScriptId
+                    : displayName.Trim();
+                var storedFileName = $"{documentScriptId}.btd";
+                var storedFilePath = Path.Combine(_assetsDirectory, storedFileName);
+                _scriptDocumentService.Save(storedFilePath, scriptDocument);
+
+                record = new ManagedScriptAssetRecord
+                {
+                    ScriptId = documentScriptId,
+                    DisplayName = resolvedDisplayName,
+                    SourceFileName = $"{SanitizeExportFileName(resolvedDisplayName)}.btd",
+                    StoredFileName = storedFileName,
+                    Fingerprint = scriptFingerprint,
+                    Description = scriptDocument.Metadata.Description,
+                    Map = scriptDocument.Metadata.Map,
+                    Difficulty = scriptDocument.Metadata.Difficulty,
+                    Mode = scriptDocument.Metadata.Mode,
+                    Hero = scriptDocument.Metadata.Hero,
+                    Tags = [.. ScriptTagCatalog.NormalizeStoredTags(scriptDocument.Metadata.Tags)],
+                    ImportedAt = now,
+                    UpdatedAt = now
+                };
+
+                document.Scripts.Add(record);
+            }
+            else
+            {
+                if (!string.Equals(record.ScriptId, documentScriptId, StringComparison.OrdinalIgnoreCase))
+                {
+                    RenameRecordScriptId(document, record, documentScriptId);
+                }
+
+                var storedFilePath = GetStoredFilePath(record);
+                _scriptDocumentService.Save(storedFilePath, scriptDocument);
+
+                if (!string.IsNullOrWhiteSpace(displayName))
+                {
+                    record.DisplayName = displayName.Trim();
+                }
+                else if (string.IsNullOrWhiteSpace(record.DisplayName))
+                {
+                    record.DisplayName = documentScriptId;
+                }
+
+                if (string.IsNullOrWhiteSpace(record.SourceFileName))
+                {
+                    record.SourceFileName = $"{SanitizeExportFileName(record.DisplayName)}.btd";
+                }
+
+                record.Description = scriptDocument.Metadata.Description;
+                record.Map = scriptDocument.Metadata.Map;
+                record.Difficulty = scriptDocument.Metadata.Difficulty;
+                record.Mode = scriptDocument.Metadata.Mode;
+                record.Hero = scriptDocument.Metadata.Hero;
+                record.Tags = [.. ScriptTagCatalog.NormalizeStoredTags(scriptDocument.Metadata.Tags)];
+                record.Fingerprint = scriptFingerprint;
+                record.UpdatedAt = now;
+            }
+
+            SaveManifest(document);
+            return BuildAssetEntry(record, currentBindings);
+        }
+    }
+
     public ManagedScriptAssetEntry UpsertScript(
         string sourceFilePath,
         string? scriptId = null,

@@ -60,6 +60,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
     private readonly ScriptTaskFlowExecutor _scriptTaskFlowExecutor;
     private readonly ScriptInputSimulationService _scriptInputSimulationService;
     private readonly ManagedScriptLibraryService _managedScriptLibraryService;
+    private readonly Func<string, string?> _promptManagedScriptName;
     private readonly List<ScriptInstructionInstance> _clipboardSequenceInstructions = [];
     private readonly Stack<List<ScriptInstructionInstance>> _undoHistory = [];
     private readonly Stack<List<ScriptInstructionInstance>> _redoHistory = [];
@@ -98,7 +99,8 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
 
     public ScriptEditorPageViewModel(
         LocalizationService localizationService,
-        ManagedScriptLibraryService? managedScriptLibraryService = null)
+        ManagedScriptLibraryService? managedScriptLibraryService = null,
+        Func<string, string?>? promptManagedScriptName = null)
     {
         _localizationService = localizationService;
         _appDialogService = AppDialogService.Instance;
@@ -115,6 +117,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         _scriptTaskFlowExecutor = ScriptTaskFlowExecutor.Instance;
         _scriptInputSimulationService = ScriptInputSimulationService.Instance;
         _managedScriptLibraryService = managedScriptLibraryService ?? ManagedScriptLibraryService.Instance;
+        _promptManagedScriptName = promptManagedScriptName ?? PromptManagedScriptName;
         _coordinateSelectionTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
             Interval = TimeSpan.FromMilliseconds(33)
@@ -489,30 +492,55 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         MarkWorkspaceAsPersisted();
     }
 
+    public ManagedScriptAssetEntry SaveManagedScriptDocument(string? displayName = null)
+    {
+        var optimizedDocument = _scriptInstructionOptimizationService.OptimizeDocument(ExportScriptDocument());
+        var targetDisplayName = !string.IsNullOrWhiteSpace(displayName)
+            ? displayName.Trim()
+            : !string.IsNullOrWhiteSpace(_managedScriptDisplayName)
+                ? _managedScriptDisplayName
+                : BuildDefaultManagedScriptName();
+        var managedScriptEntry = _managedScriptLibraryService.SaveScriptDocument(
+            optimizedDocument,
+            string.IsNullOrWhiteSpace(_managedScriptId) ? null : _managedScriptId,
+            targetDisplayName);
+
+        ImportScriptDocument(optimizedDocument);
+        CurrentScriptFilePath = managedScriptEntry.StoredFilePath;
+        SetManagedScriptAssociation(managedScriptEntry);
+        return managedScriptEntry;
+    }
+
     public void SaveScriptDocument(string filePath)
     {
-        var previousFilePath = CurrentScriptFilePath;
-        var previousManagedScriptId = _managedScriptId;
-        var previousManagedScriptDisplayName = _managedScriptDisplayName;
-        var isSaveAsToDifferentPath =
-            !string.IsNullOrWhiteSpace(previousFilePath) &&
-            !AreSameFilePath(filePath, previousFilePath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
 
-        if (isSaveAsToDifferentPath)
+        if (_managedScriptLibraryService.TryGetManagedScriptByStoredFilePath(filePath, out var existingManagedEntry))
         {
-            AssignNewScriptId();
+            var preferredDisplayName =
+                string.Equals(_managedScriptId, existingManagedEntry.ScriptId, StringComparison.OrdinalIgnoreCase) &&
+                !string.IsNullOrWhiteSpace(_managedScriptDisplayName)
+                    ? _managedScriptDisplayName
+                    : existingManagedEntry.DisplayName;
+            _managedScriptId = existingManagedEntry.ScriptId;
+            _managedScriptDisplayName = preferredDisplayName;
+            _ = SaveManagedScriptDocument(preferredDisplayName);
+            return;
         }
 
         var optimizedDocument = _scriptInstructionOptimizationService.OptimizeDocument(ExportScriptDocument());
         _scriptDocumentService.Save(filePath, optimizedDocument);
         ImportScriptDocument(optimizedDocument);
         CurrentScriptFilePath = filePath;
-        var managedScriptEntry = SyncManagedScriptAfterSave(
-            filePath,
-            previousFilePath,
-            previousManagedScriptId,
-            previousManagedScriptDisplayName);
-        SetManagedScriptAssociation(managedScriptEntry);
+        ClearManagedScriptAssociation();
+    }
+
+    public void ExportScriptDocumentToFile(string filePath)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+
+        var optimizedDocument = _scriptInstructionOptimizationService.OptimizeDocument(ExportScriptDocument());
+        _scriptDocumentService.Save(filePath, optimizedDocument);
     }
 
     public void AssignNewScriptId()
@@ -606,13 +634,13 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
     private string BuildCurrentFileText()
     {
         var currentText = _localizationService.T("Editor.File.Current");
-        if (string.IsNullOrWhiteSpace(CurrentScriptFilePath))
+        if (string.IsNullOrWhiteSpace(_managedScriptDisplayName) && string.IsNullOrWhiteSpace(CurrentScriptFilePath))
         {
             return currentText;
         }
 
-        var displayName = string.IsNullOrWhiteSpace(CurrentScriptFilePath)
-            ? BuildUntitledFileName()
+        var displayName = !string.IsNullOrWhiteSpace(_managedScriptDisplayName)
+            ? _managedScriptDisplayName
             : Path.GetFileName(CurrentScriptFilePath);
 
         var separatorIndex = currentText.IndexOf('：');
@@ -918,19 +946,42 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
 
     private bool TrySaveScriptFile()
     {
-        if (string.IsNullOrWhiteSpace(CurrentScriptFilePath))
+        if (string.IsNullOrWhiteSpace(CurrentScriptFilePath) || IsLegacyScriptFilePath(CurrentScriptFilePath))
         {
-            return TrySaveScriptFileAs();
-        }
-
-        if (string.Equals(Path.GetExtension(CurrentScriptFilePath), LegacyScriptFormat.FileExtension, StringComparison.OrdinalIgnoreCase))
-        {
-            return TrySaveScriptFileAs();
+            return TrySaveToManagedLibrary();
         }
 
         try
         {
+            if (!string.IsNullOrWhiteSpace(_managedScriptId) &&
+                _managedScriptLibraryService.TryGetManagedScriptByStoredFilePath(CurrentScriptFilePath, out _))
+            {
+                _ = SaveManagedScriptDocument(_managedScriptDisplayName);
+                return true;
+            }
+
             SaveScriptDocument(CurrentScriptFilePath);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            ShowSaveError(ex);
+            return false;
+        }
+    }
+
+    private bool TrySaveToManagedLibrary()
+    {
+        var defaultName = BuildDefaultManagedScriptName();
+        var scriptName = _promptManagedScriptName(defaultName);
+        if (string.IsNullOrWhiteSpace(scriptName))
+        {
+            return false;
+        }
+
+        try
+        {
+            _ = SaveManagedScriptDocument(scriptName);
             return true;
         }
         catch (Exception ex)
@@ -957,7 +1008,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
 
         try
         {
-            SaveScriptDocument(dialog.FileName);
+            ExportScriptDocumentToFile(dialog.FileName);
             return true;
         }
         catch (Exception ex)
@@ -965,6 +1016,68 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
             ShowSaveError(ex);
             return false;
         }
+    }
+
+    private static bool IsLegacyScriptFilePath(string filePath)
+    {
+        return string.Equals(
+            Path.GetExtension(filePath),
+            LegacyScriptFormat.FileExtension,
+            StringComparison.OrdinalIgnoreCase);
+    }
+
+    private string? PromptManagedScriptName(string defaultName)
+    {
+        var window = new ScriptNamePromptWindow(
+            _localizationService.T("Editor.File.SaveManaged.WindowTitle"),
+            _localizationService.T("Editor.File.SaveManaged.Hint"),
+            _localizationService.T("Editor.File.SaveManaged.NameLabel"),
+            defaultName,
+            FileSaveText,
+            _localizationService.T("Editor.Dialog.Cancel"));
+        var owner = Application.Current?.Windows
+            .OfType<Window>()
+            .FirstOrDefault(x => x.IsActive)
+            ?? Application.Current?.MainWindow;
+        if (owner is not null && !ReferenceEquals(owner, window))
+        {
+            window.Owner = owner;
+        }
+
+        return window.ShowDialog() == true && !string.IsNullOrWhiteSpace(window.ScriptName)
+            ? window.ScriptName
+            : null;
+    }
+
+    private string BuildDefaultManagedScriptName()
+    {
+        if (!string.IsNullOrWhiteSpace(CurrentScriptFilePath) && IsLegacyScriptFilePath(CurrentScriptFilePath))
+        {
+            var legacyBaseName = Path.GetFileNameWithoutExtension(CurrentScriptFilePath);
+            if (!string.IsNullOrWhiteSpace(legacyBaseName))
+            {
+                return legacyBaseName.Trim();
+            }
+        }
+
+        var parts = new List<string>(3);
+        var mapKey = $"GameElements.Map.{SelectedMap}";
+        var mapDisplayName = _localizationService.T(mapKey);
+        parts.Add(string.Equals(mapDisplayName, mapKey, StringComparison.Ordinal) ? SelectedMap.ToString() : mapDisplayName);
+
+        if (!string.IsNullOrWhiteSpace(SelectedDifficultyOption?.DisplayName))
+        {
+            parts.Add(SelectedDifficultyOption.DisplayName);
+        }
+
+        if (!string.IsNullOrWhiteSpace(SelectedModeOption?.DisplayName))
+        {
+            parts.Add(SelectedModeOption.DisplayName);
+        }
+
+        return parts.Count > 0
+            ? string.Join(" - ", parts)
+            : _localizationService.T("Editor.Runtime.UntitledScript");
     }
 
     private void CreateNewScriptFile()
@@ -1099,8 +1212,8 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
             ? "Legacy Script Imported"
             : "已导入旧版脚本";
         var intro = _localizationService.LanguageCode.Equals("en-US", StringComparison.OrdinalIgnoreCase)
-            ? "The .btd6 script was converted into the current editor model. Saving will use the new format and prompt Save As."
-            : ".btd6 脚本已转换为当前编辑器模型。后续保存会使用新格式，并自动进入另存为。";
+            ? "The .btd6 script was converted into the current editor model. Saving will use the new format and save directly to the internal script library."
+            : ".btd6 脚本已转换为当前编辑器模型。后续保存会使用新格式，并直接保存到内部脚本库。";
 
         if (warnings.Count == 0)
         {
@@ -1243,32 +1356,6 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         return _localizationService.T("Editor.Runtime.UntitledScript");
     }
 
-    private ManagedScriptAssetEntry SyncManagedScriptAfterSave(
-        string filePath,
-        string previousFilePath,
-        string previousManagedScriptId,
-        string previousManagedScriptDisplayName)
-    {
-        var isSaveAsToDifferentPath =
-            !string.IsNullOrWhiteSpace(previousFilePath) &&
-            !AreSameFilePath(filePath, previousFilePath);
-        var shouldReuseManagedScriptId = !isSaveAsToDifferentPath;
-        var shouldPreserveManagedDisplayName =
-            shouldReuseManagedScriptId &&
-            !string.IsNullOrWhiteSpace(previousFilePath) &&
-            !string.IsNullOrWhiteSpace(previousManagedScriptId) &&
-            !string.IsNullOrWhiteSpace(previousManagedScriptDisplayName) &&
-            _managedScriptLibraryService.TryGetManagedScriptByStoredFilePath(previousFilePath, out _);
-        var preferredDisplayName = shouldPreserveManagedDisplayName
-            ? previousManagedScriptDisplayName
-            : Path.GetFileNameWithoutExtension(filePath);
-
-        return _managedScriptLibraryService.UpsertScript(
-            filePath,
-            shouldReuseManagedScriptId ? previousManagedScriptId : null,
-            preferredDisplayName);
-    }
-
     private void RestoreManagedScriptAssociation(string filePath)
     {
         if (_managedScriptLibraryService.TryGetManagedScriptByStoredFilePath(filePath, out var managedScriptEntry))
@@ -1284,20 +1371,14 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
     {
         _managedScriptId = managedScriptEntry.ScriptId;
         _managedScriptDisplayName = managedScriptEntry.DisplayName;
+        OnPropertyChanged(nameof(CurrentFileText));
     }
 
     private void ClearManagedScriptAssociation()
     {
         _managedScriptId = string.Empty;
         _managedScriptDisplayName = string.Empty;
-    }
-
-    private static bool AreSameFilePath(string left, string right)
-    {
-        return string.Equals(
-            Path.GetFullPath(left),
-            Path.GetFullPath(right),
-            StringComparison.OrdinalIgnoreCase);
+        OnPropertyChanged(nameof(CurrentFileText));
     }
 
     private void OpenScriptExecutionWindow()
@@ -1576,12 +1657,34 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
 
     private string BuildDefaultSaveFileName()
     {
-        if (!string.IsNullOrWhiteSpace(CurrentScriptFilePath))
+        if (!string.IsNullOrWhiteSpace(_managedScriptDisplayName))
         {
-            return Path.GetFileName(CurrentScriptFilePath);
+            return $"{SanitizeFileName(_managedScriptDisplayName)}{ScriptFileExtension}";
         }
 
-        return BuildUntitledFileName();
+        if (!string.IsNullOrWhiteSpace(CurrentScriptFilePath))
+        {
+            var baseName = Path.GetFileNameWithoutExtension(CurrentScriptFilePath);
+            if (!string.IsNullOrWhiteSpace(baseName))
+            {
+                return $"{SanitizeFileName(baseName)}{ScriptFileExtension}";
+            }
+        }
+
+        return $"{SanitizeFileName(BuildDefaultManagedScriptName())}{ScriptFileExtension}";
+    }
+
+    private static string SanitizeFileName(string name)
+    {
+        var invalidChars = Path.GetInvalidFileNameChars().ToHashSet();
+        var sanitized = new string((name ?? string.Empty)
+            .Select(ch => invalidChars.Contains(ch) ? '_' : ch)
+            .ToArray())
+            .Trim()
+            .TrimEnd('.');
+        return string.IsNullOrWhiteSpace(sanitized)
+            ? Path.GetFileNameWithoutExtension(BuildUntitledFileName())
+            : sanitized;
     }
 
     private static void ReplaceCollection<T>(ObservableCollection<T> collection, IEnumerable<T> items)
