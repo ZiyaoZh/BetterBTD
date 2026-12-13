@@ -39,6 +39,8 @@ public partial class ScriptEditorPageView : Page
 
     private void OnUnloaded(object sender, RoutedEventArgs e)
     {
+        ViewModel.CancelCoordinateSelection();
+
         if (ReferenceEquals(Current, this))
         {
             Current = null;

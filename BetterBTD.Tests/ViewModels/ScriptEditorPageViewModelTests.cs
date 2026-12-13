@@ -305,4 +305,78 @@ public sealed class ScriptEditorPageViewModelTests
                 Assert.Equal("custom-run", second.DisplayName);
             });
     }
+
+    [Fact]
+    public void PersistentCoordinateSelection_StaysActiveAcrossInstructionSwitchesAndWritesToCurrentInstruction()
+    {
+        var viewModel = new ScriptEditorPageViewModel(LocalizationService.Instance);
+        try
+        {
+            var placeTemplate = viewModel.InstructionLibrary.Single(x => x.Type == ScriptCommandType.PlaceMonkey);
+            var upgradeTemplate = viewModel.InstructionLibrary.Single(x => x.Type == ScriptCommandType.UpgradeMonkey);
+            var abilityTemplate = viewModel.InstructionLibrary.Single(x => x.Type == ScriptCommandType.ActivateAbility);
+            var waitTemplate = viewModel.InstructionLibrary.Single(x => x.Type == ScriptCommandType.Wait);
+
+            viewModel.AddInstructionToSequenceCommand.Execute(placeTemplate);
+            var placeInstruction = viewModel.InstructionSequence.Last();
+            viewModel.AddInstructionToSequenceCommand.Execute(upgradeTemplate);
+            var upgradeInstruction = viewModel.InstructionSequence.Last();
+            viewModel.AddInstructionToSequenceCommand.Execute(abilityTemplate);
+            var abilityInstruction = viewModel.InstructionSequence.Last();
+            viewModel.AddInstructionToSequenceCommand.Execute(waitTemplate);
+            var waitInstruction = viewModel.InstructionSequence.Last();
+
+            viewModel.SelectedSequenceInstruction = placeInstruction;
+            viewModel.StartCoordinateSelectionCommand.Execute(null);
+            Assert.True(viewModel.IsCoordinateSelectionActive);
+
+            Assert.True(viewModel.TryApplyCoordinateSelection(120, 240));
+            Assert.Equal(120, placeInstruction.PositionX);
+            Assert.Equal(240, placeInstruction.PositionY);
+            Assert.True(viewModel.IsCoordinateSelectionActive);
+
+            // Re-picking immediately overwrites the selected instruction without re-clicking start.
+            Assert.True(viewModel.TryApplyCoordinateSelection(320, 440));
+            Assert.Equal(320, placeInstruction.PositionX);
+            Assert.Equal(440, placeInstruction.PositionY);
+            Assert.True(viewModel.IsCoordinateSelectionActive);
+
+            // Switching to a non-coordinate instruction keeps selection mode active but ignores writes.
+            viewModel.SelectedSequenceInstruction = upgradeInstruction;
+            Assert.True(viewModel.IsCoordinateSelectionActive);
+            Assert.False(viewModel.TryApplyCoordinateSelection(500, 600));
+
+            // Conditional ability coordinate only accepts writes when enabled.
+            viewModel.SelectedSequenceInstruction = abilityInstruction;
+            abilityInstruction.RequiresAbilityCoordinate = false;
+            Assert.False(viewModel.TryApplyCoordinateSelection(510, 610));
+            abilityInstruction.RequiresAbilityCoordinate = true;
+            Assert.True(viewModel.TryApplyCoordinateSelection(510, 610));
+            Assert.Equal(510, abilityInstruction.AbilityCoordinateX);
+            Assert.Equal(610, abilityInstruction.AbilityCoordinateY);
+            Assert.True(viewModel.IsCoordinateSelectionActive);
+
+            // Conditional WaitColor coordinate writes both coordinates and sampled color hex.
+            viewModel.SelectedSequenceInstruction = waitInstruction;
+            waitInstruction.WaitMode = "Time";
+            Assert.False(viewModel.TryApplyCoordinateSelection(700, 800, "#12AB34"));
+            waitInstruction.WaitMode = "CoordinateColor";
+            Assert.True(viewModel.TryApplyCoordinateSelection(700, 800, "#12AB34"));
+            Assert.Equal(700, waitInstruction.WaitColorCoordinateX);
+            Assert.Equal(800, waitInstruction.WaitColorCoordinateY);
+            Assert.Equal("#12AB34", waitInstruction.WaitColorHex);
+            Assert.True(viewModel.IsCoordinateSelectionActive);
+
+            // Cancelling stops coordinate selection and prevents further writes.
+            viewModel.CancelCoordinateSelectionCommand.Execute(null);
+            Assert.False(viewModel.IsCoordinateSelectionActive);
+            Assert.False(viewModel.TryApplyCoordinateSelection(900, 950, "#FFFFFF"));
+            Assert.Equal(700, waitInstruction.WaitColorCoordinateX);
+            Assert.Equal(800, waitInstruction.WaitColorCoordinateY);
+        }
+        finally
+        {
+            viewModel.CancelCoordinateSelection();
+        }
+    }
 }

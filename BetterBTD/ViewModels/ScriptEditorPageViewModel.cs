@@ -83,8 +83,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
     private bool _suppressHistoryTracking;
     private bool _isUpdatingSequenceInternals;
     private bool _pendingMonkeyObjectOptionsRebuild;
-    private CoordinateSelectionTarget _activeCoordinateSelectionTarget;
-    private ScriptInstructionInstance? _activeCoordinateSelectionInstruction;
+    private bool _isCoordinateSelectionActive;
     private Guid? _coordinateSelectionAnchorId;
     private bool _wasRightMouseButtonDown;
     private string _persistedWorkspaceSnapshot = string.Empty;
@@ -149,8 +148,8 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         OpenTagEditorCommand = new RelayCommand(OpenTagEditor);
         AddScriptTagCommand = new RelayCommand(AddScriptTag);
         RemoveScriptTagCommand = new RelayCommand<string?>(RemoveScriptTag);
-        StartCoordinateSelectionCommand = new RelayCommand<string?>(StartCoordinateSelection);
-        CancelCoordinateSelectionCommand = new RelayCommand<string?>(_ => CancelCoordinateSelection());
+        StartCoordinateSelectionCommand = new RelayCommand(StartCoordinateSelection);
+        CancelCoordinateSelectionCommand = new RelayCommand(CancelCoordinateSelection);
         RunScriptCommand = new AsyncRelayCommand(RunScriptAsync);
         SelectedTagOptions.CollectionChanged += OnSelectedTagOptionsChanged;
 
@@ -183,8 +182,8 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
     public IRelayCommand OpenTagEditorCommand { get; }
     public IRelayCommand AddScriptTagCommand { get; }
     public IRelayCommand<string?> RemoveScriptTagCommand { get; }
-    public IRelayCommand<string?> StartCoordinateSelectionCommand { get; }
-    public IRelayCommand<string?> CancelCoordinateSelectionCommand { get; }
+    public IRelayCommand StartCoordinateSelectionCommand { get; }
+    public IRelayCommand CancelCoordinateSelectionCommand { get; }
     public IAsyncRelayCommand RunScriptCommand { get; }
 
     public ObservableCollection<LanguageOption> DifficultyOptions { get; } = [];
@@ -304,11 +303,6 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
                 return;
             }
 
-            if (!ReferenceEquals(_activeCoordinateSelectionInstruction, value))
-            {
-                CancelCoordinateSelection();
-            }
-
             OnPropertyChanged(nameof(HasSelectedSequenceInstruction));
             OnPropertyChanged(nameof(ShowPropertiesEmptyState));
             OnPropertyChanged(nameof(ShowNonExecutableInstructionHint));
@@ -319,6 +313,11 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
             OnPropertyChanged(nameof(ShowUpgradeMonkeyAdvancedProperties));
             OnPropertyChanged(nameof(ShowMonkeyPanelAdvancedProperties));
             OnPropertyChanged(nameof(ShowSellMonkeyAdvancedProperties));
+
+            if (_isCoordinateSelectionActive)
+            {
+                UpdateCoordinateSelectionPreview();
+            }
         }
     }
 
@@ -443,9 +442,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
     public string CutSelectedInstructionText => _localizationService.T("Editor.Command.CutSelected");
     public string CopySelectedInstructionText => _localizationService.T("Editor.Command.CopySelected");
     public string PasteInstructionText => _localizationService.T("Editor.Command.Paste");
-    public bool IsPositionCoordinateSelectionActive => IsCoordinateSelectionActive(CoordinateSelectionTarget.Position);
-    public bool IsAbilityCoordinateSelectionActive => IsCoordinateSelectionActive(CoordinateSelectionTarget.Ability);
-    public bool IsWaitColorCoordinateSelectionActive => IsCoordinateSelectionActive(CoordinateSelectionTarget.WaitColor);
+    public bool IsCoordinateSelectionActive => _isCoordinateSelectionActive;
 
     public ScriptDocument ExportScriptDocument()
     {
@@ -1100,6 +1097,8 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
             return;
         }
 
+        CancelCoordinateSelection();
+
         if (_scriptTaskFlowExecutor.IsRunning)
         {
             _ = _appDialogService.Show(new AppDialogRequest
@@ -1383,6 +1382,8 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
 
     private void OpenScriptExecutionWindow()
     {
+        CancelCoordinateSelection();
+
         if (_scriptExecutionWindow is not null)
         {
             if (IsScriptExecutionRunning)
@@ -1433,6 +1434,8 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         {
             return;
         }
+
+        CancelCoordinateSelection();
 
         if (_scriptTaskFlowExecutor.IsRunning)
         {
@@ -1908,10 +1911,11 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
             return;
         }
 
-        if (ReferenceEquals(instruction, _activeCoordinateSelectionInstruction) &&
-            !CanContinueCoordinateSelection(instruction, _activeCoordinateSelectionTarget))
+        if (_isCoordinateSelectionActive &&
+            ReferenceEquals(instruction, SelectedSequenceInstruction) &&
+            e.PropertyName is nameof(ScriptInstructionInstance.RequiresAbilityCoordinate) or nameof(ScriptInstructionInstance.WaitMode))
         {
-            CancelCoordinateSelection();
+            UpdateCoordinateSelectionPreview();
         }
 
         if (string.Equals(e.PropertyName, nameof(ScriptInstructionInstance.TargetMonkeyBindingId), StringComparison.Ordinal))
@@ -1966,16 +1970,33 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         _scriptEditorSequenceService.UpdateInstructionDisplayName(instruction, InstructionSequence, _localizationService);
     }
 
-    private static bool CanContinueCoordinateSelection(ScriptInstructionInstance instruction, CoordinateSelectionTarget target)
+    private static CoordinateSelectionTarget ResolveCoordinateSelectionTarget(ScriptInstructionInstance? instruction)
     {
-        return target switch
+        if (instruction is null)
         {
-            CoordinateSelectionTarget.Position => instruction.Type is ScriptCommandType.PlaceMonkey or ScriptCommandType.MouseClick or ScriptCommandType.RemoveObstacle or ScriptCommandType.ModifyMonkeyCoordinate
-                || (instruction.Type == ScriptCommandType.PlaceHeroInventory && instruction.ShowPlacementCoordinateInputs),
-            CoordinateSelectionTarget.Ability => instruction.ShowAbilityCoordinateInputs,
-            CoordinateSelectionTarget.WaitColor => instruction.ShowWaitCoordinateColor,
-            _ => false
-        };
+            return CoordinateSelectionTarget.None;
+        }
+
+        if (instruction.Type is ScriptCommandType.PlaceMonkey
+            or ScriptCommandType.MouseClick
+            or ScriptCommandType.RemoveObstacle
+            or ScriptCommandType.ModifyMonkeyCoordinate
+            || (instruction.Type == ScriptCommandType.PlaceHeroInventory && instruction.ShowPlacementCoordinateInputs))
+        {
+            return CoordinateSelectionTarget.Position;
+        }
+
+        if (instruction.ShowAbilityCoordinateInputs)
+        {
+            return CoordinateSelectionTarget.Ability;
+        }
+
+        if (instruction.ShowWaitCoordinateColor)
+        {
+            return CoordinateSelectionTarget.WaitColor;
+        }
+
+        return CoordinateSelectionTarget.None;
     }
 
     private void RebuildMonkeyObjectOptions()
@@ -2408,30 +2429,23 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         ReplaceCollection(InstructionLibrary, _scriptEditorInstructionService.CreateInstructionLibrary());
     }
 
-    private void StartCoordinateSelection(string? target)
+    public void StartCoordinateSelection()
     {
-        var selectionTarget = ParseCoordinateSelectionTarget(target);
-        if (selectionTarget == CoordinateSelectionTarget.None || SelectedSequenceInstruction is null)
+        if (_isCoordinateSelectionActive || IsScriptExecutionRunning || _scriptTaskFlowExecutor.IsRunning)
         {
             return;
         }
 
-        if (!CanContinueCoordinateSelection(SelectedSequenceInstruction, selectionTarget))
-        {
-            return;
-        }
-
-        _activeCoordinateSelectionInstruction = SelectedSequenceInstruction;
-        _activeCoordinateSelectionTarget = selectionTarget;
+        _isCoordinateSelectionActive = true;
         _wasRightMouseButtonDown = NativeWindowHelper.IsRightMouseButtonDown();
-        RaiseCoordinateSelectionStateProperties();
+        OnPropertyChanged(nameof(IsCoordinateSelectionActive));
         UpdateCoordinateSelectionPreview();
         _coordinateSelectionTimer.Start();
     }
 
-    private void CancelCoordinateSelection()
+    public void CancelCoordinateSelection()
     {
-        if (_activeCoordinateSelectionInstruction is null && _activeCoordinateSelectionTarget == CoordinateSelectionTarget.None)
+        if (!_isCoordinateSelectionActive)
         {
             return;
         }
@@ -2439,34 +2453,8 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         _coordinateSelectionTimer.Stop();
         _wasRightMouseButtonDown = false;
         ClearCoordinateSelectionPreview();
-        _activeCoordinateSelectionInstruction = null;
-        _activeCoordinateSelectionTarget = CoordinateSelectionTarget.None;
-        RaiseCoordinateSelectionStateProperties();
-    }
-
-    private bool IsCoordinateSelectionActive(CoordinateSelectionTarget target)
-    {
-        return target != CoordinateSelectionTarget.None &&
-               ReferenceEquals(_activeCoordinateSelectionInstruction, SelectedSequenceInstruction) &&
-               _activeCoordinateSelectionTarget == target;
-    }
-
-    private static CoordinateSelectionTarget ParseCoordinateSelectionTarget(string? target)
-    {
-        return target?.Trim() switch
-        {
-            "Position" => CoordinateSelectionTarget.Position,
-            "Ability" => CoordinateSelectionTarget.Ability,
-            "WaitColor" => CoordinateSelectionTarget.WaitColor,
-            _ => CoordinateSelectionTarget.None
-        };
-    }
-
-    private void RaiseCoordinateSelectionStateProperties()
-    {
-        OnPropertyChanged(nameof(IsPositionCoordinateSelectionActive));
-        OnPropertyChanged(nameof(IsAbilityCoordinateSelectionActive));
-        OnPropertyChanged(nameof(IsWaitColorCoordinateSelectionActive));
+        _isCoordinateSelectionActive = false;
+        OnPropertyChanged(nameof(IsCoordinateSelectionActive));
     }
 
     private void OnCoordinateSelectionTimerTick(object? sender, EventArgs e)
@@ -2476,15 +2464,14 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
 
     private void UpdateCoordinateSelectionPreview()
     {
-        if (_activeCoordinateSelectionInstruction is null ||
-            _activeCoordinateSelectionTarget == CoordinateSelectionTarget.None)
+        if (!_isCoordinateSelectionActive)
         {
             _coordinateSelectionTimer.Stop();
             ClearCoordinateSelectionPreview();
             return;
         }
 
-        if (!CanContinueCoordinateSelection(_activeCoordinateSelectionInstruction, _activeCoordinateSelectionTarget))
+        if (IsScriptExecutionRunning || _scriptTaskFlowExecutor.IsRunning)
         {
             CancelCoordinateSelection();
             return;
@@ -2504,29 +2491,47 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         var referenceRelativePoint = _coordinateTransformService.ToReferenceCoordinateFromScreen(cursorPosition, windowInfo);
         var scriptRelativePoint = _coordinateTransformService.ToScriptCoordinate(referenceRelativePoint, windowInfo);
         var isInsideClientArea = _coordinateTransformService.GetReferenceBounds(windowInfo).Contains(cursorPosition);
+        var canWriteTarget = ResolveCoordinateSelectionTarget(SelectedSequenceInstruction) != CoordinateSelectionTarget.None;
 
         var sampledColorHex = TryGetScreenPixelColorHex(cursorPosition, out var screenPixelColorHex)
             ? screenPixelColorHex
             : "#000000";
 
-        UpdateCoordinateSelectionAnchor(windowInfo, clientRelativePoint, scriptRelativePoint, sampledColorHex, isInsideClientArea);
+        UpdateCoordinateSelectionAnchor(
+            windowInfo,
+            clientRelativePoint,
+            scriptRelativePoint,
+            sampledColorHex,
+            isInsideClientArea,
+            canWriteTarget);
 
         var isRightMouseButtonDown = NativeWindowHelper.IsRightMouseButtonDown();
-        if (isRightMouseButtonDown && !_wasRightMouseButtonDown && isInsideClientArea)
-        {
-            CompleteCoordinateSelection(scriptRelativePoint.X, scriptRelativePoint.Y, sampledColorHex);
-            return;
-        }
-
+        var shouldApplySelection = isRightMouseButtonDown && !_wasRightMouseButtonDown && isInsideClientArea && canWriteTarget;
         _wasRightMouseButtonDown = isRightMouseButtonDown;
+
+        if (shouldApplySelection)
+        {
+            _ = TryApplyCoordinateSelection(scriptRelativePoint.X, scriptRelativePoint.Y, sampledColorHex);
+        }
     }
 
-    private void UpdateCoordinateSelectionAnchor(GameWindowInfo windowInfo, Point clientRelativePoint, Point scriptRelativePoint, string sampledColorHex, bool isInsideTargetWindow)
+    private void UpdateCoordinateSelectionAnchor(
+        GameWindowInfo windowInfo,
+        Point clientRelativePoint,
+        Point scriptRelativePoint,
+        string sampledColorHex,
+        bool isInsideTargetWindow,
+        bool canWriteTarget)
     {
-        var strokeColor = isInsideTargetWindow ? CoordinateSelectionActiveColor : CoordinateSelectionInactiveColor;
+        var strokeColor = isInsideTargetWindow && canWriteTarget
+            ? CoordinateSelectionActiveColor
+            : CoordinateSelectionInactiveColor;
         var hasAspectRatioWarning = !_coordinateTransformService.HasReferenceAspectRatio(windowInfo);
+        var labelKey = canWriteTarget
+            ? "Editor.Property.CoordinateSelectionLabel"
+            : "Editor.Property.CoordinateSelectionPreviewLabel";
         var label = string.Format(
-            _localizationService.T("Editor.Property.CoordinateSelectionLabel"),
+            _localizationService.T(labelKey),
             scriptRelativePoint.X.ToString("0.##"),
             scriptRelativePoint.Y.ToString("0.##"),
             clientRelativePoint.X.ToString("0.##"),
@@ -2624,14 +2629,18 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         return new Size(width, height);
     }
 
-    private void CompleteCoordinateSelection(double x, double y, string? sampledColorHex = null)
+    public bool TryApplyCoordinateSelection(double x, double y, string? sampledColorHex = null)
     {
-        var instruction = _activeCoordinateSelectionInstruction;
-        var selectionTarget = _activeCoordinateSelectionTarget;
+        if (!_isCoordinateSelectionActive)
+        {
+            return false;
+        }
+
+        var instruction = SelectedSequenceInstruction;
+        var selectionTarget = ResolveCoordinateSelectionTarget(instruction);
         if (instruction is null || selectionTarget == CoordinateSelectionTarget.None)
         {
-            CancelCoordinateSelection();
-            return;
+            return false;
         }
 
         ExecuteTrackedSequenceMutation(() =>
@@ -2657,7 +2666,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
             }
         });
 
-        CancelCoordinateSelection();
+        return true;
     }
 
     private static bool TryGetScreenPixelColorHex(Point screenPoint, out string colorHex)
