@@ -30,7 +30,6 @@ internal static class BattleHud
         if (Fraction(bitmap, CancelPlacementBackground, Orange) < 0.48 ||
             Fraction(bitmap, CancelPlacementGlyph, White) < 0.56 ||
             Fraction(bitmap, SidebarHeader, Green) < 0.55 ||
-            (Fraction(bitmap, PanelIcon, Gold) < 0.45 && !HasNextRound(bitmap)) ||
             ReadRoundButton(bitmap) is not { } round)
             return null;
 
@@ -44,20 +43,15 @@ internal static class BattleHud
             ReadRoundButton(bitmap) is not { } round)
             return null;
 
+        if (Fraction(bitmap, SidebarHeader, Green) >= 0.55)
+        {
+            VisualControl[] controls = ReadPanelButton(bitmap) is { } panel
+                ? [pause, panel, round]
+                : [pause, round];
+            return new Detection("battle", "单人对局", controls);
+        }
         if (HasNextRound(bitmap))
             return Standard(pause, new VisualControl("下一回合", PanelButton, null), round);
-
-        if (Fraction(bitmap, SidebarHeader, Green) >= 0.55 && Fraction(bitmap, PanelIcon, Gold) >= 0.45)
-        {
-            if (Fraction(bitmap, PowerSlash, Red) >= 0.16)
-                return Standard(pause, new VisualControl("力量", PanelButton, "禁用"), round);
-            // The sandbox balloon has a rounded bottom and a centered knot.
-            if (Fraction(bitmap, LightningTail, White) >= 0.48)
-                return Standard(pause, new VisualControl("力量", PanelButton, null), round);
-            if (Fraction(bitmap, PanelIcon, White) >= 0.15)
-                return new Detection("battle", "单人对局",
-                    [pause, new VisualControl("气球面板", PanelButton, null), round]);
-        }
         if (Fraction(bitmap, SidebarHeader, Gold) >= 0.55 && Fraction(bitmap, PanelIcon, Cyan) >= 0.45)
             return new Detection("battle", "单人对局",
                 [pause, new VisualControl("返回猴子栏", PanelButton, "力量"), round]);
@@ -66,6 +60,23 @@ internal static class BattleHud
             Fraction(bitmap, new Area(1811, 31, 36, 42), Green) >= 0.40 &&
             Fraction(bitmap, new Area(1750, 226, 34, 27), Red) >= 0.52)
             return Standard(pause, new VisualControl("常规猴子栏", PanelButton, null), round);
+        return null;
+    }
+
+    private static VisualControl? ReadPanelButton(Bitmap bitmap)
+    {
+        if (HasNextRound(bitmap))
+            return new VisualControl("下一回合", PanelButton, null);
+        if (Fraction(bitmap, PanelIcon, Gold) >= 0.45)
+        {
+            if (Fraction(bitmap, PowerSlash, Red) >= 0.16)
+                return new VisualControl("力量", PanelButton, "禁用");
+            // The sandbox balloon has a rounded bottom and a centered knot.
+            if (Fraction(bitmap, LightningTail, White) >= 0.48)
+                return new VisualControl("力量", PanelButton, null);
+            if (Fraction(bitmap, PanelIcon, White) >= 0.15)
+                return new VisualControl("气球面板", PanelButton, null);
+        }
         return null;
     }
 
@@ -104,7 +115,8 @@ internal static class BattleHud
         bool hasCash = Fraction(bitmap, new Area(272 + leftShift, 10, 68, 56), Gold) >= 0.44;
         BattleNumbers.Append(bitmap, controls, leftShift, shiftedGear ? UpgradePanelWidth : 0,
             hasLives, hasCash, normalGear || shiftedGear);
-        if (controls.Any(c => c.Label is "力量" or "下一回合") && Fraction(bitmap, SidebarHeader, Green) >= 0.55)
+        if (controls.All(c => c.Label is not ("取消摆放" or "气球面板" or "返回猴子栏" or "常规猴子栏")) &&
+            Fraction(bitmap, SidebarHeader, Green) >= 0.55)
             controls.Add(new VisualControl("升级", UpgradeButton, null));
 
         if (shiftedLeftHud)
@@ -179,17 +191,17 @@ internal static class BattleHud
 
     private static VisualControl? ReadPauseButton(Bitmap bitmap, bool allowObscuredGear = false)
     {
-        if (HasNextRound(bitmap))
+        if (HasGear(bitmap, GearIcon))
+            return new VisualControl("暂停", PauseButton, null);
+        if (HasGear(bitmap, ShiftedGearIcon))
+            return new VisualControl("暂停", ShiftedPauseButton, null);
+        if (HasNextRound(bitmap) || Fraction(bitmap, SidebarHeader, Green) >= 0.55)
         {
             if (HasCooldown(bitmap, GearIcon))
                 return new VisualControl("暂停", PauseButton, null);
             if (HasCooldown(bitmap, ShiftedGearIcon))
                 return new VisualControl("暂停", ShiftedPauseButton, null);
         }
-        if (HasGear(bitmap, GearIcon))
-            return new VisualControl("暂停", PauseButton, null);
-        if (HasGear(bitmap, ShiftedGearIcon))
-            return new VisualControl("暂停", ShiftedPauseButton, null);
         // A recognized panel can confirm the layout even if the cursor covers the white gear.
         if (allowObscuredGear && Fraction(bitmap, GearIcon, Cyan) >= 0.40)
             return new VisualControl("暂停", PauseButton, null);

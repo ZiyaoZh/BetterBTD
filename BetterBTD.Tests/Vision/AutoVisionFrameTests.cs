@@ -92,6 +92,31 @@ public sealed class AutoVisionFrameTests
         Assert.Equal(1, values["round"].GetProperty("current").GetInt32());
     }
 
+    [Theory]
+    [InlineData("race-running.jpg")]
+    [InlineData("race-cooldown.jpg")]
+    public void RecognizesRaceBattleWhenNextRoundButtonIsGreyedOut(string fixture)
+    {
+        using var bgr = OpenFixture(fixture);
+        var panelButton = new Rect(
+            1654 * bgr.Width / 1920,
+            960 * bgr.Height / 1080,
+            110 * bgr.Width / 1920,
+            110 * bgr.Height / 1080);
+        using (var region = new Mat(bgr, panelButton))
+            region.SetTo(new Scalar(128, 128, 128));
+
+        var snapshot = AutoVisionFrames.Read(bgr);
+        Assert.Equal("recognized", snapshot.Status);
+        Assert.Equal("battle", snapshot.PageId);
+        Assert.Null(snapshot.PopupId);
+        Assert.Contains(snapshot.Controls, control => control.Id == "pause" && control.CanClick);
+        Assert.Contains(snapshot.Controls, control => control.Id == "upgrade" && control.CanClick);
+        Assert.DoesNotContain(snapshot.Controls, control => control.Id is "nextRound" or "powers" or "balloonPanel");
+        var stage = GameStageStateService.FromVision(snapshot, DateTimeOffset.UtcNow);
+        Assert.True(stage.IsInLevel);
+    }
+
     [Fact]
     public void ObservationsRequireDistinctFramesFromOneCaptureSession()
     {
