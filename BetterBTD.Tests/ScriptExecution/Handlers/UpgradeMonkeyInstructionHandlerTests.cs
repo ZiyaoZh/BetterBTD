@@ -275,4 +275,136 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
         Assert.Empty(input.PressedKeys);
         Assert.Equal(2, gameStageState.CaptureSnapshotCallCount);
     }
+
+    [Fact]
+    public async Task HandleAsync_SetMonkeyAbilityWithCoordinateFollowedByUpgrade_WaitsForPanelRestoreWithoutFallbackClick()
+    {
+        var input = new RecordingScriptInputService();
+        var gameStageState = new QueueGameStageStateService(
+        [
+            // Step 0: open panel for SetMonkeyAbility
+            new GameStageStateSnapshot
+            {
+                RightUpgradePanel = new GameStageUpgradePanelState
+                {
+                    IsVisible = true,
+                    TopPathLevel = 0,
+                    MiddlePathLevel = 0,
+                    BottomPathLevel = 0
+                }
+            },
+            // Step 0: panel temporarily hidden right after clicking ability coordinate
+            new GameStageStateSnapshot(),
+            new GameStageStateSnapshot(),
+            // Step 0: panel reappears
+            new GameStageStateSnapshot
+            {
+                RightUpgradePanel = new GameStageUpgradePanelState
+                {
+                    IsVisible = true,
+                    TopPathLevel = 0,
+                    MiddlePathLevel = 0,
+                    BottomPathLevel = 0
+                }
+            },
+            // Step 1: UpgradeMonkey reuses panel
+            new GameStageStateSnapshot
+            {
+                RightUpgradePanel = new GameStageUpgradePanelState
+                {
+                    IsVisible = true,
+                    TopPathLevel = 0,
+                    MiddlePathLevel = 0,
+                    BottomPathLevel = 0
+                }
+            },
+            // Step 1: upgrade succeeded
+            new GameStageStateSnapshot
+            {
+                RightUpgradePanel = new GameStageUpgradePanelState
+                {
+                    IsVisible = true,
+                    TopPathLevel = 1,
+                    MiddlePathLevel = 0,
+                    BottomPathLevel = 0
+                }
+            }
+        ]);
+        var runtimeServices = new ScriptExecutionRuntimeServices
+        {
+            Capture = new NullScriptCaptureService(),
+            Input = input,
+            GameStageState = gameStageState
+        };
+
+        var instructions = new[]
+        {
+            new ScriptInstructionDocument
+            {
+                CommandType = ScriptCommandType.SetMonkeyAbility.ToString(),
+                TargetMonkeyBindingId = "mortar-bind",
+                TargetMonkeyObjectId = "Tower:MortarMonkey",
+                SelectedAbility = MonkeyAbilityType.Ability1.ToString(),
+                RequiresAbilityCoordinate = true,
+                AbilityCoordinateX = 500,
+                AbilityCoordinateY = 300,
+                MonkeyPanelOperationIntervalMilliseconds = 0
+            },
+            new ScriptInstructionDocument
+            {
+                CommandType = ScriptCommandType.UpgradeMonkey.ToString(),
+                TargetMonkeyBindingId = "mortar-bind",
+                TargetMonkeyObjectId = "Tower:MortarMonkey",
+                UpgradePath = UpgradePathType.Top.ToString(),
+                UpgradeCount = 1,
+                UpgradeOperationIntervalMilliseconds = 0
+            }
+        };
+
+        var monkeyObjects = new[]
+        {
+            new ScriptMonkeyObjectDocument
+            {
+                BindingId = "mortar-bind",
+                ObjectId = "Tower:MortarMonkey",
+                SelectionCode = "MortarMonkey",
+                PlacementOrder = 1
+            }
+        };
+
+        var setAbilityContext = TestScriptExecutionContextFactory.Create(
+            instructions,
+            currentStepPosition: 0,
+            runtimeServices,
+            monkeyObjects);
+        setAbilityContext.State.UpsertMonkeyState("mortar-bind", "Tower:MortarMonkey", "MortarMonkey", 1).LastKnownCoordinate =
+            new WpfPoint(120, 240);
+
+        var setAbilityHandler = new SetMonkeyAbilityInstructionHandler(
+            abilityCoordinatePanelRestoreTimeoutMilliseconds: 300,
+            abilityCoordinatePanelRestorePollIntervalMilliseconds: 10);
+        await setAbilityHandler.HandleAsync(setAbilityContext, CancellationToken.None);
+
+        var upgradeContext = new ScriptInstructionExecutionContext
+        {
+            TaskFlow = setAbilityContext.TaskFlow,
+            Step = setAbilityContext.TaskFlow.Steps[1],
+            State = setAbilityContext.State,
+            Options = setAbilityContext.Options,
+            RuntimeServices = setAbilityContext.RuntimeServices,
+            ExecutionSession = setAbilityContext.ExecutionSession
+        };
+
+        var upgradeHandler = new UpgradeMonkeyInstructionHandler();
+        await upgradeHandler.HandleAsync(upgradeContext, CancellationToken.None);
+
+        Assert.Equal(
+        [
+            new WpfPoint(120, 240),
+            new WpfPoint(500, 300)
+        ], input.Clicks.Select(x => x.Coordinate).ToArray());
+        Assert.Equal([KeyId.PageDown, KeyId.Comma], input.PressedHotkeys.Select(x => x.Key).ToArray());
+        Assert.Equal([KeyId.Escape], input.PressedKeys);
+        Assert.Equal(6, gameStageState.CaptureSnapshotCallCount);
+    }
 }

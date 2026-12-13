@@ -9,6 +9,24 @@ public sealed class SetMonkeyAbilityInstructionHandler : ScriptInstructionHandle
 {
     internal const int DefaultOperationIntervalMilliseconds = 200;
 
+    private readonly int _abilityCoordinatePanelRestoreTimeoutMilliseconds;
+    private readonly int _abilityCoordinatePanelRestorePollIntervalMilliseconds;
+
+    public SetMonkeyAbilityInstructionHandler()
+        : this(
+            ScriptInstructionHandlerSupport.AbilityCoordinatePanelRestoreTimeoutMilliseconds,
+            ScriptInstructionHandlerSupport.AbilityCoordinatePanelRestorePollIntervalMilliseconds)
+    {
+    }
+
+    internal SetMonkeyAbilityInstructionHandler(
+        int abilityCoordinatePanelRestoreTimeoutMilliseconds,
+        int abilityCoordinatePanelRestorePollIntervalMilliseconds)
+    {
+        _abilityCoordinatePanelRestoreTimeoutMilliseconds = Math.Max(0, abilityCoordinatePanelRestoreTimeoutMilliseconds);
+        _abilityCoordinatePanelRestorePollIntervalMilliseconds = Math.Max(10, abilityCoordinatePanelRestorePollIntervalMilliseconds);
+    }
+
     public override ScriptCommandType CommandType => ScriptCommandType.SetMonkeyAbility;
 
     public override async Task HandleAsync(ScriptInstructionExecutionContext context, CancellationToken cancellationToken)
@@ -83,6 +101,8 @@ public sealed class SetMonkeyAbilityInstructionHandler : ScriptInstructionHandle
 
         ScriptExecutionOperations.PressHotkey(context, abilityHotkey, cancellationToken);
 
+        var shouldCloseAfterInstruction = shouldCloseMonkeyPanel;
+
         if (instruction.RequiresAbilityCoordinate)
         {
             var abilityCoordinate = new WpfPoint(instruction.AbilityCoordinateX, instruction.AbilityCoordinateY);
@@ -101,11 +121,51 @@ public sealed class SetMonkeyAbilityInstructionHandler : ScriptInstructionHandle
 
             ScriptExecutionOperations.ClickMouseAtScriptCoordinate(context, abilityCoordinate, cancellationToken, clickCount: 1);
 
-            await ScriptExecutionOperations.DelayAsync(
-                context,
-                operationIntervalMilliseconds,
-                "SetMonkeyAbilityClickDelay",
-                cancellationToken).ConfigureAwait(false);
+            if (panelDetectionEnabled)
+            {
+                await ScriptExecutionOperations.CheckpointAsync(
+                    context,
+                    "SetMonkeyAbilityPanelRestoreWait",
+                    "Waiting for the monkey upgrade panel to reappear after clicking the ability coordinate.",
+                    cancellationToken).ConfigureAwait(false);
+
+                var restoredSnapshot = await ScriptInstructionHandlerSupport
+                    .WaitForUpgradePanelVisibleWithoutClickingAsync(
+                        context,
+                        _abilityCoordinatePanelRestoreTimeoutMilliseconds,
+                        _abilityCoordinatePanelRestorePollIntervalMilliseconds,
+                        "monkey panel restore after ability coordinate",
+                        cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (restoredSnapshot is not null)
+                {
+                    await ScriptExecutionOperations.CheckpointAsync(
+                        context,
+                        "SetMonkeyAbilityPanelRestored",
+                        "Monkey upgrade panel reappeared after clicking the ability coordinate.",
+                        cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await ScriptExecutionOperations.CheckpointAsync(
+                        context,
+                        "SetMonkeyAbilityPanelRestoreTimedOut",
+                        $"Monkey upgrade panel did not reappear within {_abilityCoordinatePanelRestoreTimeoutMilliseconds} ms after clicking the ability coordinate.",
+                        cancellationToken).ConfigureAwait(false);
+
+                    // Panel is not visible, so skip sending Escape to avoid opening the pause menu.
+                    shouldCloseAfterInstruction = false;
+                }
+            }
+            else
+            {
+                await ScriptExecutionOperations.DelayAsync(
+                    context,
+                    operationIntervalMilliseconds,
+                    "SetMonkeyAbilityClickDelay",
+                    cancellationToken).ConfigureAwait(false);
+            }
         }
 
         await ScriptExecutionOperations.CheckpointAsync(
@@ -116,7 +176,7 @@ public sealed class SetMonkeyAbilityInstructionHandler : ScriptInstructionHandle
                 : $"Applied monkey ability '{abilityType}' for '{monkeyState.ObjectId}'.",
             cancellationToken).ConfigureAwait(false);
 
-        if (shouldCloseMonkeyPanel)
+        if (shouldCloseAfterInstruction)
         {
             await ScriptInstructionHandlerSupport
                 .CloseUpgradePanelAsync(context, cancellationToken)

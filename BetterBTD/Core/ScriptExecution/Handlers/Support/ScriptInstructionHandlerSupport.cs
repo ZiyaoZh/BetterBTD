@@ -11,6 +11,10 @@ internal static class ScriptInstructionHandlerSupport
     private const int CommonOperationIntervalMinimumMilliseconds = 50;
     private const int CommonOperationIntervalMaximumMilliseconds = 1000;
     private const int MonkeyPanelSelectionAttemptTimeoutMilliseconds = 5000;
+    internal const int MonkeyPanelReuseGraceTimeoutMilliseconds = 800;
+    internal const int MonkeyPanelReuseGracePollIntervalMilliseconds = 50;
+    internal const int AbilityCoordinatePanelRestoreTimeoutMilliseconds = 1000;
+    internal const int AbilityCoordinatePanelRestorePollIntervalMilliseconds = 50;
     private const int RepeatedHotkeyIntervalMilliseconds = 60;
     private const int PlacementSearchRingCount = 20;
     private const double PlacementSearchRingStepPixels = 1d;
@@ -322,12 +326,33 @@ internal static class ScriptInstructionHandlerSupport
         ScriptExecutionOperations.PressKey(context, KeyId.Escape, cancellationToken);
     }
 
-    public static async Task<GameStageStateSnapshot?> PrepareMonkeyPanelInteractionAsync(
+    public static Task<GameStageStateSnapshot?> PrepareMonkeyPanelInteractionAsync(
         ScriptInstructionExecutionContext context,
         WpfPoint targetCoordinate,
         bool shouldSelectMonkey,
         bool panelDetectionEnabled,
         int operationIntervalMilliseconds,
+        CancellationToken cancellationToken)
+    {
+        return PrepareMonkeyPanelInteractionAsync(
+            context,
+            targetCoordinate,
+            shouldSelectMonkey,
+            panelDetectionEnabled,
+            operationIntervalMilliseconds,
+            MonkeyPanelReuseGraceTimeoutMilliseconds,
+            MonkeyPanelReuseGracePollIntervalMilliseconds,
+            cancellationToken);
+    }
+
+    internal static async Task<GameStageStateSnapshot?> PrepareMonkeyPanelInteractionAsync(
+        ScriptInstructionExecutionContext context,
+        WpfPoint targetCoordinate,
+        bool shouldSelectMonkey,
+        bool panelDetectionEnabled,
+        int operationIntervalMilliseconds,
+        int reuseGraceTimeoutMilliseconds,
+        int reuseGracePollIntervalMilliseconds,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(context);
@@ -347,10 +372,13 @@ internal static class ScriptInstructionHandlerSupport
                 "Reusing the currently open monkey upgrade panel from the previous instruction.",
                 cancellationToken).ConfigureAwait(false);
 
-            var visibleSnapshot = await context.RuntimeServices.GameStageState
-                .CaptureSnapshotAsync(cancellationToken)
-                .ConfigureAwait(false);
-            if (ResolveVisibleUpgradePanelSide(visibleSnapshot).HasValue)
+            var visibleSnapshot = await WaitForUpgradePanelVisibleWithoutClickingAsync(
+                context,
+                reuseGraceTimeoutMilliseconds,
+                reuseGracePollIntervalMilliseconds,
+                "chained monkey panel visible",
+                cancellationToken).ConfigureAwait(false);
+            if (visibleSnapshot is not null)
             {
                 return visibleSnapshot;
             }
@@ -394,6 +422,44 @@ internal static class ScriptInstructionHandlerSupport
             cancellationToken).ConfigureAwait(false);
 
         return null;
+    }
+
+    public static async Task<GameStageStateSnapshot?> WaitForUpgradePanelVisibleWithoutClickingAsync(
+        ScriptInstructionExecutionContext context,
+        int timeoutMilliseconds,
+        int pollIntervalMilliseconds,
+        string description,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+
+        GameStageStateSnapshot? visibleSnapshot = null;
+        try
+        {
+            await ScriptExecutionOperations.WaitUntilAsync(
+                context,
+                new ScriptWaitOptions
+                {
+                    TimeoutMilliseconds = Math.Max(0, timeoutMilliseconds),
+                    PollIntervalMilliseconds = Math.Max(10, pollIntervalMilliseconds),
+                    Description = description
+                },
+                async innerToken =>
+                {
+                    visibleSnapshot = await context.RuntimeServices.GameStageState
+                        .CaptureSnapshotAsync(innerToken)
+                        .ConfigureAwait(false);
+                    return ResolveVisibleUpgradePanelSide(visibleSnapshot).HasValue;
+                },
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (ScriptExecutionException ex) when (IsWaitTimeout(ex))
+        {
+        }
+
+        return ResolveVisibleUpgradePanelSide(visibleSnapshot).HasValue
+            ? visibleSnapshot
+            : null;
     }
 
     public static async Task<GameStageStateSnapshot> WaitForUpgradePanelVisibleAsync(
