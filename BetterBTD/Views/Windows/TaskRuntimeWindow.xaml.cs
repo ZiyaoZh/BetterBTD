@@ -223,12 +223,17 @@ public partial class TaskRuntimeWindow : FluentWindow
             return;
         }
 
-        System.Windows.MessageBox.Show(
-            this,
-            $"F10 global hotkey registration failed for all modifier combinations (Win32: {firstErrorCode}). The hotkey may already be in use by another application.",
-            "BetterBTD",
-            System.Windows.MessageBoxButton.OK,
-            System.Windows.MessageBoxImage.Warning);
+        var localization = LocalizationService.Instance;
+        _ = AppDialogService.Instance.Show(new AppDialogRequest
+        {
+            Title = localization.T("Runtime.Dialog.HotkeyFailed.Title"),
+            Message = localization.T("Runtime.Dialog.HotkeyFailed.Message"),
+            Guidance = localization.T("Runtime.Dialog.HotkeyFailed.Guidance"),
+            TechnicalDetails = $"Hotkey: F10{Environment.NewLine}Win32ErrorCode: {firstErrorCode}",
+            Severity = AppDialogSeverity.Warning,
+            PrimaryButtonText = localization.T("Dialog.Ok"),
+            Owner = this
+        });
     }
 
     private void ReleaseGlobalHotkey()

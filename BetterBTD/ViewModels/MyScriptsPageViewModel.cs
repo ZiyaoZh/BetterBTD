@@ -487,7 +487,7 @@ public sealed class MyScriptsPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowError("Library.Dialog.RefreshError.Title", ex.Message);
+            ShowExceptionError("Library.Dialog.RefreshError.Title", ex);
         }
         finally
         {
@@ -542,7 +542,7 @@ public sealed class MyScriptsPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowError("Library.Dialog.ImportError.Title", ex.Message);
+            ShowExceptionError("Library.Dialog.ImportError.Title", ex, "Error.Library.ImportFailed.Message", "Error.Library.ImportFailed.Guidance");
         }
         finally
         {
@@ -590,7 +590,7 @@ public sealed class MyScriptsPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowError("Library.Dialog.ExportError.Title", ex.Message);
+            ShowExceptionError("Library.Dialog.ExportError.Title", ex, "Error.Library.ExportFailed.Message", "Error.Library.ExportFailed.Guidance");
         }
     }
 
@@ -651,7 +651,7 @@ public sealed class MyScriptsPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowError("Library.Dialog.BatchExportError.Title", ex.Message);
+            ShowExceptionError("Library.Dialog.BatchExportError.Title", ex, "Error.Library.ExportFailed.Message", "Error.Library.ExportFailed.Guidance");
         }
         finally
         {
@@ -694,7 +694,7 @@ public sealed class MyScriptsPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowError("Library.Dialog.RemoveError.Title", ex.Message);
+            ShowExceptionError("Library.Dialog.RemoveError.Title", ex);
         }
         finally
         {
@@ -734,7 +734,7 @@ public sealed class MyScriptsPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowError("Library.Dialog.RemoveError.Title", ex.Message);
+            ShowExceptionError("Library.Dialog.RemoveError.Title", ex);
         }
     }
 
@@ -1062,6 +1062,23 @@ public sealed class MyScriptsPageViewModel : ObservableObject
                 progress.TotalScriptCount);
     }
 
+    private void ShowExceptionError(
+        string titleKey,
+        Exception exception,
+        string? fallbackMessageKey = null,
+        string? fallbackGuidanceKey = null)
+    {
+        var error = UserFacingErrorService.Instance.TranslateException(
+            exception,
+            fallbackMessageKey,
+            fallbackGuidanceKey);
+        _appDialogService.Show(
+            UserFacingErrorService.Instance.BuildDialogRequest(
+                _localizationService.T(titleKey),
+                error,
+                primaryButtonText: _localizationService.T("Library.Dialog.Primary")));
+    }
+
     private void ShowError(
         string titleKey,
         string message,
@@ -1072,6 +1089,7 @@ public sealed class MyScriptsPageViewModel : ObservableObject
         {
             Title = _localizationService.T(titleKey),
             Message = message,
+            Severity = AppDialogSeverity.Error,
             SelectableTextLabel = selectableTextLabel,
             SelectableText = selectableText,
             PrimaryButtonText = _localizationService.T("Library.Dialog.Primary")

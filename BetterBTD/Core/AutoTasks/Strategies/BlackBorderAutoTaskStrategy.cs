@@ -35,7 +35,7 @@ public sealed class BlackBorderAutoTaskStrategy : IAutoTaskStrategy
             var maps = BlackBorderTaskCatalog.GetMapsByCategory(category)
                 .Where(m => code == "__all__" || m.Type.ToString().Equals(code, StringComparison.OrdinalIgnoreCase))
                 .Select(m => m.Type).ToHashSet();
-            if (maps.Count == 0) return AutoTaskDecision.Fail(Text("Incomplete"));
+            if (maps.Count == 0) return AutoTaskDecision.Fail(Text("Incomplete"), messageKey: "Error.AutoTask.BlackBorder.Incomplete");
             scan = new BlackBorderScan { Category = category, Remaining = maps };
             state.SetProperty(BlackBorderAutoTaskStateKeys.Scan, scan);
         }
@@ -138,7 +138,7 @@ public sealed class BlackBorderAutoTaskStrategy : IAutoTaskStrategy
 
         if (page != scan.LastPage)
         {
-            if (!scan.Pages.Add(page)) return AutoTaskDecision.Fail(Text("Incomplete"));
+            if (!scan.Pages.Add(page)) return AutoTaskDecision.Fail(Text("Incomplete"), messageKey: "Error.AutoTask.BlackBorder.Incomplete");
             scan.LastPage = page;
             scan.Progress++;
         }

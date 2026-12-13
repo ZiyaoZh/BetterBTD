@@ -202,12 +202,12 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
             if (!_isDisposed)
             {
                 StatusText = BuildStatusText();
-                _appDialogService.Show(new AppDialogRequest
-                {
-                    Title = _localizationService.T("Tasks.Binding.RefreshFailed"),
-                    Message = ex.Message,
-                    PrimaryButtonText = _localizationService.T("Tasks.Dialog.Ok")
-                });
+                var error = UserFacingErrorService.Instance.TranslateException(ex);
+                _appDialogService.Show(
+                    UserFacingErrorService.Instance.BuildDialogRequest(
+                        _localizationService.T("Tasks.Binding.RefreshFailed"),
+                        error,
+                        primaryButtonText: _localizationService.T("Tasks.Dialog.Ok")));
             }
         }
         finally
@@ -343,12 +343,12 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
         }
         catch (Exception ex)
         {
-            _appDialogService.Show(new AppDialogRequest
-            {
-                Title = _localizationService.T("Tasks.GoldBalloonBinding.SaveFailed"),
-                Message = ex.Message,
-                PrimaryButtonText = _localizationService.T("Tasks.Dialog.Ok")
-            });
+            var error = UserFacingErrorService.Instance.TranslateException(ex);
+            _appDialogService.Show(
+                UserFacingErrorService.Instance.BuildDialogRequest(
+                    _localizationService.T("Tasks.GoldBalloonBinding.SaveFailed"),
+                    error,
+                    primaryButtonText: _localizationService.T("Tasks.Dialog.Ok")));
         }
     }
 

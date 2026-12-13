@@ -185,22 +185,30 @@ internal sealed class ChildSessionWindowViewModel : ObservableObject, IDisposabl
 
         if (e.CredentialRejected)
         {
-            MessageBox.Show(
-                _window,
-                _localizationService.T("ChildSession.Status.CredentialRejected"),
-                _localizationService.T("ChildSession.Title"),
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+            _ = AppDialogService.Instance.Show(new AppDialogRequest
+            {
+                Title = _localizationService.T("ChildSession.Title"),
+                Message = _localizationService.T("ChildSession.Status.CredentialRejected"),
+                Guidance = _localizationService.T("Error.ChildSession.OperationFailed.Guidance"),
+                Severity = AppDialogSeverity.Warning,
+                PrimaryButtonText = _localizationService.T("Dialog.Ok"),
+                Owner = _window
+            });
             return;
         }
 
-        var result = MessageBox.Show(
-            _window,
-            $"{e.Message}\n\n{_localizationService.T("ChildSession.Diagnostics.OpenPrompt")}",
-            _localizationService.T("ChildSession.Title"),
-            MessageBoxButton.YesNo,
-            MessageBoxImage.Warning);
-        if (result == MessageBoxResult.Yes)
+        var result = AppDialogService.Instance.Show(new AppDialogRequest
+        {
+            Title = _localizationService.T("ChildSession.Title"),
+            Message = _localizationService.T("Error.ChildSession.OperationFailed.Message"),
+            Guidance = _localizationService.T("ChildSession.Diagnostics.OpenPrompt"),
+            TechnicalDetails = e.Message,
+            Severity = AppDialogSeverity.Error,
+            PrimaryButtonText = _localizationService.T("Dialog.Action.OpenDiagnostics"),
+            CloseButtonText = _localizationService.T("Dialog.Close"),
+            Owner = _window
+        });
+        if (result == AppDialogResult.Primary)
         {
             _service.ShowDiagnosticsWindow(_window, e.Message);
         }

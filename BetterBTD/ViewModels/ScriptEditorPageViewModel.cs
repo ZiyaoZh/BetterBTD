@@ -900,9 +900,9 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         }
         catch (Exception ex)
         {
-            ShowMessageDialog(
+            ShowTranslatedExceptionDialog(
                 _localizationService.T("Editor.File.OpenError.Title"),
-                string.Format(_localizationService.T("Editor.File.OpenError.Message"), ex.Message));
+                ex);
         }
     }
 
@@ -989,17 +989,27 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
 
         if (_scriptTaskFlowExecutor.IsRunning)
         {
-            ShowMessageDialog(
-                _localizationService.T("Editor.Debug.Run"),
-                "已有脚本任务正在运行，当前编辑器不能启动新的执行。");
+            _ = _appDialogService.Show(new AppDialogRequest
+            {
+                Title = _localizationService.T("Editor.Debug.Run"),
+                Message = _localizationService.T("Editor.Dialog.AlreadyRunning.Message"),
+                Guidance = _localizationService.T("Editor.Dialog.AlreadyRunning.Guidance"),
+                Severity = AppDialogSeverity.Warning,
+                PrimaryButtonText = _localizationService.T("Editor.Dialog.Ok")
+            });
             return;
         }
 
         if (!InstructionSequence.Any())
         {
-            ShowMessageDialog(
-                _localizationService.T("Editor.Debug.Run"),
-                "当前脚本没有任何指令。");
+            _ = _appDialogService.Show(new AppDialogRequest
+            {
+                Title = _localizationService.T("Editor.Debug.Run"),
+                Message = _localizationService.T("Editor.Dialog.EmptyScript.Message"),
+                Guidance = _localizationService.T("Editor.Dialog.EmptyScript.Guidance"),
+                Severity = AppDialogSeverity.Warning,
+                PrimaryButtonText = _localizationService.T("Editor.Dialog.Ok")
+            });
             return;
         }
 
@@ -1013,9 +1023,11 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         }
         catch (Exception ex)
         {
-            ShowMessageDialog(
+            ShowTranslatedExceptionDialog(
                 _localizationService.T("Editor.Debug.Run"),
-                $"构建执行任务失败。\n\n{ex.Message}");
+                ex,
+                string.Format(_localizationService.T("Editor.Runtime.BuildFailed"), _localizationService.FormatScriptError(ex)),
+                "Error.Unexpected.Guidance");
             return;
         }
 
@@ -1076,9 +1088,9 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
 
     private void ShowSaveError(Exception ex)
     {
-        ShowMessageDialog(
+        ShowTranslatedExceptionDialog(
             _localizationService.T("Editor.File.SaveError.Title"),
-            string.Format(_localizationService.T("Editor.File.SaveError.Message"), ex.Message));
+            ex);
     }
 
     private void ShowLegacyScriptImportedMessage(IReadOnlyList<string> warnings)
@@ -1118,6 +1130,41 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
             Message = message,
             PrimaryButtonText = _localizationService.T("Editor.Dialog.Ok")
         });
+    }
+
+    private void ShowTranslatedExceptionDialog(
+        string title,
+        Exception exception,
+        string? overrideMessage = null,
+        string? fallbackGuidanceKey = null)
+    {
+        var error = UserFacingErrorService.Instance.TranslateException(
+            exception,
+            fallbackGuidanceKey: fallbackGuidanceKey);
+        if (!string.IsNullOrWhiteSpace(overrideMessage))
+        {
+            error = error with { Message = overrideMessage };
+        }
+
+        var canNavigate = error.SuggestedAction is ErrorDialogActionKind.OpenSettings or ErrorDialogActionKind.OpenStartPage;
+        var result = _appDialogService.Show(
+            UserFacingErrorService.Instance.BuildDialogRequest(
+                title,
+                error,
+                allowSuggestedAction: canNavigate,
+                primaryButtonText: _localizationService.T("Editor.Dialog.Ok")));
+
+        if (canNavigate && result == AppDialogResult.Primary && Application.Current?.MainWindow is MainWindow mainWindow)
+        {
+            if (error.SuggestedAction == ErrorDialogActionKind.OpenSettings)
+            {
+                mainWindow.NavigateToSettingsPage();
+            }
+            else if (error.SuggestedAction == ErrorDialogActionKind.OpenStartPage)
+            {
+                mainWindow.NavigateToStartPage();
+            }
+        }
     }
 
     private bool CanRunScript()
@@ -1322,9 +1369,11 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         catch (Exception ex)
         {
             PostStartupDiagnostic(runtimeWindowViewModel, ex);
-            ShowMessageDialog(
+            ShowTranslatedExceptionDialog(
                 _localizationService.T("Editor.Debug.Run"),
-                string.Format(_localizationService.T("Editor.Runtime.BuildFailed"), _localizationService.FormatScriptError(ex)));
+                ex,
+                string.Format(_localizationService.T("Editor.Runtime.BuildFailed"), _localizationService.FormatScriptError(ex)),
+                "Error.Unexpected.Guidance");
             return;
         }
 
@@ -1346,9 +1395,11 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         catch (Exception ex)
         {
             PostStartupDiagnostic(runtimeWindowViewModel, ex);
-            ShowMessageDialog(
+            ShowTranslatedExceptionDialog(
                 _localizationService.T("Editor.Debug.Run"),
-                string.Format(_localizationService.T("Editor.Runtime.StartFailed"), _localizationService.FormatScriptError(ex)));
+                ex,
+                string.Format(_localizationService.T("Editor.Runtime.StartFailed"), _localizationService.FormatScriptError(ex)),
+                "Error.AutoTask.StartFailed.Guidance");
             return;
         }
 

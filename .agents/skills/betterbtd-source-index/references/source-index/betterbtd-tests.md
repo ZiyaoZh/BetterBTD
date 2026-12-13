@@ -21,7 +21,7 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | `BetterBTD.Tests/RobotControl` | 2 |
 | `BetterBTD.Tests/ScriptExecution` | 8 |
 | `BetterBTD.Tests/ScriptExecution/Handlers` | 9 |
-| `BetterBTD.Tests/Services` | 24 |
+| `BetterBTD.Tests/Services` | 25 |
 | `BetterBTD.Tests/Settings` | 1 |
 | `BetterBTD.Tests/TestApi` | 4 |
 | `BetterBTD.Tests/TestDoubles` | 4 |
@@ -134,6 +134,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [TencentClsErrorLogUploadServiceTests.cs](../../../../../BetterBTD.Tests/Services/TencentClsErrorLogUploadServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: TencentClsErrorLogUploadServiceTests, CapturedHttpRequest, RecordingHttpMessageHandler, AdvanceableTimeProvider, DelegateUploadService |
 | [ThemeServiceTests.cs](../../../../../BetterBTD.Tests/Services/ThemeServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ThemeServiceTests, ThemeTestPage |
 | [UserDataPathHelperTests.cs](../../../../../BetterBTD.Tests/Services/UserDataPathHelperTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: UserDataPathHelperTests |
+| [UserFacingErrorServiceTests.cs](../../../../../BetterBTD.Tests/Services/UserFacingErrorServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: UserFacingErrorServiceTests |
 
 ### `BetterBTD.Tests/Settings`
 

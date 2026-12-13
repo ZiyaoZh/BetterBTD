@@ -36,7 +36,23 @@ public sealed class FailureArtifactLink : ObservableObject
         }
         catch (Win32Exception ex)
         {
-            System.Windows.MessageBox.Show(ex.Message, Label);
+            var localization = LocalizationService.Instance;
+            var error = UserFacingErrorService.Instance.TranslateException(
+                ex,
+                "Runtime.Dialog.OpenFailureDirFailed.Message",
+                "Runtime.Dialog.OpenFailureDirFailed.Guidance");
+            var details = string.IsNullOrWhiteSpace(error.TechnicalDetails)
+                ? $"Path: {path}"
+                : $"Path: {path}{Environment.NewLine}{error.TechnicalDetails}";
+            _ = AppDialogService.Instance.Show(new AppDialogRequest
+            {
+                Title = localization.T("Runtime.Dialog.OpenFailureDirFailed.Title"),
+                Message = localization.T("Runtime.Dialog.OpenFailureDirFailed.Message"),
+                Guidance = localization.T("Runtime.Dialog.OpenFailureDirFailed.Guidance"),
+                TechnicalDetails = details,
+                Severity = AppDialogSeverity.Error,
+                PrimaryButtonText = localization.T("Dialog.Ok")
+            });
         }
     }
 }

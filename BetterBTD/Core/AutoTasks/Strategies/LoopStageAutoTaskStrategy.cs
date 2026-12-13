@@ -136,7 +136,9 @@ public sealed class LoopStageAutoTaskStrategy : IAutoTaskStrategy
 
                 if (!TryGetScriptContext(state, out var context))
                 {
-                    return AutoTaskDecision.Fail("Freeplay script metadata was lost before the freeplay segment started.");
+                    return AutoTaskDecision.Fail(
+                        "Freeplay script metadata was lost before the freeplay segment started.",
+                        messageKey: "Error.AutoTask.LoopStage.MetadataMissing");
                 }
 
                 return TryBuildStartScriptDecision(
@@ -161,7 +163,8 @@ public sealed class LoopStageAutoTaskStrategy : IAutoTaskStrategy
                         DefaultWaitDelayMs,
                         AutoTaskPhase.AdvancingObjective)
                     : AutoTaskDecision.Fail(
-                        "Freeplay exited before the configured target round was confirmed.")
+                        "Freeplay exited before the configured target round was confirmed.",
+                        messageKey: "Error.AutoTask.LoopStage.FreeplayExitedEarly")
                 : AutoTaskDecision.Navigate(
                     "Exit freeplay from the in-level settings menu.",
                     AutoTaskPhase.SettlingResult);
@@ -172,7 +175,8 @@ public sealed class LoopStageAutoTaskStrategy : IAutoTaskStrategy
             if (snapshot.State == GameUiStateId.MainMenu)
             {
                 return AutoTaskDecision.Fail(
-                    "Freeplay exited before the configured target round was confirmed.");
+                    "Freeplay exited before the configured target round was confirmed.",
+                    messageKey: "Error.AutoTask.LoopStage.FreeplayExitedEarly");
             }
 
             if (IsBlockingFreeplayUi(snapshot.State))
@@ -253,13 +257,17 @@ public sealed class LoopStageAutoTaskStrategy : IAutoTaskStrategy
         var filePath = state.Request.PreferredScriptPath?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(filePath))
         {
-            return AutoTaskDecision.Fail("Loop-stage script ID is not configured.");
+            return AutoTaskDecision.Fail(
+                "Loop-stage script ID is not configured.",
+                messageKey: "Error.AutoTask.LoopStage.ScriptNotConfigured");
         }
 
         if (state.Request.LoopStageRunMode == LoopStageRunMode.FreeplayUntilRound &&
             state.Request.ExitAfterRound < 1)
         {
-            return AutoTaskDecision.Fail("Freeplay loop mode requires a positive target round.");
+            return AutoTaskDecision.Fail(
+                "Freeplay loop mode requires a positive target round.",
+                messageKey: "Error.AutoTask.LoopStage.InvalidTargetRound");
         }
 
         cancellationToken.ThrowIfCancellationRequested();
@@ -279,7 +287,10 @@ public sealed class LoopStageAutoTaskStrategy : IAutoTaskStrategy
             return AutoTaskDecision.Fail(
                 boundaryIndexes.Count == 0
                     ? "Freeplay loop mode requires exactly one FreeplayBoundary instruction."
-                    : "Freeplay loop mode requires exactly one FreeplayBoundary instruction; duplicate boundaries are not supported.");
+                    : "Freeplay loop mode requires exactly one FreeplayBoundary instruction; duplicate boundaries are not supported.",
+                messageKey: boundaryIndexes.Count == 0
+                    ? "Error.AutoTask.LoopStage.MissingFreeplayBoundary"
+                    : "Error.AutoTask.LoopStage.DuplicateFreeplayBoundary");
         }
 
         var target = new StageEntryTarget
@@ -323,7 +334,9 @@ public sealed class LoopStageAutoTaskStrategy : IAutoTaskStrategy
     {
         if (!TryGetScriptContext(state, out var context))
         {
-            return AutoTaskDecision.Fail("Loop-stage script metadata was not loaded before entering the stage.");
+            return AutoTaskDecision.Fail(
+                "Loop-stage script metadata was not loaded before entering the stage.",
+                messageKey: "Error.AutoTask.LoopStage.MetadataMissing");
         }
 
         if (GetScriptRunState(state) == runState)

@@ -76,7 +76,9 @@ public sealed class RaceAutoTaskStrategy : IAutoTaskStrategy
         var filePath = state.Request.PreferredScriptPath?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(filePath))
         {
-            return AutoTaskDecision.Fail("Race-farming script ID is not configured.");
+            return AutoTaskDecision.Fail(
+                "Race-farming script ID is not configured.",
+                messageKey: "Error.AutoTask.Race.ScriptNotConfigured");
         }
 
         SetScriptRunState(state, RaceAutoTaskScriptRunState.Running);
@@ -156,7 +158,8 @@ public sealed class RaceAutoTaskStrategy : IAutoTaskStrategy
         if (attempts > MaxUnknownUiAttempts)
         {
             return AutoTaskDecision.Fail(
-                "Race farming could not recognize the current UI. Enter the race stage, then start the task again.");
+                "Race farming could not recognize the current UI. Enter the race stage, then start the task again.",
+                messageKey: "Error.AutoTask.Race.UnrecognizedUi");
         }
 
         return AutoTaskDecision.Wait(
@@ -167,7 +170,9 @@ public sealed class RaceAutoTaskStrategy : IAutoTaskStrategy
     private static AutoTaskDecision BuildUnsupportedUiFailure(GameUiStateId uiState)
     {
         return AutoTaskDecision.Fail(
-            $"Race farming can only start from an active race stage and only handles settlement, stage hint, network unavailable dialog, defeat, stage settings, level-up, and Insta Monkey reward screens. Current UI: {uiState}. Enter the race stage, then start the task again.");
+            $"Race farming can only start from an active race stage and only handles settlement, stage hint, network unavailable dialog, defeat, stage settings, level-up, and Insta Monkey reward screens. Current UI: {uiState}. Enter the race stage, then start the task again.",
+            messageKey: "Error.AutoTask.Race.UnsupportedUi",
+            messageArguments: [uiState.ToString()]);
     }
 
     private static void EnsureInitialized(AutoTaskRuntimeState state)

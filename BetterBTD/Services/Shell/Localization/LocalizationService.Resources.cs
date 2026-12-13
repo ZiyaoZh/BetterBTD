@@ -7,6 +7,7 @@ public sealed partial class LocalizationService
 {
     private static Dictionary<string, string> BuildZhCnResources() => MergeResources(
         BuildZhCnShellResources(),
+        BuildZhCnErrorResources(),
         BuildZhCnStartResources(),
         BuildZhCnCaptureTestResources(),
         BuildZhCnTasksResources(),
@@ -20,6 +21,7 @@ public sealed partial class LocalizationService
 
     private static Dictionary<string, string> BuildEnUsResources() => MergeResources(
         BuildEnUsShellResources(),
+        BuildEnUsErrorResources(),
         BuildEnUsStartResources(),
         BuildEnUsCaptureTestResources(),
         BuildEnUsTasksResources(),

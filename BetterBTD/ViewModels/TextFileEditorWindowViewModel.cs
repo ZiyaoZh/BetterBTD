@@ -158,13 +158,13 @@ public sealed partial class TextFileEditorWindowViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _appDialogService.Show(new AppDialogRequest
-            {
-                Title = _localizationService.T("TextEditor.SaveError.Title"),
-                Message = string.Format(_localizationService.T("TextEditor.SaveError.Message"), ex.Message),
-                PrimaryButtonText = _localizationService.T("TextEditor.Dialog.Ok")
-            });
-            StatusText = string.Format(_localizationService.T("TextEditor.Status.Error"), ex.Message);
+            var error = UserFacingErrorService.Instance.TranslateException(ex);
+            _appDialogService.Show(
+                UserFacingErrorService.Instance.BuildDialogRequest(
+                    _localizationService.T("TextEditor.SaveError.Title"),
+                    error,
+                    primaryButtonText: _localizationService.T("TextEditor.Dialog.Ok")));
+            StatusText = string.Format(_localizationService.T("TextEditor.Status.Error"), error.Message);
         }
     }
 

@@ -571,7 +571,13 @@ public sealed class AutoTaskRunner
                         };
 
                     case AutoTaskDecisionKind.Fail:
-                        return BuildFailedResult(session, state, "Decision", decision.Description);
+                        return BuildFailedResult(
+                            session,
+                            state,
+                            "Decision",
+                            decision.Description,
+                            messageKey: decision.FailureMessageKey,
+                            messageArguments: decision.FailureMessageArguments);
 
                     default:
                         throw new InvalidOperationException($"Unsupported auto-task decision kind '{decision.Kind}'.");
@@ -720,7 +726,9 @@ public sealed class AutoTaskRunner
         string message,
         Exception? exception = null,
         int? attempt = null,
-        ScriptExecutionResult? scriptFailure = null)
+        ScriptExecutionResult? scriptFailure = null,
+        string? messageKey = null,
+        object?[]? messageArguments = null)
     {
         session.MarkFailed(state.Phase, message);
 
@@ -736,6 +744,8 @@ public sealed class AutoTaskRunner
                 Checkpoint = checkpoint,
                 Attempt = attempt ?? state.ConsecutiveNavigationFailures,
                 Message = message,
+                MessageKey = messageKey,
+                MessageArguments = messageArguments ?? [],
                 ScriptFailure = scriptFailure
             }
         };

@@ -56,10 +56,18 @@ public sealed class ApplicationUpdateService
         }
         catch (Exception ex)
         {
-            var message = BuildCheckFailedMessage(ex.Message);
+            var error = UserFacingErrorService.Instance.TranslateException(
+                ex,
+                "Error.NetworkFailure.Message",
+                "Error.NetworkFailure.Guidance");
+            var message = BuildCheckFailedMessage(error.Message);
             if (!silentIfUpToDate)
             {
-                ShowInfoDialog(GetLocalizedText("Update.CheckFailed.Title"), message);
+                _ = AppDialogService.Instance.Show(
+                    UserFacingErrorService.Instance.BuildDialogRequest(
+                        GetLocalizedText("Update.CheckFailed.Title"),
+                        error with { Message = message },
+                        primaryButtonText: GetLocalizedText("Update.Action.Close")));
             }
 
             return message;
@@ -70,7 +78,14 @@ public sealed class ApplicationUpdateService
             var message = checkResult.StatusMessage;
             if (!silentIfUpToDate)
             {
-                ShowInfoDialog(GetLocalizedText("Update.CheckFailed.Title"), message);
+                _ = AppDialogService.Instance.Show(new AppDialogRequest
+                {
+                    Title = GetLocalizedText("Update.CheckFailed.Title"),
+                    Message = message,
+                    Guidance = LocalizationService.Instance.T("Error.NetworkFailure.Guidance"),
+                    Severity = AppDialogSeverity.Error,
+                    PrimaryButtonText = GetLocalizedText("Update.Action.Close")
+                });
             }
 
             return message;

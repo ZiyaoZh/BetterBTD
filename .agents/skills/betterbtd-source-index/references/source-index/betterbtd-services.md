@@ -20,8 +20,8 @@ Capture, recognition, persistence, settings, editor, task adapters, and protocol
 | `BetterBTD/Services/Editor` | 3 |
 | `BetterBTD/Services/MyScripts` | 10 |
 | `BetterBTD/Services/Settings` | 3 |
-| `BetterBTD/Services/Shared` | 3 |
-| `BetterBTD/Services/Shell/Localization` | 16 |
+| `BetterBTD/Services/Shared` | 4 |
+| `BetterBTD/Services/Shell/Localization` | 17 |
 | `BetterBTD/Services/Start` | 1 |
 | `BetterBTD/Services/Start/Capture` | 4 |
 | `BetterBTD/Services/Tasks/AutoTasks` | 8 |
@@ -101,9 +101,10 @@ Paths are relative to the repository root. Open the linked file and verify curre
 
 | File | Description |
 | --- | --- |
-| [AppDialogService.cs](../../../../../BetterBTD/Services/Shared/AppDialogService.cs) | Services shared across pages and task flows; primary symbols: AppDialogResult, AppDialogRequest, AppDialogService |
+| [AppDialogService.cs](../../../../../BetterBTD/Services/Shared/AppDialogService.cs) | Services shared across pages and task flows; primary symbols: AppDialogResult, AppDialogSeverity, AppDialogRequest, AppDialogService |
 | [ImportProgressDialogService.cs](../../../../../BetterBTD/Services/Shared/ImportProgressDialogService.cs) | Services shared across pages and task flows; primary symbols: ImportProgressDialogRequest, ImportProgressDialogHandle, ImportProgressDialogService |
 | [RoundCatalogService.cs](../../../../../BetterBTD/Services/Shared/RoundCatalogService.cs) | Services shared across pages and task flows; primary symbols: RoundCatalogService, struct |
+| [UserFacingErrorService.cs](../../../../../BetterBTD/Services/Shared/UserFacingErrorService.cs) | Services shared across pages and task flows; primary symbols: ErrorDialogActionKind, UserFacingError, UserFacingErrorService |
 
 ### `BetterBTD/Services/Shell/Localization`
 
@@ -115,6 +116,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [LocalizationService.Resources.cs](../../../../../BetterBTD/Services/Shell/Localization/LocalizationService.Resources.cs) | Localization resources and display text; primary symbols: LocalizationService |
 | [LocalizationService.Resources.Editor.cs](../../../../../BetterBTD/Services/Shell/Localization/LocalizationService.Resources.Editor.cs) | Localization resources and display text; primary symbols: LocalizationService |
 | [LocalizationService.Resources.Editor.PlaceMonkey.cs](../../../../../BetterBTD/Services/Shell/Localization/LocalizationService.Resources.Editor.PlaceMonkey.cs) | Localization resources and display text; primary symbols: LocalizationService |
+| [LocalizationService.Resources.Errors.cs](../../../../../BetterBTD/Services/Shell/Localization/LocalizationService.Resources.Errors.cs) | Localization resources and display text; primary symbols: LocalizationService |
 | [LocalizationService.Resources.GameElements.cs](../../../../../BetterBTD/Services/Shell/Localization/LocalizationService.Resources.GameElements.cs) | Localization resources and display text; primary symbols: LocalizationService |
 | [LocalizationService.Resources.Library.cs](../../../../../BetterBTD/Services/Shell/Localization/LocalizationService.Resources.Library.cs) | Localization resources and display text; primary symbols: LocalizationService |
 | [LocalizationService.Resources.ScriptRuntime.cs](../../../../../BetterBTD/Services/Shell/Localization/LocalizationService.Resources.ScriptRuntime.cs) | Localization resources and display text; primary symbols: LocalizationService |

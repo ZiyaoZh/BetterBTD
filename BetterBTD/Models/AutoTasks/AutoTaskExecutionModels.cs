@@ -231,6 +231,10 @@ public sealed class AutoTaskDecision
 
     public AutoTaskScriptQuery? ScriptQuery { get; init; }
 
+    public string? FailureMessageKey { get; init; }
+
+    public object?[] FailureMessageArguments { get; init; } = [];
+
     public static AutoTaskDecision Wait(
         string description,
         int delayMs,
@@ -287,13 +291,17 @@ public sealed class AutoTaskDecision
 
     public static AutoTaskDecision Fail(
         string description,
-        AutoTaskPhase nextPhase = AutoTaskPhase.Failed)
+        AutoTaskPhase nextPhase = AutoTaskPhase.Failed,
+        string? messageKey = null,
+        params object?[] messageArguments)
     {
         return new AutoTaskDecision
         {
             Kind = AutoTaskDecisionKind.Fail,
             Description = description,
-            NextPhase = nextPhase
+            NextPhase = nextPhase,
+            FailureMessageKey = messageKey,
+            FailureMessageArguments = messageArguments ?? []
         };
     }
 }
@@ -408,6 +416,11 @@ public sealed class AutoTaskFailureDetails
     public int Attempt { get; init; }
 
     public string Message { get; init; } = string.Empty;
+
+    public string? MessageKey { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public object?[] MessageArguments { get; init; } = [];
 }
 
 public sealed class AutoTaskExecutionResult

@@ -290,12 +290,12 @@ public sealed partial class CollectionScriptBindingWindowViewModel : ObservableO
         }
         catch (Exception ex)
         {
-            _appDialogService.Show(new AppDialogRequest
-            {
-                Title = _localizationService.T("Tasks.CollectionBinding.SaveFailed"),
-                Message = ex.Message,
-                PrimaryButtonText = _localizationService.T("Tasks.Dialog.Ok")
-            });
+            var error = UserFacingErrorService.Instance.TranslateException(ex);
+            _appDialogService.Show(
+                UserFacingErrorService.Instance.BuildDialogRequest(
+                    _localizationService.T("Tasks.CollectionBinding.SaveFailed"),
+                    error,
+                    primaryButtonText: _localizationService.T("Tasks.Dialog.Ok")));
         }
     }
 

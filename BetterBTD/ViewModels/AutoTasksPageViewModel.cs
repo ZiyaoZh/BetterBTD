@@ -422,7 +422,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowDialog("Tasks.Dialog.StartFailed.Title", ex.Message);
+            ShowExceptionDialog("Tasks.Dialog.StartFailed.Title", ex, "Error.AutoTask.StartFailed.Message", "Error.AutoTask.StartFailed.Guidance", task);
             RunOnUiThread(ClearRunningTask);
         }
     }
@@ -435,7 +435,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowDialog("Tasks.Dialog.ExecutionFailed.Title", ex.Message);
+            ShowExceptionDialog("Tasks.Dialog.ExecutionFailed.Title", ex, "Error.AutoTask.Generic.Message", "Error.AutoTask.Generic.Guidance");
         }
         finally
         {
@@ -969,19 +969,97 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         return string.Equals(task.Key, RobotTaskConstants.TaskKey, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void ShowDialog(string titleKey, string message)
+    private void ShowDialog(string titleKey, string message, AppDialogSeverity severity = AppDialogSeverity.Info)
     {
         RunOnUiThread(() => _appDialogService.Show(new AppDialogRequest
         {
             Title = _localizationService.T(titleKey),
             Message = message,
+            Severity = severity,
             PrimaryButtonText = _localizationService.T("Tasks.Dialog.Ok")
         }));
     }
 
     private void ShowDialogByKey(string titleKey, string messageKey)
     {
-        ShowDialog(titleKey, _localizationService.T(messageKey));
+        ShowDialog(titleKey, _localizationService.T(messageKey), AppDialogSeverity.Warning);
+    }
+
+    private void ShowExceptionDialog(
+        string titleKey,
+        Exception exception,
+        string? fallbackMessageKey = null,
+        string? fallbackGuidanceKey = null,
+        AutoTaskConfig? taskForAction = null)
+    {
+        var error = UserFacingErrorService.Instance.TranslateException(
+            exception,
+            fallbackMessageKey,
+            fallbackGuidanceKey);
+        ShowUserFacingErrorDialog(titleKey, error, taskForAction);
+    }
+
+    private void ShowAutoTaskFailureDialog(AutoTaskConfig task, AutoTaskExecutionResult result)
+    {
+        var error = UserFacingErrorService.Instance.TranslateAutoTaskFailure(result.Failure, result.Exception);
+        ShowUserFacingErrorDialog("Tasks.Dialog.ExecutionFailed.Title", error, task);
+    }
+
+    private void ShowUserFacingErrorDialog(string titleKey, UserFacingError error, AutoTaskConfig? taskForAction)
+    {
+        RunOnUiThread(() =>
+        {
+            var canExecuteAction = CanExecuteSuggestedAction(error.SuggestedAction, taskForAction);
+            var dialogResult = _appDialogService.Show(
+                UserFacingErrorService.Instance.BuildDialogRequest(
+                    _localizationService.T(titleKey),
+                    error,
+                    allowSuggestedAction: canExecuteAction,
+                    primaryButtonText: _localizationService.T("Tasks.Dialog.Ok")));
+
+            if (canExecuteAction && dialogResult == AppDialogResult.Primary)
+            {
+                ExecuteSuggestedAction(error.SuggestedAction, taskForAction);
+            }
+        });
+    }
+
+    private static bool CanExecuteSuggestedAction(ErrorDialogActionKind actionKind, AutoTaskConfig? taskForAction)
+    {
+        return actionKind switch
+        {
+            ErrorDialogActionKind.OpenSettings => true,
+            ErrorDialogActionKind.OpenStartPage => true,
+            ErrorDialogActionKind.OpenTaskScriptConfig => taskForAction is not null,
+            _ => false
+        };
+    }
+
+    private void ExecuteSuggestedAction(ErrorDialogActionKind actionKind, AutoTaskConfig? taskForAction)
+    {
+        switch (actionKind)
+        {
+            case ErrorDialogActionKind.OpenSettings:
+                if (Application.Current?.MainWindow is MainWindow settingsWindow)
+                {
+                    settingsWindow.NavigateToSettingsPage();
+                }
+                break;
+
+            case ErrorDialogActionKind.OpenStartPage:
+                if (Application.Current?.MainWindow is MainWindow startWindow)
+                {
+                    startWindow.NavigateToStartPage();
+                }
+                break;
+
+            case ErrorDialogActionKind.OpenTaskScriptConfig:
+                if (taskForAction is not null)
+                {
+                    OpenTaskScriptConfig(taskForAction);
+                }
+                break;
+        }
     }
 
     private void OpenTaskScriptConfig(AutoTaskConfig? task)
@@ -1061,7 +1139,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowDialog("Tasks.Dialog.ScriptConfigOpenFailed.Title", ex.Message);
+            ShowExceptionDialog("Tasks.Dialog.ScriptConfigOpenFailed.Title", ex);
         }
     }
 
@@ -1107,7 +1185,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowDialog("Tasks.Dialog.CollectionSubscriptionExportFailed.Title", ex.Message);
+            ShowExceptionDialog("Tasks.Dialog.CollectionSubscriptionExportFailed.Title", ex, "Error.Library.ExportFailed.Message", "Error.Library.ExportFailed.Guidance");
         }
     }
 
@@ -1129,7 +1207,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowDialog("Tasks.Dialog.GoldBalloonSubscriptionExportFailed.Title", ex.Message);
+            ShowExceptionDialog("Tasks.Dialog.GoldBalloonSubscriptionExportFailed.Title", ex, "Error.Library.ExportFailed.Message", "Error.Library.ExportFailed.Guidance");
         }
     }
 
@@ -1167,7 +1245,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowDialog("Tasks.Dialog.BlackBorderSubscriptionExportFailed.Title", ex.Message);
+            ShowExceptionDialog("Tasks.Dialog.BlackBorderSubscriptionExportFailed.Title", ex, "Error.Library.ExportFailed.Message", "Error.Library.ExportFailed.Guidance");
         }
     }
 
@@ -1272,7 +1350,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowDialog(errorTitleKey, ex.Message);
+            ShowExceptionDialog(errorTitleKey, ex, "Error.Library.ImportFailed.Message", "Error.Library.ImportFailed.Guidance");
         }
         finally
         {
@@ -1383,7 +1461,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowDialog("Tasks.Dialog.StartFailed.Title", ex.Message);
+            ShowExceptionDialog("Tasks.Dialog.StartFailed.Title", ex, "Error.AutoTask.StartFailed.Message", "Error.AutoTask.StartFailed.Guidance");
             return null;
         }
     }
@@ -1433,7 +1511,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowDialog("Tasks.Dialog.ScriptConfigOpenFailed.Title", ex.Message);
+            ShowExceptionDialog("Tasks.Dialog.ScriptConfigOpenFailed.Title", ex);
         }
     }
 
@@ -1481,7 +1559,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowDialog("Tasks.Dialog.ScriptConfigOpenFailed.Title", ex.Message);
+            ShowExceptionDialog("Tasks.Dialog.ScriptConfigOpenFailed.Title", ex);
         }
     }
 
@@ -1541,7 +1619,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowDialog("Tasks.Dialog.ScriptConfigOpenFailed.Title", ex.Message);
+            ShowExceptionDialog("Tasks.Dialog.ScriptConfigOpenFailed.Title", ex);
         }
     }
 
@@ -1566,15 +1644,13 @@ public sealed class AutoTasksPageViewModel : ObservableObject
 
             if (result.Status == AutoTaskExecutionStatus.Failed)
             {
-                ShowDialog(
-                    "Tasks.Dialog.ExecutionFailed.Title",
-                    result.Failure?.Message ?? result.Exception?.Message ?? "Auto task execution failed.");
+                ShowAutoTaskFailureDialog(task, result);
             }
         }
         catch (Exception ex)
         {
             RunOnUiThread(() => runtimeViewModel.ApplyUnexpectedException(ex));
-            ShowDialog("Tasks.Dialog.StartFailed.Title", ex.Message);
+            ShowExceptionDialog("Tasks.Dialog.StartFailed.Title", ex, "Error.AutoTask.StartFailed.Message", "Error.AutoTask.StartFailed.Guidance", task);
         }
         finally
         {

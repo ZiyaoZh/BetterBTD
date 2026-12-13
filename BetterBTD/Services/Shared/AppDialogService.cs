@@ -10,11 +10,30 @@ public enum AppDialogResult
     Close
 }
 
+public enum AppDialogSeverity
+{
+    Info,
+    Warning,
+    Error
+}
+
 public sealed class AppDialogRequest
 {
     public string Title { get; init; } = string.Empty;
 
     public string Message { get; init; } = string.Empty;
+
+    public AppDialogSeverity Severity { get; init; } = AppDialogSeverity.Info;
+
+    public string? GuidanceTitle { get; init; }
+
+    public string? Guidance { get; init; }
+
+    public string? TechnicalDetailsTitle { get; init; }
+
+    public string? TechnicalDetails { get; init; }
+
+    public string? CopyTechnicalDetailsText { get; init; }
 
     public string? SelectableTextLabel { get; init; }
 
@@ -25,6 +44,8 @@ public sealed class AppDialogRequest
     public string? SecondaryButtonText { get; init; }
 
     public string? CloseButtonText { get; init; }
+
+    public Window? Owner { get; init; }
 }
 
 public sealed class AppDialogService
@@ -41,9 +62,20 @@ public sealed class AppDialogService
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        var dispatcher = Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            return dispatcher.Invoke(() => ShowOnUiThread(request));
+        }
+
+        return ShowOnUiThread(request);
+    }
+
+    private static AppDialogResult ShowOnUiThread(AppDialogRequest request)
+    {
         var dialog = new AppDialogWindow(request);
-        var owner = GetActiveWindow();
-        if (owner is not null)
+        var owner = request.Owner ?? GetActiveWindow();
+        if (owner is not null && owner != dialog && owner.IsLoaded)
         {
             dialog.Owner = owner;
         }

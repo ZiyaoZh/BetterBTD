@@ -52,7 +52,8 @@ public sealed class OdysseyAutoTaskStrategy : IAutoTaskStrategy
                 "Advance the Odyssey result flow.",
                 AutoTaskPhase.AdvancingObjective),
             GameUiStateId.MainMenu => AutoTaskDecision.Fail(
-                "Odyssey auto task expects the game to already be inside the Odyssey flow. Main-menu entry is not implemented yet."),
+                "Odyssey auto task expects the game to already be inside the Odyssey flow. Main-menu entry is not implemented yet.",
+                messageKey: "Error.AutoTask.Odyssey.MustStartInsideOdyssey"),
             _ => AutoTaskDecision.Wait(
                 $"Waiting for a recognizable Odyssey UI state. Current state: {snapshot.State}.",
                 DefaultWaitDelayMs)
@@ -81,7 +82,9 @@ public sealed class OdysseyAutoTaskStrategy : IAutoTaskStrategy
         if (!TryGetCurrentScriptPath(state, out var scriptPath, out var stageIndex, out var scriptCount))
         {
             return AutoTaskDecision.Fail(
-                $"Entered Odyssey stage {stageIndex + 1}, but only {scriptCount} script(s) are configured. Add more script IDs and retry.");
+                $"Entered Odyssey stage {stageIndex + 1}, but only {scriptCount} script(s) are configured. Add more script IDs and retry.",
+                messageKey: "Error.AutoTask.Odyssey.InsufficientScripts",
+                messageArguments: [stageIndex + 1, scriptCount]);
         }
 
         SetScriptRunState(state, OdysseyAutoTaskScriptRunState.Running);

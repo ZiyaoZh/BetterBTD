@@ -51,6 +51,18 @@ namespace BetterBTD
             }
         }
 
+        public void NavigateToStartPage()
+        {
+            RootNavigation.Navigate(typeof(Views.Pages.StartPageView));
+            _ = Activate();
+        }
+
+        public void NavigateToSettingsPage()
+        {
+            RootNavigation.Navigate(typeof(Views.Pages.SettingsPageView));
+            _ = Activate();
+        }
+
         public void NavigateToScriptEditor(string scriptFilePath)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(scriptFilePath);

@@ -252,7 +252,11 @@ public sealed class StartPageViewModel : ObservableObject
         catch (Exception ex)
         {
             var message = ex.GetBaseException().Message;
-            ShowErrorDialog(_localizationService.T("Start.DesktopCloneStartFailed"), message);
+            ShowExceptionDialog(
+                _localizationService.T("Start.DesktopCloneStartFailed"),
+                ex,
+                "Error.ChildSession.OperationFailed.Message",
+                "Error.ChildSession.OperationFailed.Guidance");
             _childSessionService.ShowDiagnosticsWindow(Application.Current?.MainWindow, message);
         }
     }
@@ -286,7 +290,11 @@ public sealed class StartPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowErrorDialog(_localizationService.T("Start.DesktopCloneLogoffFailed"), ex.GetBaseException().Message);
+            ShowExceptionDialog(
+                _localizationService.T("Start.DesktopCloneLogoffFailed"),
+                ex,
+                "Error.ChildSession.OperationFailed.Message",
+                "Error.ChildSession.OperationFailed.Guidance");
         }
     }
 
@@ -303,7 +311,10 @@ public sealed class StartPageViewModel : ObservableObject
                 LinkedStartWindowPollInterval);
             if (!launchResult.Success)
             {
-                ShowErrorDialog("启动游戏失败", launchResult.Message);
+                ShowErrorDialog(
+                    _localizationService.T("Start.Dialog.LaunchGameFailed.Title"),
+                    launchResult.Message,
+                    _localizationService.T("Start.Dialog.LaunchGameFailed.Guidance"));
                 return;
             }
         }
@@ -318,7 +329,12 @@ public sealed class StartPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowErrorDialog("启动截图器失败", ex.Message);
+            ShowExceptionDialog(
+                _localizationService.T("Start.Dialog.StartCaptureFailed.Title"),
+                ex,
+                "Error.Capture.StartFailed.Message",
+                "Error.Capture.StartFailed.Guidance",
+                allowPickWindowAction: true);
             return;
         }
 
@@ -356,7 +372,11 @@ public sealed class StartPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowErrorDialog("测试图像捕获失败", ex.Message);
+            ShowExceptionDialog(
+                _localizationService.T("Start.Dialog.CaptureTestFailed.Title"),
+                ex,
+                "Error.Capture.StartFailed.Message",
+                "Error.Capture.StartFailed.Guidance");
         }
     }
 
@@ -382,7 +402,11 @@ public sealed class StartPageViewModel : ObservableObject
         catch (Exception ex)
         {
             _maskWindowService.Stop();
-            ShowErrorDialog("启动截图器失败", ex.Message);
+            ShowExceptionDialog(
+                _localizationService.T("Start.Dialog.StartCaptureFailed.Title"),
+                ex,
+                "Error.Capture.StartFailed.Message",
+                "Error.Capture.StartFailed.Guidance");
         }
     }
 
@@ -438,7 +462,12 @@ public sealed class StartPageViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            ShowErrorDialog("重启截图器失败", ex.Message);
+            ShowExceptionDialog(
+                _localizationService.T("Start.Dialog.RestartCaptureFailed.Title"),
+                ex,
+                "Error.Capture.StartFailed.Message",
+                "Error.Capture.StartFailed.Guidance",
+                allowPickWindowAction: true);
         }
     }
 
@@ -496,19 +525,61 @@ public sealed class StartPageViewModel : ObservableObject
     {
         var windowTitle = _gameCaptureService.TargetWindowTitle;
         var message = string.IsNullOrWhiteSpace(windowTitle)
-            ? "未找到目标窗口。请先启动游戏，或使用“手动选择窗口”指定捕获对象。"
-            : $"未找到目标窗口“{windowTitle}”。请先启动游戏，或使用“手动选择窗口”指定捕获对象。";
-        ShowErrorDialog("未找到目标窗口", message);
+            ? _localizationService.T("Start.Dialog.TargetWindowNotFound.Message")
+            : string.Format(
+                _localizationService.T("Start.Dialog.TargetWindowNotFoundNamed.Message"),
+                windowTitle);
+        var result = _appDialogService.Show(new AppDialogRequest
+        {
+            Title = _localizationService.T("Start.Dialog.TargetWindowNotFound.Title"),
+            Message = message,
+            Guidance = _localizationService.T("Start.Dialog.TargetWindowNotFound.Guidance"),
+            Severity = AppDialogSeverity.Warning,
+            PrimaryButtonText = _localizationService.T("Dialog.Action.PickWindow"),
+            CloseButtonText = _localizationService.T("Dialog.Close")
+        });
+
+        if (result == AppDialogResult.Primary)
+        {
+            ManualPickWindow();
+        }
     }
 
-    private void ShowErrorDialog(string title, string message)
+    private void ShowErrorDialog(string title, string message, string? guidance = null, string? technicalDetails = null)
     {
         _ = _appDialogService.Show(new AppDialogRequest
         {
             Title = title,
             Message = message,
-            PrimaryButtonText = "确定"
+            Guidance = guidance,
+            TechnicalDetails = technicalDetails,
+            Severity = AppDialogSeverity.Error,
+            PrimaryButtonText = _localizationService.T("Dialog.Ok")
         });
+    }
+
+    private void ShowExceptionDialog(
+        string title,
+        Exception exception,
+        string fallbackMessageKey,
+        string fallbackGuidanceKey,
+        bool allowPickWindowAction = false)
+    {
+        var error = UserFacingErrorService.Instance.TranslateException(
+            exception,
+            fallbackMessageKey,
+            fallbackGuidanceKey);
+        var enableAction = allowPickWindowAction && error.SuggestedAction == ErrorDialogActionKind.ManualPickWindow;
+        var result = _appDialogService.Show(
+            UserFacingErrorService.Instance.BuildDialogRequest(
+                title,
+                error,
+                allowSuggestedAction: enableAction));
+
+        if (enableAction && result == AppDialogResult.Primary)
+        {
+            ManualPickWindow();
+        }
     }
 
     private static Window? GetActiveWindow()

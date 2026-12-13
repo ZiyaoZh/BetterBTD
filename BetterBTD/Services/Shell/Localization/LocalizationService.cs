@@ -40,24 +40,45 @@ public sealed partial class LocalizationService
 
     public string T(string key)
     {
+        return TryGet(key, out var text) ? text : key;
+    }
+
+    public bool TryGet(string key, out string text)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+        {
+            text = string.Empty;
+            return false;
+        }
+
         if (key.StartsWith("Settings.", StringComparison.OrdinalIgnoreCase))
         {
-            return _languageCode.Equals("zh-CN", StringComparison.OrdinalIgnoreCase)
+            text = _languageCode.Equals("zh-CN", StringComparison.OrdinalIgnoreCase)
                 ? GetZhSettingsText(key)
                 : GetEnSettingsText(key);
+            return !string.Equals(text, key, StringComparison.Ordinal);
         }
 
         if (_resources.TryGetValue(_languageCode, out var languageMap) && languageMap.TryGetValue(key, out var localizedText))
         {
-            return localizedText;
+            text = localizedText;
+            return true;
         }
 
         if (_resources["en-US"].TryGetValue(key, out var fallbackText))
         {
-            return fallbackText;
+            text = fallbackText;
+            return true;
         }
 
-        return key;
+        text = string.Empty;
+        return false;
+    }
+
+    internal IReadOnlyDictionary<string, string> GetResourceMap(string languageCode)
+    {
+        var normalized = NormalizeLanguageCode(languageCode);
+        return _resources[normalized];
     }
 
     private static string NormalizeLanguageCode(string? languageCode)

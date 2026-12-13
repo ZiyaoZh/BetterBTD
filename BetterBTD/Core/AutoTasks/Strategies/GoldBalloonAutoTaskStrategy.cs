@@ -86,7 +86,9 @@ public sealed class GoldBalloonAutoTaskStrategy : IAutoTaskStrategy
     {
         if (!state.TryGetProperty<GoldBalloonAutoTaskScriptContext>(GoldBalloonAutoTaskStateKeys.ResolvedScriptContext, out var context))
         {
-            return AutoTaskDecision.Fail("Gold balloon script metadata was not loaded before entering the stage.");
+            return AutoTaskDecision.Fail(
+                "Gold balloon script metadata was not loaded before entering the stage.",
+                messageKey: "Error.AutoTask.GoldBalloon.MetadataMissing");
         }
 
         var runState = GetScriptRunState(state);
@@ -132,7 +134,9 @@ public sealed class GoldBalloonAutoTaskStrategy : IAutoTaskStrategy
             return AutoTaskDecision.Fail(
                 string.IsNullOrWhiteSpace(resolution.Message)
                     ? $"Gold balloon script binding for '{map}' is not configured."
-                    : resolution.Message);
+                    : resolution.Message,
+                messageKey: "Error.AutoTask.GoldBalloon.ScriptNotBound",
+                messageArguments: [map.ToString()]);
         }
 
         var scriptDocument = _scriptDocumentService.LoadCompatible(resolution.FilePath).Document;

@@ -23,7 +23,7 @@
 
         <ui:TitleBar x:Name="DialogTitleBar" Grid.Row="0">
             <ui:TitleBar.Icon>
-                <ui:SymbolIcon Symbol="Info24" />
+                <ui:SymbolIcon x:Name="DialogSeverityIcon" Symbol="Info24" />
             </ui:TitleBar.Icon>
         </ui:TitleBar>
 
@@ -31,11 +31,34 @@
                         Margin="24,16,24,0"
                         Style="{StaticResource AppCardControlStyle}">
             <ScrollViewer VerticalScrollBarVisibility="Auto"
-                          MaxHeight="420">
+                          MaxHeight="480">
                 <StackPanel>
                     <TextBlock x:Name="MessageTextBlock"
                                Style="{StaticResource CardTitleTextStyle}"
                                TextWrapping="Wrap" />
+
+                    <Border x:Name="GuidanceBorder"
+                            Margin="0,14,0,0"
+                            Padding="12,10"
+                            CornerRadius="6"
+                            Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                            BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}"
+                            BorderThickness="1"
+                            Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="GuidanceTitleTextBlock"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                       TextWrapping="Wrap" />
+                            <TextBlock x:Name="GuidanceTextBlock"
+                                       Margin="0,6,0,0"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       LineHeight="20"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
                     <TextBlock x:Name="SelectableTextLabelBlock"
                                Margin="0,16,0,6"
                                Style="{StaticResource CardDescriptionTextStyle}" />
@@ -43,6 +66,26 @@
                              IsReadOnly="True"
                              TextWrapping="Wrap"
                              VerticalScrollBarVisibility="Auto" />
+
+                    <Expander x:Name="TechnicalDetailsExpander"
+                              Margin="0,14,0,0"
+                              IsExpanded="False"
+                              Visibility="Collapsed">
+                        <StackPanel Margin="0,8,0,0">
+                            <TextBox x:Name="TechnicalDetailsTextBox"
+                                     MaxHeight="160"
+                                     FontFamily="Consolas"
+                                     FontSize="12"
+                                     IsReadOnly="True"
+                                     TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto" />
+                            <ui:Button x:Name="CopyTechnicalDetailsButton"
+                                       Margin="0,8,0,0"
+                                       HorizontalAlignment="Right"
+                                       Appearance="Secondary"
+                                       Click="CopyTechnicalDetailsButton_OnClick" />
+                        </StackPanel>
+                    </Expander>
                 </StackPanel>
             </ScrollViewer>
         </ui:CardControl>
