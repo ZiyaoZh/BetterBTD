@@ -1,5 +1,6 @@
 using System.Text.Json;
 using BetterBTD.Services.Diagnostics;
+using BetterBTD.Core.AutoTasks;
 using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Models.ScriptExecution;
 using BetterBTD.Models.AutoTasks;
@@ -187,6 +188,74 @@ public sealed class GameStageStateService : IGameStageStateService
                 SourceFrameSequence = info.Sequence,
                 CapturedAt = info.CapturedAt
             });
+    }
+
+    public Task<AutoTaskPauseSettingsSnapshot?> GetPauseSettingsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var debug = ExecutionObservationScope.Current;
+        var vision = CaptureVisionSession.Shared.ReadLatest(out var info);
+        var snapshot = FromPauseVision(vision, info.Sequence, info.CapturedAt);
+        if (snapshot is null)
+        {
+            debug?.Describe(vision is null
+                ? "pauseSettings=none vision=null"
+                : $"pauseSettings=none {vision.Status} page={vision.PageId} popup={vision.PopupId}");
+            return Task.FromResult<AutoTaskPauseSettingsSnapshot?>(null);
+        }
+
+        debug?.Describe(
+            $"pauseSettings dragAndDrop={snapshot.DragAndDropSelected} autoStart={snapshot.AutoStartEnabled} " +
+            $"disableFineTuning={snapshot.DisableFineTuningEnabled} gameHints={snapshot.GameHintsEnabled} seq={info.Sequence}");
+        return Task.FromResult<AutoTaskPauseSettingsSnapshot?>(snapshot);
+    }
+
+    internal static AutoTaskPauseSettingsSnapshot? FromPauseVision(
+        VisionSnapshot? vision,
+        long sequence,
+        DateTimeOffset capturedAt)
+    {
+        if (vision is null || vision.Status != "recognized" ||
+            vision.PageId != "pause" || vision.PopupId is not null)
+        {
+            return null;
+        }
+
+        VisionControl? FindControl(string id) => vision.Controls.FirstOrDefault(control =>
+            control.Id == id && control.Bounds.Width > 0 && control.Bounds.Height > 0);
+
+        static bool? ReadBool(VisionControl? control) => control?.Value.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => null
+        };
+
+        static WpfPoint? ReadCenter(VisionControl? control) => control is null
+            ? null
+            : new WpfPoint(control.Bounds.X + control.Bounds.Width / 2d, control.Bounds.Y + control.Bounds.Height / 2d);
+
+        var dragAndDrop = FindControl("dragAndDrop");
+        var autoStart = FindControl("autoStart");
+        var disableFineTuning = FindControl("disableFineTuning");
+        var gameHints = FindControl("gameHints");
+        var resume = FindControl("resume");
+
+        return new AutoTaskPauseSettingsSnapshot
+        {
+            DragAndDropSelected = ReadBool(dragAndDrop),
+            DragAndDropCoordinate = ReadCenter(dragAndDrop),
+            AutoStartEnabled = ReadBool(autoStart),
+            AutoStartCoordinate = ReadCenter(autoStart),
+            DisableFineTuningEnabled = ReadBool(disableFineTuning),
+            DisableFineTuningCoordinate = ReadCenter(disableFineTuning),
+            GameHintsEnabled = ReadBool(gameHints),
+            GameHintsCoordinate = ReadCenter(gameHints),
+            ResumeCoordinate = ReadCenter(resume),
+            SourceFrameSequence = sequence,
+            CapturedAt = capturedAt
+        };
     }
 
     public Task<ScriptFreeplayUiSnapshot?> GetFreeplayUiAsync(

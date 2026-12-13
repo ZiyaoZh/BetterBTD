@@ -44,5 +44,7 @@ public sealed class AppConfiguration
 
     public int AutoTaskStuckUiTimeoutSeconds { get; set; } = 10;
 
+    public bool AutoTaskPreScriptSettingsCheckEnabled { get; set; } = true;
+
     public KeyBindingsConfig KeyBindings { get; set; } = new();
 }

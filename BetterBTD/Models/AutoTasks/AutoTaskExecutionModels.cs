@@ -326,6 +326,8 @@ public sealed class AutoTaskExecutionOptions
 
     public TimeSpan StuckUiTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
+    public bool EnablePreScriptSettingsCheck { get; init; } = true;
+
     public AutoTaskRuntimeServices? RuntimeServices { get; init; }
 }
 

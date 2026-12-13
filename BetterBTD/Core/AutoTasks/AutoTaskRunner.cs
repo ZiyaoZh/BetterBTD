@@ -14,6 +14,7 @@ public sealed class AutoTaskRunner
 {
     private static readonly TimeSpan BattleStabilityDuration = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan MaximumBattleObservationGap = TimeSpan.FromMilliseconds(500);
+    private static readonly TimeSpan PreScriptRestoreObservationTimeout = TimeSpan.FromSeconds(3);
     private readonly IAutoTaskStrategyRegistry _strategyRegistry;
     private readonly AutoTaskRuntimeServices _defaultRuntimeServices;
     private readonly AutoTaskRuntimeScriptPreviewService _scriptPreviewService;
@@ -135,6 +136,7 @@ public sealed class AutoTaskRunner
         var lastNavigationSequence = navigationObservation?.LatestObservation?.Sequence ?? 0;
         var handlesSharedActivityResults = GameUiActionExecutor.SupportsStageNavigation(request.Kind);
         var handlingPopupRewardChain = false;
+        var hasCompletedPreScriptSettingsCheck = false;
         (ScriptExecutionResult Result, AutoTaskScriptQuery Query, int StartStepIndex, long FrameSequence)? interruptedScript = null;
         DateTimeOffset? battleStableSince = null;
         DateTimeOffset previousBattleFrameAt = default;
@@ -432,6 +434,83 @@ public sealed class AutoTaskRunner
                                 scriptPreview.DisplayName,
                                 scriptPreview.Steps,
                                 "Resolved auto-task script.");
+                        }
+
+                        if (options.EnablePreScriptSettingsCheck &&
+                            !hasCompletedPreScriptSettingsCheck &&
+                            resumeScript is null &&
+                            runtimeServices.PreScriptSettingsChecker is { } preScriptSettingsChecker)
+                        {
+                            ExecutionObservationScope.Current?.Reset("PreScriptSettingsCheck");
+                            await session
+                                .ReachCheckpointAsync(
+                                    "PreScriptSettingsCheck",
+                                    AutoTaskActivityKind.Preparing,
+                                    "Checking game settings before first script execution.",
+                                    null,
+                                    cancellationToken)
+                                .ConfigureAwait(false);
+
+                            var checkResult = await preScriptSettingsChecker
+                                .EnsureRequiredSettingsAsync(session, cancellationToken)
+                                .ConfigureAwait(false);
+
+                            if (!checkResult.Succeeded)
+                            {
+                                return BuildFailedResult(
+                                    session,
+                                    state,
+                                    string.IsNullOrWhiteSpace(checkResult.Checkpoint)
+                                        ? "PreScriptSettingsCheck"
+                                        : checkResult.Checkpoint,
+                                    string.IsNullOrWhiteSpace(checkResult.Message)
+                                        ? "Pre-script game settings check failed."
+                                        : checkResult.Message,
+                                    attempt: checkResult.Attempt);
+                            }
+
+                            hasCompletedPreScriptSettingsCheck = true;
+                            stuckUiTracker?.Reset();
+                            battleStableSince = null;
+
+                            if (navigationObservation is not null &&
+                                navigationObservation.LatestObservation is { } latestAfterCheck &&
+                                latestAfterCheck.Sequence > lastNavigationSequence)
+                            {
+                                if (latestAfterCheck.Snapshot.State == GameUiStateId.InLevel)
+                                {
+                                    lastNavigationSequence = latestAfterCheck.Sequence;
+                                    state.RecordUiSnapshot(latestAfterCheck.Snapshot);
+                                    session.UpdateUiSnapshot(latestAfterCheck.Snapshot, checkResult.Message);
+                                }
+                                else
+                                {
+                                    using var restoreTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                                    restoreTimeoutCts.CancelAfter(PreScriptRestoreObservationTimeout);
+                                    try
+                                    {
+                                        while (true)
+                                        {
+                                            var restoredSnapshot = await ObserveNextUiSnapshotAsync(restoreTimeoutCts.Token)
+                                                .ConfigureAwait(false);
+                                            state.RecordUiSnapshot(restoredSnapshot);
+                                            session.UpdateUiSnapshot(restoredSnapshot, $"Waiting for battle UI after pre-script settings check ('{restoredSnapshot.State}').");
+                                            if (restoredSnapshot.State == GameUiStateId.InLevel)
+                                            {
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+                                    {
+                                        return BuildFailedResult(
+                                            session,
+                                            state,
+                                            "PreScriptCheckRestoreBattle",
+                                            "Timed out waiting for navigation observation to return to battle UI after pre-script settings check.");
+                                    }
+                                }
+                            }
                         }
 
                         var scriptExecutionOptions = new ScriptExecutionOptions

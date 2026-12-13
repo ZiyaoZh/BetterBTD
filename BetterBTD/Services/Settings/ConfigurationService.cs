@@ -75,6 +75,7 @@ public sealed class ConfigurationService
             configuration.AutoTaskMaxConsecutiveNavigationFailures);
         Current.AutoTaskStuckUiTimeoutSeconds = NormalizeAutoTaskStuckTimeoutSeconds(
             configuration.AutoTaskStuckUiTimeoutSeconds);
+        Current.AutoTaskPreScriptSettingsCheckEnabled = configuration.AutoTaskPreScriptSettingsCheckEnabled;
         Current.KeyBindings = configuration.KeyBindings ?? Current.KeyBindings;
         Current.KeyBindings ??= new BetterBTD.Core.Config.KeyBindingsConfig();
 
@@ -112,6 +113,7 @@ public sealed class ConfigurationService
                 Current.AutoTaskMaxConsecutiveNavigationFailures),
             StuckUiTimeout = TimeSpan.FromSeconds(NormalizeAutoTaskStuckTimeoutSeconds(
                 Current.AutoTaskStuckUiTimeoutSeconds)),
+            EnablePreScriptSettingsCheck = Current.AutoTaskPreScriptSettingsCheckEnabled,
         };
     }
 

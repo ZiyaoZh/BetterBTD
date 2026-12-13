@@ -80,6 +80,13 @@ public interface IAutoTaskStrategyRegistry
     IAutoTaskStrategy GetRequiredStrategy(AutoTaskKind kind);
 }
 
+public interface IAutoTaskPreScriptSettingsChecker
+{
+    Task<AutoTaskPreScriptCheckResult> EnsureRequiredSettingsAsync(
+        AutoTaskExecutionSession session,
+        CancellationToken cancellationToken = default);
+}
+
 public sealed class AutoTaskRuntimeServices
 {
     public required IGameUiStateService GameUiState { get; init; }
@@ -96,4 +103,6 @@ public sealed class AutoTaskRuntimeServices
     public required IAutoTaskScriptExecutor ScriptExecutor { get; init; }
 
     public IScriptTaskFlowWorker? ScriptWorker { get; init; }
+
+    public IAutoTaskPreScriptSettingsChecker? PreScriptSettingsChecker { get; init; }
 }

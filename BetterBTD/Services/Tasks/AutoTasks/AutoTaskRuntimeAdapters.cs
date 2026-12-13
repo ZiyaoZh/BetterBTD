@@ -1,9 +1,14 @@
 using System.IO;
+using BetterBTD.Core.AutoTasks;
 using BetterBTD.Core.AutoTasks.Runtime;
+using BetterBTD.Core.Config;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.MyScripts;
 using BetterBTD.Core.ScriptExecution;
 using BetterBTD.Models.ScriptExecution;
+using BetterBTD.Services.Tasks.CaptureAnalysis;
+using BetterBTD.Services.Tasks.Input;
+using WpfPoint = System.Windows.Point;
 
 namespace BetterBTD.Services.Tasks.AutoTasks;
 
@@ -164,6 +169,49 @@ public sealed class ScriptTaskFlowAutoTaskScriptExecutorAdapter : IAutoTaskScrip
     }
 }
 
+public sealed class GameStageAutoTaskPauseSettingsRuntime : IAutoTaskPauseSettingsRuntime
+{
+    private readonly GameStageStateService _gameStageStateService;
+    private readonly ScriptInputSimulationService _inputSimulationService;
+
+    private GameStageAutoTaskPauseSettingsRuntime()
+        : this(GameStageStateService.Instance, ScriptInputSimulationService.Instance)
+    {
+    }
+
+    internal GameStageAutoTaskPauseSettingsRuntime(
+        GameStageStateService gameStageStateService,
+        ScriptInputSimulationService inputSimulationService)
+    {
+        _gameStageStateService = gameStageStateService ?? throw new ArgumentNullException(nameof(gameStageStateService));
+        _inputSimulationService = inputSimulationService ?? throw new ArgumentNullException(nameof(inputSimulationService));
+    }
+
+    public static GameStageAutoTaskPauseSettingsRuntime Instance { get; } = new();
+
+    public Task<AutoTaskPauseSettingsSnapshot?> ReadPauseSettingsAsync(CancellationToken cancellationToken = default)
+    {
+        return _gameStageStateService.GetPauseSettingsAsync(cancellationToken);
+    }
+
+    public Task<bool?> GetIsInLevelAsync(CancellationToken cancellationToken = default)
+    {
+        return _gameStageStateService.GetIsInLevelAsync(cancellationToken);
+    }
+
+    public void PressEscape()
+    {
+        _inputSimulationService.PrepareTargetWindowForInput();
+        _inputSimulationService.PressKey(KeyId.Escape);
+    }
+
+    public void ClickScriptCoordinate(WpfPoint coordinate)
+    {
+        _inputSimulationService.PrepareTargetWindowForInput();
+        _inputSimulationService.ClickMouseAtScriptCoordinate(coordinate);
+    }
+}
+
 public static class AutoTaskRuntimeServiceFactory
 {
     public static AutoTaskRuntimeServices CreateDefault()
@@ -176,7 +224,8 @@ public static class AutoTaskRuntimeServiceFactory
             FailureArtifactWriter = AutoTaskFailureArtifactService.Instance,
             ScriptResolver = ManagedAutoTaskScriptResolver.Instance,
             ScriptExecutor = ScriptTaskFlowAutoTaskScriptExecutorAdapter.Instance,
-            ScriptWorker = ScriptTaskFlowWorker.Instance
+            ScriptWorker = ScriptTaskFlowWorker.Instance,
+            PreScriptSettingsChecker = new AutoTaskPreScriptSettingsChecker(GameStageAutoTaskPauseSettingsRuntime.Instance)
         };
     }
 }

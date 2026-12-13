@@ -43,6 +43,7 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
     private string _updateStatusText = string.Empty;
     private int _autoTaskMaxConsecutiveNavigationFailures;
     private int _autoTaskStuckUiTimeoutSeconds;
+    private bool _autoTaskPreScriptSettingsCheckEnabled;
 
     public SettingsPageViewModel()
         : this(
@@ -318,6 +319,8 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
     public string AutoTaskNavigationFailureLimitSubtitle => _localizationService.T("Settings.AutoTasks.NavigationFailureLimit.Subtitle");
     public string AutoTaskStuckTimeoutTitle => _localizationService.T("Settings.AutoTasks.StuckTimeout.Title");
     public string AutoTaskStuckTimeoutSubtitle => _localizationService.T("Settings.AutoTasks.StuckTimeout.Subtitle");
+    public string AutoTaskPreScriptCheckTitle => _localizationService.T("Settings.AutoTasks.PreScriptCheck.Title");
+    public string AutoTaskPreScriptCheckSubtitle => _localizationService.T("Settings.AutoTasks.PreScriptCheck.Subtitle");
 
     public int AutoTaskMaxConsecutiveNavigationFailures
     {
@@ -347,6 +350,18 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
             }
 
             if (SetProperty(ref _autoTaskStuckUiTimeoutSeconds, value))
+            {
+                SaveCurrentConfiguration();
+            }
+        }
+    }
+
+    public bool AutoTaskPreScriptSettingsCheckEnabled
+    {
+        get => _autoTaskPreScriptSettingsCheckEnabled;
+        set
+        {
+            if (CanEditSharedSettings && SetProperty(ref _autoTaskPreScriptSettingsCheckEnabled, value))
             {
                 SaveCurrentConfiguration();
             }
@@ -480,6 +495,7 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
             ScriptExecutionCommonOperationIntervalMs = current.ScriptExecutionCommonOperationIntervalMs,
             AutoTaskMaxConsecutiveNavigationFailures = AutoTaskMaxConsecutiveNavigationFailures,
             AutoTaskStuckUiTimeoutSeconds = AutoTaskStuckUiTimeoutSeconds,
+            AutoTaskPreScriptSettingsCheckEnabled = AutoTaskPreScriptSettingsCheckEnabled,
             KeyBindings = current.KeyBindings
         });
     }
@@ -513,6 +529,7 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
         _gameStopHotkey = config.GameStopHotkey;
         _autoTaskMaxConsecutiveNavigationFailures = config.AutoTaskMaxConsecutiveNavigationFailures;
         _autoTaskStuckUiTimeoutSeconds = config.AutoTaskStuckUiTimeoutSeconds;
+        _autoTaskPreScriptSettingsCheckEnabled = config.AutoTaskPreScriptSettingsCheckEnabled;
     }
 
     private void RefreshOptionsAndSelections()
@@ -557,6 +574,8 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(AutoTaskNavigationFailureLimitSubtitle));
         OnPropertyChanged(nameof(AutoTaskStuckTimeoutTitle));
         OnPropertyChanged(nameof(AutoTaskStuckTimeoutSubtitle));
+        OnPropertyChanged(nameof(AutoTaskPreScriptCheckTitle));
+        OnPropertyChanged(nameof(AutoTaskPreScriptCheckSubtitle));
         OnPropertyChanged(nameof(UiLanguageTitle));
         OnPropertyChanged(nameof(UiLanguageSubtitle));
         OnPropertyChanged(nameof(ThemeTitle));
