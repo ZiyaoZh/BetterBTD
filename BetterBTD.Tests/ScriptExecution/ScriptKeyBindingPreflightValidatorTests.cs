@@ -2,6 +2,7 @@ using BetterBTD.Core.Config;
 using BetterBTD.Core.ScriptExecution;
 using BetterBTD.Models.ScriptEditor;
 using BetterBTD.Models.ScriptExecution;
+using BetterBTD.Services;
 
 namespace BetterBTD.Tests.ScriptExecution;
 
@@ -65,6 +66,42 @@ public sealed class ScriptKeyBindingPreflightValidatorTests
             .Select(issue => issue.ConfigPropertyPath);
 
         Assert.Equal(["General.Hero", "HeroInventory.Inventory3"], paths);
+    }
+
+    [Fact]
+    public void Validate_BloonscrapperPlacement_RequiresConfiguredHotkeyAndResolvesWhenSet()
+    {
+        var keyBindings = new KeyBindingsConfig();
+        Assert.Equal(KeyId.None, keyBindings.TowerPlacement.Bloonscrapper.Key);
+
+        var taskFlow = CreateTaskFlow(
+            Instruction(ScriptCommandType.PlaceMonkey, selectedMonkeyTower: "Tower:Bloonscrapper"));
+
+        var issues = ScriptKeyBindingPreflightValidator.Validate(taskFlow, keyBindings);
+        var issue = Assert.Single(issues);
+        Assert.Equal("TowerPlacement.Bloonscrapper", issue.ConfigPropertyPath);
+        Assert.Equal("Settings.KeyBindings.Item.Bloonscrapper", issue.LocalizationKey);
+
+        keyBindings.TowerPlacement.Bloonscrapper.Key = KeyId.P;
+        Assert.Empty(ScriptKeyBindingPreflightValidator.Validate(taskFlow, keyBindings));
+
+        var currentTowerBindings = ConfigurationService.Instance.Current.KeyBindings.TowerPlacement;
+        var originalBinding = new HotkeyBinding
+        {
+            Modifiers = currentTowerBindings.Bloonscrapper.Modifiers,
+            Key = currentTowerBindings.Bloonscrapper.Key
+        };
+
+        try
+        {
+            currentTowerBindings.Bloonscrapper = new HotkeyBinding { Key = KeyId.P };
+            var resolved = ScriptExecutionKeyBindingResolver.ResolvePlacementHotkey("Tower:Bloonscrapper");
+            Assert.Equal(KeyId.P, resolved.Key);
+        }
+        finally
+        {
+            currentTowerBindings.Bloonscrapper = originalBinding;
+        }
     }
 
     private static ScriptInstructionDocument Instruction(

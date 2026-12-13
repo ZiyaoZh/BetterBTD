@@ -103,6 +103,7 @@ public sealed partial class TowerPlacementBindings : ObservableObject
     [ObservableProperty] private HotkeyBinding _monkeyVillage = new() { Key = KeyId.K };
     [ObservableProperty] private HotkeyBinding _engineerMonkey = new() { Key = KeyId.L };
     [ObservableProperty] private HotkeyBinding _beastHandler = new() { Key = KeyId.I };
+    [ObservableProperty] private HotkeyBinding _bloonscrapper = new() { Key = KeyId.None };
 }
 
 [Serializable]

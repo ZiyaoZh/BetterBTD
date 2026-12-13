@@ -38,5 +38,6 @@ public enum MonkeyTowerType
     SpikeFactory,
     MonkeyVillage,
     EngineerMonkey,
-    BeastHandler
+    BeastHandler,
+    Bloonscrapper
 }

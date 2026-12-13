@@ -44,6 +44,7 @@ public sealed partial class LocalizationService
         ["GameElements.MonkeyTower.MonkeyVillage"] = "猴村",
         ["GameElements.MonkeyTower.EngineerMonkey"] = "工程师猴",
         ["GameElements.MonkeyTower.BeastHandler"] = "驯兽大师",
+        ["GameElements.MonkeyTower.Bloonscrapper"] = "猴子拆解者",
 
         ["GameElements.Hero.Quincy"] = "昆西",
         ["GameElements.Hero.Gwendolin"] = "格温多琳",
@@ -241,6 +242,7 @@ public sealed partial class LocalizationService
         ["GameElements.MonkeyTower.MonkeyVillage"] = "Monkey Village",
         ["GameElements.MonkeyTower.EngineerMonkey"] = "Engineer Monkey",
         ["GameElements.MonkeyTower.BeastHandler"] = "Beast Handler",
+        ["GameElements.MonkeyTower.Bloonscrapper"] = "Bloonscrapper",
         ["GameElements.Hero.Quincy"] = "Quincy",
         ["GameElements.Hero.Gwendolin"] = "Gwendolin",
         ["GameElements.Hero.StrikerJones"] = "Striker Jones",

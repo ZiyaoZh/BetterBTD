@@ -46,7 +46,8 @@ public static class GameElementCatalog
         new(MonkeyTowerType.SpikeFactory, MonkeyTowerCategory.Support, "GameElements.MonkeyTower.SpikeFactory"),
         new(MonkeyTowerType.MonkeyVillage, MonkeyTowerCategory.Support, "GameElements.MonkeyTower.MonkeyVillage"),
         new(MonkeyTowerType.EngineerMonkey, MonkeyTowerCategory.Support, "GameElements.MonkeyTower.EngineerMonkey"),
-        new(MonkeyTowerType.BeastHandler, MonkeyTowerCategory.Support, "GameElements.MonkeyTower.BeastHandler")
+        new(MonkeyTowerType.BeastHandler, MonkeyTowerCategory.Support, "GameElements.MonkeyTower.BeastHandler"),
+        new(MonkeyTowerType.Bloonscrapper, MonkeyTowerCategory.Support, "GameElements.MonkeyTower.Bloonscrapper")
     ];
 
     public static IReadOnlyList<HeroDefinition> Heroes { get; } =

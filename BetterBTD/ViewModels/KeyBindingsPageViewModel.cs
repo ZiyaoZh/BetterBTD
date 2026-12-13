@@ -139,6 +139,7 @@ public class KeyBindingsSettingsPageViewModel : ObservableObject, IDisposable
         group.Children.Add(CreateLeaf(_localizationService.T("Settings.KeyBindings.Item.MonkeyVillage"), $"{nameof(KeyBindingsConfig.TowerPlacement)}.{nameof(TowerPlacementBindings.MonkeyVillage)}", _config.TowerPlacement.MonkeyVillage));
         group.Children.Add(CreateLeaf(_localizationService.T("Settings.KeyBindings.Item.EngineerMonkey"), $"{nameof(KeyBindingsConfig.TowerPlacement)}.{nameof(TowerPlacementBindings.EngineerMonkey)}", _config.TowerPlacement.EngineerMonkey));
         group.Children.Add(CreateLeaf(_localizationService.T("Settings.KeyBindings.Item.BeastHandler"), $"{nameof(KeyBindingsConfig.TowerPlacement)}.{nameof(TowerPlacementBindings.BeastHandler)}", _config.TowerPlacement.BeastHandler));
+        group.Children.Add(CreateLeaf(_localizationService.T("Settings.KeyBindings.Item.Bloonscrapper"), $"{nameof(KeyBindingsConfig.TowerPlacement)}.{nameof(TowerPlacementBindings.Bloonscrapper)}", _config.TowerPlacement.Bloonscrapper));
         return group;
     }
 

@@ -48,6 +48,7 @@ public static class ScriptExecutionKeyBindingResolver
                     MonkeyTowerType.MonkeyVillage => keyBindings.TowerPlacement.MonkeyVillage,
                     MonkeyTowerType.EngineerMonkey => keyBindings.TowerPlacement.EngineerMonkey,
                     MonkeyTowerType.BeastHandler => keyBindings.TowerPlacement.BeastHandler,
+                    MonkeyTowerType.Bloonscrapper => keyBindings.TowerPlacement.Bloonscrapper,
                     _ => throw ScriptExecutionException.WithLocalization(
                         new InvalidOperationException($"Unsupported tower placement selection '{towerType}'."),
                         "Editor.Runtime.Error.UnsupportedTowerPlacement", towerType)
