@@ -246,6 +246,8 @@ public sealed class ScriptObstacleConfirmationSnapshot
 {
     public required Point ConfirmCoordinate { get; init; }
 
+    public bool CanClick { get; init; } = true;
+
     public long SourceFrameSequence { get; init; }
 
     public DateTimeOffset CapturedAt { get; init; } = DateTimeOffset.UtcNow;

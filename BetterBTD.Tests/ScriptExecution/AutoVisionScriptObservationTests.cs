@@ -66,6 +66,30 @@ public sealed class AutoVisionScriptObservationTests
         Assert.Null(stage.Round);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ObstacleConfirmationProjectsBoundsCenterAndClickability(bool canClick)
+    {
+        var confirm = new VisionControl(
+            "confirm",
+            null,
+            new Rectangle(891, 607, 100, 100),
+            canClick ? "available" : "disabled",
+            canClick,
+            JsonSerializer.SerializeToElement<object?>(null));
+        var vision = new VisionSnapshot("recognized", "battle", "battle_map_confirm", [confirm]);
+
+        var snapshot = GameStageStateService.FromObstacleConfirmationVision(vision, sequence: 42, CapturedAt);
+
+        Assert.NotNull(snapshot);
+        Assert.Equal(941, snapshot.ConfirmCoordinate.X);
+        Assert.Equal(657, snapshot.ConfirmCoordinate.Y);
+        Assert.Equal(canClick, snapshot.CanClick);
+        Assert.Equal(42, snapshot.SourceFrameSequence);
+        Assert.Equal(CapturedAt, snapshot.CapturedAt);
+    }
+
     [Fact]
     public void DiagnosticLabelIncludesMapInstanceAndObservedProgress()
     {

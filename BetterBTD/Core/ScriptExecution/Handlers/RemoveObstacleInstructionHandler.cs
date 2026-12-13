@@ -7,9 +7,28 @@ namespace BetterBTD.Core.ScriptExecution.Handlers;
 public sealed class RemoveObstacleInstructionHandler : ScriptInstructionHandlerBase
 {
     private const int GoldPollIntervalMilliseconds = 100;
-    private const int ConfirmationTimeoutMilliseconds = 5000;
-    private const int ConfirmationPollIntervalMilliseconds = 100;
+    private const int DefaultConfirmationTimeoutMilliseconds = 5000;
+    private const int DefaultConfirmationPollIntervalMilliseconds = 100;
     private const int IndefiniteGoldTimeoutMilliseconds = int.MaxValue;
+
+    private readonly int _confirmationTimeoutMilliseconds;
+    private readonly int _confirmationPollIntervalMilliseconds;
+    private readonly TimeProvider _timeProvider;
+
+    public RemoveObstacleInstructionHandler()
+        : this(DefaultConfirmationTimeoutMilliseconds, DefaultConfirmationPollIntervalMilliseconds, TimeProvider.System)
+    {
+    }
+
+    internal RemoveObstacleInstructionHandler(
+        int confirmationTimeoutMilliseconds,
+        int confirmationPollIntervalMilliseconds,
+        TimeProvider? timeProvider = null)
+    {
+        _confirmationTimeoutMilliseconds = Math.Max(0, confirmationTimeoutMilliseconds);
+        _confirmationPollIntervalMilliseconds = Math.Max(10, confirmationPollIntervalMilliseconds);
+        _timeProvider = timeProvider ?? TimeProvider.System;
+    }
 
     public override ScriptCommandType CommandType => ScriptCommandType.RemoveObstacle;
 
@@ -58,6 +77,9 @@ public sealed class RemoveObstacleInstructionHandler : ScriptInstructionHandlerB
         ScriptExecutionOperations.ClickMouseAtScriptCoordinate(context, coordinate, cancellationToken);
 
         var confirmation = await WaitForConfirmationAsync(context, cancellationToken).ConfigureAwait(false);
+        confirmation = await WaitForClickableConfirmationAsync(context, confirmation, cancellationToken)
+            .ConfigureAwait(false);
+
         await ScriptExecutionOperations.CheckpointAsync(
             context,
             "RemoveObstacleConfirm",
@@ -70,15 +92,15 @@ public sealed class RemoveObstacleInstructionHandler : ScriptInstructionHandlerB
 
         await ScriptExecutionOperations.DelayAsync(
             context,
-            ConfirmationPollIntervalMilliseconds,
+            _confirmationPollIntervalMilliseconds,
             "RemoveObstacleConfirmSettle",
             cancellationToken).ConfigureAwait(false);
         await ScriptExecutionOperations.WaitUntilAsync(
             context,
             new ScriptWaitOptions
             {
-                TimeoutMilliseconds = ConfirmationTimeoutMilliseconds,
-                PollIntervalMilliseconds = ConfirmationPollIntervalMilliseconds,
+                TimeoutMilliseconds = _confirmationTimeoutMilliseconds,
+                PollIntervalMilliseconds = _confirmationPollIntervalMilliseconds,
                 Description = "obstacle confirmation dialog dismissed"
             },
             async token => await context.RuntimeServices.GameStageState
@@ -87,7 +109,7 @@ public sealed class RemoveObstacleInstructionHandler : ScriptInstructionHandlerB
             cancellationToken).ConfigureAwait(false);
     }
 
-    private static async Task<ScriptObstacleConfirmationSnapshot> WaitForConfirmationAsync(
+    private async Task<ScriptObstacleConfirmationSnapshot> WaitForConfirmationAsync(
         ScriptInstructionExecutionContext context,
         CancellationToken cancellationToken)
     {
@@ -96,8 +118,8 @@ public sealed class RemoveObstacleInstructionHandler : ScriptInstructionHandlerB
             context,
             new ScriptWaitOptions
             {
-                TimeoutMilliseconds = ConfirmationTimeoutMilliseconds,
-                PollIntervalMilliseconds = ConfirmationPollIntervalMilliseconds,
+                TimeoutMilliseconds = _confirmationTimeoutMilliseconds,
+                PollIntervalMilliseconds = _confirmationPollIntervalMilliseconds,
                 Description = "obstacle confirmation dialog"
             },
             async token =>
@@ -110,6 +132,66 @@ public sealed class RemoveObstacleInstructionHandler : ScriptInstructionHandlerB
             cancellationToken).ConfigureAwait(false);
 
         return confirmation ?? throw ScriptInstructionHandlerSupport.CreateExecutionException(
+            context,
+            "RemoveObstacleConfirm",
+            "Obstacle confirmation dialog could not be recognized.",
+            messageKey: "Editor.Runtime.Error.ObstacleConfirmationUnavailable");
+    }
+
+    private async Task<ScriptObstacleConfirmationSnapshot> WaitForClickableConfirmationAsync(
+        ScriptInstructionExecutionContext context,
+        ScriptObstacleConfirmationSnapshot initialConfirmation,
+        CancellationToken cancellationToken)
+    {
+        if (initialConfirmation.CanClick)
+        {
+            return initialConfirmation;
+        }
+
+        ScriptObstacleConfirmationSnapshot? clickableConfirmation = null;
+        DateTimeOffset? missingSince = null;
+
+        await ScriptExecutionOperations.WaitUntilAsync(
+            context,
+            new ScriptWaitOptions
+            {
+                TimeoutMilliseconds = IndefiniteGoldTimeoutMilliseconds,
+                PollIntervalMilliseconds = _confirmationPollIntervalMilliseconds,
+                Description = "obstacle confirmation button clickable"
+            },
+            async token =>
+            {
+                var current = await context.RuntimeServices.GameStageState
+                    .GetObstacleConfirmationAsync(token)
+                    .ConfigureAwait(false);
+                if (current is null)
+                {
+                    var now = _timeProvider.GetUtcNow();
+                    missingSince ??= now;
+                    if ((now - missingSince.Value).TotalMilliseconds >= _confirmationTimeoutMilliseconds)
+                    {
+                        throw ScriptInstructionHandlerSupport.CreateExecutionException(
+                            context,
+                            "RemoveObstacleConfirm",
+                            $"Obstacle confirmation dialog disappeared for {_confirmationTimeoutMilliseconds} ms while waiting for the confirm button to become clickable.",
+                            messageKey: "Editor.Runtime.Error.ObstacleConfirmationUnavailable");
+                    }
+
+                    return false;
+                }
+
+                missingSince = null;
+                if (!current.CanClick)
+                {
+                    return false;
+                }
+
+                clickableConfirmation = current;
+                return true;
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        return clickableConfirmation ?? throw ScriptInstructionHandlerSupport.CreateExecutionException(
             context,
             "RemoveObstacleConfirm",
             "Obstacle confirmation dialog could not be recognized.",

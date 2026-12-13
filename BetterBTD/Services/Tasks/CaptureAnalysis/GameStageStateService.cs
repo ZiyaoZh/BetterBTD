@@ -120,28 +120,46 @@ public sealed class GameStageStateService : IGameStageStateService
             return Task.FromResult<ScriptObstacleConfirmationSnapshot?>(null);
         }
 
-        // The confirmation button's visual state can be reported as unknown while
-        // the dialog is animating or when the capture color profile differs. The
-        // script command needs the dynamically detected check-button bounds; the
-        // game remains responsible for ignoring a genuinely disabled click.
-        var confirm = vision.Controls.FirstOrDefault(control =>
-            control.Id == "confirm" && control.Bounds.Width > 0 && control.Bounds.Height > 0);
-        if (confirm is null)
+        var snapshot = FromObstacleConfirmationVision(vision, info.Sequence, info.CapturedAt);
+        if (snapshot is null)
         {
             debug?.Describe($"obstacleConfirm=missingControl {vision.Status} page={vision.PageId} popup={vision.PopupId}");
             return Task.FromResult<ScriptObstacleConfirmationSnapshot?>(null);
         }
 
+        debug?.Describe($"obstacleConfirm=({snapshot.ConfirmCoordinate.X:0.##},{snapshot.ConfirmCoordinate.Y:0.##}) canClick={snapshot.CanClick} seq={info.Sequence}");
+        return Task.FromResult<ScriptObstacleConfirmationSnapshot?>(snapshot);
+    }
+
+    internal static ScriptObstacleConfirmationSnapshot? FromObstacleConfirmationVision(
+        VisionSnapshot? vision,
+        long sequence,
+        DateTimeOffset capturedAt)
+    {
+        if (vision is null || vision.Status != "recognized" ||
+            vision.PageId != "battle" || vision.PopupId != "battle_map_confirm")
+        {
+            return null;
+        }
+
+        // Preserve dialog visibility separately from button clickability so callers can
+        // distinguish an open-but-disabled confirmation dialog from a dismissed dialog.
+        var confirm = vision.Controls.FirstOrDefault(control =>
+            control.Id == "confirm" && control.Bounds.Width > 0 && control.Bounds.Height > 0);
+        if (confirm is null)
+        {
+            return null;
+        }
+
         var bounds = confirm.Bounds;
         var center = new WpfPoint(bounds.X + bounds.Width / 2d, bounds.Y + bounds.Height / 2d);
-        debug?.Describe($"obstacleConfirm=({center.X:0.##},{center.Y:0.##}) canClick={confirm.CanClick} seq={info.Sequence}");
-        return Task.FromResult<ScriptObstacleConfirmationSnapshot?>(
-            new ScriptObstacleConfirmationSnapshot
-            {
-                ConfirmCoordinate = center,
-                SourceFrameSequence = info.Sequence,
-                CapturedAt = info.CapturedAt
-            });
+        return new ScriptObstacleConfirmationSnapshot
+        {
+            ConfirmCoordinate = center,
+            CanClick = confirm.CanClick,
+            SourceFrameSequence = sequence,
+            CapturedAt = capturedAt
+        };
     }
 
     public Task<ScriptPauseAutoStartSnapshot?> GetPauseAutoStartAsync(
