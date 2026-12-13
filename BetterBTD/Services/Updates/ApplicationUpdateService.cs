@@ -102,13 +102,7 @@ public sealed class ApplicationUpdateService
             return message;
         }
 
-        var dialogResult = AppDialogService.Instance.Show(new AppDialogRequest
-        {
-            Title = GetLocalizedText("Update.Available.Title"),
-            Message = BuildUpdateDialogMessage(checkResult.ReleaseInfo),
-            PrimaryButtonText = GetLocalizedText("Update.Action.UpdateNow"),
-            CloseButtonText = GetLocalizedText("Update.Action.Cancel")
-        });
+        var dialogResult = AppDialogService.Instance.Show(BuildUpdateAvailableDialogRequest(checkResult.ReleaseInfo));
 
         if (dialogResult != AppDialogResult.Primary)
         {
@@ -269,28 +263,52 @@ public sealed class ApplicationUpdateService
         return value.Replace("\r\n", "\n").Trim();
     }
 
-    private static string BuildUpdateDialogMessage(ApplicationReleaseInfo releaseInfo)
+    internal static AppDialogRequest BuildUpdateAvailableDialogRequest(
+        ApplicationReleaseInfo releaseInfo,
+        string? currentVersion = null,
+        string? languageCode = null)
+    {
+        ArgumentNullException.ThrowIfNull(releaseInfo);
+
+        var resolvedLanguage = string.IsNullOrWhiteSpace(languageCode)
+            ? LocalizationService.Instance.LanguageCode
+            : languageCode;
+        var resolvedCurrentVersion = string.IsNullOrWhiteSpace(currentVersion)
+            ? Instance.CurrentVersion
+            : currentVersion;
+
+        return new AppDialogRequest
+        {
+            Title = GetLocalizedText("Update.Available.Title", resolvedLanguage),
+            Message = BuildUpdateDialogSummary(releaseInfo, resolvedCurrentVersion, resolvedLanguage),
+            MarkdownTitle = GetLocalizedText("Update.ReleaseNotes.Title", resolvedLanguage),
+            MarkdownContent = string.IsNullOrWhiteSpace(releaseInfo.ReleaseNotes)
+                ? GetLocalizedText("Update.ReleaseNotes.Empty", resolvedLanguage)
+                : releaseInfo.ReleaseNotes,
+            PrimaryButtonText = GetLocalizedText("Update.Action.UpdateNow", resolvedLanguage),
+            CloseButtonText = GetLocalizedText("Update.Action.Cancel", resolvedLanguage)
+        };
+    }
+
+    private static string BuildUpdateDialogSummary(
+        ApplicationReleaseInfo releaseInfo,
+        string currentVersion,
+        string languageCode)
     {
         var builder = new StringBuilder();
-        if (LocalizationService.Instance.LanguageCode.Equals("zh-CN", StringComparison.OrdinalIgnoreCase))
+        if (languageCode.Equals("zh-CN", StringComparison.OrdinalIgnoreCase))
         {
-            builder.AppendLine($"当前版本：{Instance.CurrentVersion}");
+            builder.AppendLine($"当前版本：{currentVersion}");
             builder.AppendLine($"最新版本：{releaseInfo.VersionTag}");
             builder.AppendLine($"发布时间：{releaseInfo.PublishedAt.ToLocalTime():yyyy-MM-dd HH:mm}");
             builder.AppendLine($"发布标题：{releaseInfo.ReleaseName}");
-            builder.AppendLine();
-            builder.AppendLine("更新说明：");
-            builder.AppendLine(releaseInfo.ReleaseNotes);
         }
         else
         {
-            builder.AppendLine($"Current version: {Instance.CurrentVersion}");
+            builder.AppendLine($"Current version: {currentVersion}");
             builder.AppendLine($"Latest version: {releaseInfo.VersionTag}");
             builder.AppendLine($"Published at: {releaseInfo.PublishedAt.ToLocalTime():yyyy-MM-dd HH:mm}");
             builder.AppendLine($"Release title: {releaseInfo.ReleaseName}");
-            builder.AppendLine();
-            builder.AppendLine("Release notes:");
-            builder.AppendLine(releaseInfo.ReleaseNotes);
         }
 
         return builder.ToString().TrimEnd();
@@ -317,9 +335,12 @@ public sealed class ApplicationUpdateService
             : $"Failed to check for updates: {detail}";
     }
 
-    private static string GetLocalizedText(string key)
+    private static string GetLocalizedText(string key, string? languageCode = null)
     {
-        var isChinese = LocalizationService.Instance.LanguageCode.Equals("zh-CN", StringComparison.OrdinalIgnoreCase);
+        var resolvedLanguage = string.IsNullOrWhiteSpace(languageCode)
+            ? LocalizationService.Instance.LanguageCode
+            : languageCode;
+        var isChinese = resolvedLanguage.Equals("zh-CN", StringComparison.OrdinalIgnoreCase);
         return key switch
         {
             "Update.Available.Title" => isChinese ? "发现新版本" : "Update Available",
@@ -338,6 +359,9 @@ public sealed class ApplicationUpdateService
             "Update.Error.InvalidPayload" => isChinese
                 ? "远端发布信息格式无效。"
                 : "The latest release payload is invalid.",
+            "Update.ReleaseNotes.Title" => isChinese
+                ? "更新说明"
+                : "Release Notes",
             "Update.ReleaseNotes.Empty" => isChinese
                 ? "此版本未提供更新说明。"
                 : "This release does not include release notes.",

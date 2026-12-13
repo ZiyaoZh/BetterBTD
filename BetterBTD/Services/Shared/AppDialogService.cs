@@ -29,6 +29,10 @@ public sealed class AppDialogRequest
 
     public string? Guidance { get; init; }
 
+    public string? MarkdownTitle { get; init; }
+
+    public string? MarkdownContent { get; init; }
+
     public string? TechnicalDetailsTitle { get; init; }
 
     public string? TechnicalDetails { get; init; }

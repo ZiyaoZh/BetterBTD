@@ -16,7 +16,7 @@ WPF pages, windows, controls, ViewModels, and presentation support.
 | --- | ---: |
 | `BetterBTD/ViewModels` | 21 |
 | `BetterBTD/Views/Behavior` | 1 |
-| `BetterBTD/Views/Controls` | 4 |
+| `BetterBTD/Views/Controls` | 5 |
 | `BetterBTD/Views/Controls/ChildSession` | 1 |
 | `BetterBTD/Views/Controls/Draggable` | 7 |
 | `BetterBTD/Views/Controls/Draggable/Adorners` | 5 |
@@ -75,6 +75,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | --- | --- |
 | [CascadeSelector.xaml](../../../../../BetterBTD/Views/Controls/CascadeSelector.xaml) | Reusable WPF controls, behaviors, converters, and styles; primary symbols: BetterBTD.Views.Controls.CascadeSelector, UserControl |
 | [CascadeSelector.xaml.cs](../../../../../BetterBTD/Views/Controls/CascadeSelector.xaml.cs) | Reusable WPF controls, behaviors, converters, and styles; primary symbols: CascadeSelector |
+| [MarkdownFlowDocumentBuilder.cs](../../../../../BetterBTD/Views/Controls/MarkdownFlowDocumentBuilder.cs) | Reusable WPF controls, behaviors, converters, and styles; primary symbols: MarkdownFlowDocumentBuilder |
 | [TwoStateButton.cs](../../../../../BetterBTD/Views/Controls/TwoStateButton.cs) | Reusable WPF controls, behaviors, converters, and styles; primary symbols: TwoStateButton |
 | [WpfUiWindow.cs](../../../../../BetterBTD/Views/Controls/WpfUiWindow.cs) | Reusable WPF controls, behaviors, converters, and styles; primary symbols: WpfUiWindow |
 

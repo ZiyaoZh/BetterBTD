@@ -1,8 +1,10 @@
 using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using BetterBTD.Services.Shared;
 using BetterBTD.Services.Shell.Localization;
+using BetterBTD.Views.Controls;
 using Wpf.Ui.Controls;
 
 namespace BetterBTD.Views.Windows;
@@ -29,7 +31,21 @@ public partial class AppDialogWindow : FluentWindow
         Title = request.Title;
         DialogTitleBar.Title = request.Title;
         ApplySeverity(request.Severity);
+
+        var showMessage = !string.IsNullOrWhiteSpace(request.Message);
+        MessageTextBlock.Visibility = showMessage ? Visibility.Visible : Visibility.Collapsed;
         MessageTextBlock.Text = request.Message;
+
+        var showMarkdown = !string.IsNullOrWhiteSpace(request.MarkdownContent);
+        MarkdownBorder.Visibility = showMarkdown ? Visibility.Visible : Visibility.Collapsed;
+        if (showMarkdown)
+        {
+            MarkdownBorder.Margin = showMessage ? new Thickness(0, 14, 0, 0) : new Thickness(0);
+            var showMarkdownTitle = !string.IsNullOrWhiteSpace(request.MarkdownTitle);
+            MarkdownTitleTextBlock.Visibility = showMarkdownTitle ? Visibility.Visible : Visibility.Collapsed;
+            MarkdownTitleTextBlock.Text = request.MarkdownTitle;
+            MarkdownRichTextBox.Document = MarkdownFlowDocumentBuilder.Build(request.MarkdownContent);
+        }
 
         var showGuidance = !string.IsNullOrWhiteSpace(request.Guidance);
         GuidanceBorder.Visibility = showGuidance ? Visibility.Visible : Visibility.Collapsed;
@@ -106,6 +122,22 @@ public partial class AppDialogWindow : FluentWindow
                 }
                 break;
         }
+    }
+
+    private void MarkdownRichTextBox_OnPreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (e.Handled)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        var forwardedEvent = new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+        {
+            RoutedEvent = UIElement.MouseWheelEvent,
+            Source = sender
+        };
+        DialogScrollViewer.RaiseEvent(forwardedEvent);
     }
 
     private void CopyTechnicalDetailsButton_OnClick(object sender, RoutedEventArgs e)

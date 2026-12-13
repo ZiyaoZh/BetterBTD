@@ -30,12 +30,42 @@
         <ui:CardControl Grid.Row="1"
                         Margin="24,16,24,0"
                         Style="{StaticResource AppCardControlStyle}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto"
+            <ScrollViewer x:Name="DialogScrollViewer"
+                          VerticalScrollBarVisibility="Auto"
                           MaxHeight="480">
                 <StackPanel>
                     <TextBlock x:Name="MessageTextBlock"
                                Style="{StaticResource CardTitleTextStyle}"
                                TextWrapping="Wrap" />
+
+                    <Border x:Name="MarkdownBorder"
+                            Margin="0,14,0,0"
+                            Padding="12,10"
+                            CornerRadius="6"
+                            Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                            BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}"
+                            BorderThickness="1"
+                            Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock x:Name="MarkdownTitleTextBlock"
+                                       Margin="0,0,0,8"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                       TextWrapping="Wrap"
+                                       Visibility="Collapsed" />
+                            <RichTextBox x:Name="MarkdownRichTextBox"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         Padding="0"
+                                         IsReadOnly="True"
+                                         IsReadOnlyCaretVisible="False"
+                                         IsDocumentEnabled="True"
+                                         VerticalScrollBarVisibility="Disabled"
+                                         HorizontalScrollBarVisibility="Disabled"
+                                         PreviewMouseWheel="MarkdownRichTextBox_OnPreviewMouseWheel" />
+                        </StackPanel>
+                    </Border>
 
                     <Border x:Name="GuidanceBorder"
                             Margin="0,14,0,0"
