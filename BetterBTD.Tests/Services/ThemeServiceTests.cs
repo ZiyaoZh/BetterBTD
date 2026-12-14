@@ -1,8 +1,11 @@
+using System.IO;
 using System.Runtime.ExceptionServices;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Threading;
+using BetterBTD.Core.Config;
 using BetterBTD.Models.ScriptEditor;
+using BetterBTD.Services.Settings;
 using BetterBTD.ViewModels;
 using BetterBTD.Views.Windows;
 using Wpf.Ui.Appearance;
@@ -119,6 +122,8 @@ public sealed class ThemeServiceTests
                     }
                 }
 
+                VerifyKeyBindingsWindowResetAndLanguageSwitchWithSelection();
+
                 // Closed dialogs must not receive later language changes from another test/thread.
                 Task.Run(() =>
                 {
@@ -169,6 +174,73 @@ public sealed class ThemeServiceTests
                     finally
                     {
                         popup.Close();
+                    }
+                }
+
+                void VerifyKeyBindingsWindowResetAndLanguageSwitchWithSelection()
+                {
+                    var tempDirectory = Path.Combine(Path.GetTempPath(), $"BetterBTD-KeyBindingsUiTest-{Guid.NewGuid():N}");
+                    Directory.CreateDirectory(tempDirectory);
+                    var originalLanguage = LocalizationService.Instance.LanguageCode;
+                    try
+                    {
+                        LocalizationService.Instance.SetLanguage("zh-CN");
+                        var configurationService = new ConfigurationService(Path.Combine(tempDirectory, "appsettings.json"));
+                        configurationService.Current.KeyBindings.TowerPlacement.DartMonkey = new HotkeyBinding { Key = KeyId.F9 };
+                        var viewModel = new KeyBindingsSettingsPageViewModel(configurationService, LocalizationService.Instance);
+                        var popup = new KeyBindingsWindow(viewModel, "TowerPlacement.DartMonkey")
+                        {
+                            Owner = mainWindow,
+                            ShowActivated = false,
+                            ShowInTaskbar = false,
+                            Opacity = 0
+                        };
+
+                        Exception? dialogFailure = null;
+                        try
+                        {
+                            popup.Dispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() =>
+                            {
+                                try
+                                {
+                                    var dartItem = Assert.IsAssignableFrom<BetterBTD.Models.KeyBindingSettingItem>(
+                                        viewModel.FindItem("TowerPlacement.DartMonkey"));
+                                    Assert.Equal(KeyId.F9, dartItem.KeyValue.Key);
+
+                                    viewModel.ResetDefaultKeyBindingsCommand.Execute(null);
+                                    Assert.Equal(KeyId.Q, dartItem.KeyValue.Key);
+
+                                    LocalizationService.Instance.SetLanguage("en-US");
+                                    Assert.Equal(LocalizationService.Instance.T("Settings.KeyBindings.Item.DartMonkey"), dartItem.ActionName);
+                                }
+                                catch (Exception ex)
+                                {
+                                    dialogFailure = ex;
+                                }
+                                finally
+                                {
+                                    popup.Close();
+                                }
+                            }));
+                            popup.ShowDialog();
+                            PumpDispatcher();
+                            if (dialogFailure is not null)
+                            {
+                                ExceptionDispatchInfo.Capture(dialogFailure).Throw();
+                            }
+                        }
+                        finally
+                        {
+                            popup.Close();
+                        }
+                    }
+                    finally
+                    {
+                        LocalizationService.Instance.SetLanguage(originalLanguage);
+                        if (Directory.Exists(tempDirectory))
+                        {
+                            Directory.Delete(tempDirectory, recursive: true);
+                        }
                     }
                 }
             }

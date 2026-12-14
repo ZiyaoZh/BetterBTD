@@ -15,7 +15,10 @@ public partial class KeyBindingSettingItem : ObservableObject
     [ObservableProperty]
     private ObservableCollection<KeyBindingSettingItem> _children = [];
 
-    public string ActionName { get; }
+    [ObservableProperty]
+    private string _actionName = string.Empty;
+
+    public string LocalizationKey { get; }
 
     public bool IsExpanded { get; set; } = true;
 
@@ -27,16 +30,18 @@ public partial class KeyBindingSettingItem : ObservableObject
 
     public string ConfigPropertyName { get; }
 
-    public KeyBindingSettingItem(string name)
+    public KeyBindingSettingItem(string name, string localizationKey = "")
     {
         IsDirectory = true;
         ActionName = name;
+        LocalizationKey = localizationKey;
         ConfigPropertyName = string.Empty;
     }
 
-    public KeyBindingSettingItem(string actionName, string configPropertyName, HotkeyBinding keyValue)
+    public KeyBindingSettingItem(string actionName, string configPropertyName, HotkeyBinding keyValue, string localizationKey = "")
     {
         ActionName = actionName;
+        LocalizationKey = localizationKey;
         ConfigPropertyName = configPropertyName;
         KeyValue = keyValue;
         IsDirectory = false;

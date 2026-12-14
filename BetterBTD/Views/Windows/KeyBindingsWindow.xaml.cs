@@ -13,10 +13,16 @@ public partial class KeyBindingsWindow : FluentWindow
     private readonly string? _targetConfigPropertyPath;
 
     public KeyBindingsWindow(string? targetConfigPropertyPath = null)
+        : this(new KeyBindingsSettingsPageViewModel(), targetConfigPropertyPath)
     {
+    }
+
+    internal KeyBindingsWindow(KeyBindingsSettingsPageViewModel viewModel, string? targetConfigPropertyPath = null)
+    {
+        ArgumentNullException.ThrowIfNull(viewModel);
         _targetConfigPropertyPath = targetConfigPropertyPath;
         InitializeComponent();
-        DataContext = new KeyBindingsSettingsPageViewModel();
+        DataContext = viewModel;
         Loaded += OnLoaded;
         Closed += OnClosed;
     }
