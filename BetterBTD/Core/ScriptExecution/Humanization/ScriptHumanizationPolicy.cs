@@ -52,7 +52,7 @@ public sealed class ScriptHumanizationPolicy : IScriptHumanizationPolicy
         return Enum.TryParse<ScriptExecutionHumanizationProfile>(profileName, ignoreCase: true, out var profile) &&
                Enum.IsDefined(profile)
             ? profile
-            : ScriptExecutionHumanizationProfile.Off;
+            : ScriptExecutionHumanizationProfile.Natural;
     }
 
     public int SampleDelayMilliseconds(int baseMilliseconds, ScriptDelayKind kind)
@@ -65,25 +65,27 @@ public sealed class ScriptHumanizationPolicy : IScriptHumanizationPolicy
         var spec = _parameters.GetDelaySpec(kind);
         var z = SampleRightSkewedNormal();
         var ratio = 1d + spec.MeanBias + (z * spec.StdDevRatio);
-        var sampled = (int)Math.Round(baseMilliseconds * ratio, MidpointRounding.AwayFromZero);
+        var sampled = (long)Math.Round(baseMilliseconds * ratio, MidpointRounding.AwayFromZero);
 
-        var minAllowed = Math.Max(spec.FloorMilliseconds, (int)Math.Floor(baseMilliseconds * spec.MinRatio));
-        var maxByRatio = (int)Math.Ceiling(baseMilliseconds * spec.MaxRatio) + spec.ExtraUpperPaddingMilliseconds;
+        var minAllowed = Math.Max((long)spec.FloorMilliseconds, (long)Math.Floor(baseMilliseconds * spec.MinRatio));
+        var maxByRatio = (long)Math.Ceiling(baseMilliseconds * spec.MaxRatio) + spec.ExtraUpperPaddingMilliseconds;
         var maxAllowed = spec.MaxDeltaMilliseconds > 0
-            ? Math.Min(maxByRatio, baseMilliseconds + spec.MaxDeltaMilliseconds)
+            ? Math.Min(maxByRatio, (long)baseMilliseconds + spec.MaxDeltaMilliseconds)
             : maxByRatio;
 
         if (spec.MaxDeltaMilliseconds > 0)
         {
-            minAllowed = Math.Max(minAllowed, baseMilliseconds - spec.MaxDeltaMilliseconds);
+            minAllowed = Math.Max(minAllowed, (long)baseMilliseconds - spec.MaxDeltaMilliseconds);
         }
 
         if (minAllowed > maxAllowed)
         {
-            minAllowed = Math.Min(baseMilliseconds, maxAllowed);
+            minAllowed = Math.Min((long)baseMilliseconds, maxAllowed);
         }
 
-        return Math.Clamp(sampled, Math.Max(0, minAllowed), Math.Max(minAllowed, maxAllowed));
+        var lower = Math.Clamp(minAllowed, 0L, int.MaxValue);
+        var upper = Math.Clamp(Math.Max(minAllowed, maxAllowed), lower, int.MaxValue);
+        return (int)Math.Clamp(sampled, lower, upper);
     }
 
     public int SampleMouseMoveSettleMilliseconds(int baseMilliseconds)
@@ -305,8 +307,10 @@ public sealed class ScriptHumanizationPolicy : IScriptHumanizationPolicy
     {
         var z = SampleRightSkewedNormal();
         var ratio = 1d + meanBias + (z * stdDevRatio);
-        var sampled = (int)Math.Round(baseMilliseconds * ratio, MidpointRounding.AwayFromZero);
-        return Math.Clamp(sampled, Math.Max(0, minMs), Math.Max(minMs, maxMs));
+        var sampled = (long)Math.Round(baseMilliseconds * ratio, MidpointRounding.AwayFromZero);
+        var lower = Math.Clamp((long)minMs, 0L, int.MaxValue);
+        var upper = Math.Clamp(Math.Max((long)minMs, maxMs), lower, int.MaxValue);
+        return (int)Math.Clamp(sampled, lower, upper);
     }
 
     private double SampleRightSkewedNormal()

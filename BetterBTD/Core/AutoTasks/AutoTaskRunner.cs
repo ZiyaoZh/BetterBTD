@@ -557,9 +557,7 @@ public sealed class AutoTaskRunner
                             EndStepIndexExclusive = decision.ScriptQuery.EndStepIndexExclusive,
                             IntervalStrategy = ScriptExecutionOperationIntervalStrategy.CommonOperationInterval,
                             CommonOperationIntervalMs = Math.Max(0, request.OperationIntervalMs),
-                            HumanizationProfile = request.Kind == AutoTaskKind.Race
-                                ? ScriptExecutionHumanizationProfile.Off
-                                : options.ScriptHumanizationProfile,
+                            HumanizationProfile = options.ScriptHumanizationProfile,
                             RequireCaptureService = true,
                             RequireTargetWindow = true,
                             SuppressStandaloneErrorUpload = true

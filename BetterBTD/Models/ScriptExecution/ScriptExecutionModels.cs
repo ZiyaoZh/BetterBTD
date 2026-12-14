@@ -45,7 +45,7 @@ public sealed class ScriptExecutionWindowSettings
     public int CommonOperationIntervalMs { get; init; } = 200;
 
     public ScriptExecutionHumanizationProfile HumanizationProfile { get; init; } =
-        ScriptExecutionHumanizationProfile.Off;
+        ScriptExecutionHumanizationProfile.Natural;
 }
 
 public sealed class ScriptExecutionOptions
@@ -62,7 +62,7 @@ public sealed class ScriptExecutionOptions
     public int CommonOperationIntervalMs { get; init; } = 200;
 
     public ScriptExecutionHumanizationProfile HumanizationProfile { get; init; } =
-        ScriptExecutionHumanizationProfile.Off;
+        ScriptExecutionHumanizationProfile.Natural;
 
     public IScriptHumanizationPolicy? HumanizationPolicy { get; init; }
 

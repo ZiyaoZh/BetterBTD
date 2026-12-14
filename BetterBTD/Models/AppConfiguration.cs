@@ -41,7 +41,7 @@ public sealed class AppConfiguration
     public int ScriptExecutionCommonOperationIntervalMs { get; set; } = 200;
 
     public string ScriptExecutionHumanizationProfileName { get; set; } =
-        nameof(ScriptExecutionHumanizationProfile.Off);
+        nameof(ScriptExecutionHumanizationProfile.Natural);
 
     public int AutoTaskMaxConsecutiveNavigationFailures { get; set; } = 5;
 

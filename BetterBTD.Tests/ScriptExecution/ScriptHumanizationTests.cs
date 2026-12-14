@@ -75,6 +75,10 @@ public sealed class ScriptHumanizationTests
             .ToList();
         Assert.True(keyHoldSamples.Distinct().Count() > 3);
         Assert.All(keyHoldSamples, value => Assert.InRange(value, 20, 70));
+
+        // Large sentinel waits such as int.MaxValue must never overflow.
+        var maxDelaySample = policy.SampleDelayMilliseconds(int.MaxValue, ScriptDelayKind.ExplicitWait);
+        Assert.InRange(maxDelaySample, int.MaxValue - maxExplicitDelta, int.MaxValue);
     }
 
     [Theory]
@@ -223,27 +227,30 @@ public sealed class ScriptHumanizationTests
             var configService = new ConfigurationService(configPath);
 
             Assert.Equal(
-                ScriptExecutionHumanizationProfile.Off,
+                ScriptExecutionHumanizationProfile.Natural,
                 configService.GetScriptExecutionWindowSettings().HumanizationProfile);
+            Assert.Equal(
+                ScriptExecutionHumanizationProfile.Natural,
+                configService.GetAutoTaskExecutionOptions().ScriptHumanizationProfile);
 
             configService.SaveScriptExecutionWindowSettings(new ScriptExecutionWindowSettings
             {
                 IntervalStrategy = ScriptExecutionOperationIntervalStrategy.CommonOperationInterval,
                 CommonOperationIntervalMs = 250,
-                HumanizationProfile = ScriptExecutionHumanizationProfile.Natural
+                HumanizationProfile = ScriptExecutionHumanizationProfile.Subtle
             });
 
             var reloaded = new ConfigurationService(configPath);
             Assert.Equal(
-                ScriptExecutionHumanizationProfile.Natural,
+                ScriptExecutionHumanizationProfile.Subtle,
                 reloaded.GetScriptExecutionWindowSettings().HumanizationProfile);
             Assert.Equal(
-                ScriptExecutionHumanizationProfile.Natural,
+                ScriptExecutionHumanizationProfile.Subtle,
                 reloaded.GetAutoTaskExecutionOptions().ScriptHumanizationProfile);
 
-            // Invalid profile string falls back safely to Off.
+            // Invalid profile string falls back safely to the default (Natural).
             Assert.Equal(
-                ScriptExecutionHumanizationProfile.Off,
+                ScriptExecutionHumanizationProfile.Natural,
                 ScriptHumanizationPolicy.ParseProfile("UnknownMode"));
         }
         finally
@@ -280,5 +287,14 @@ public sealed class ScriptHumanizationTests
 
         Assert.Single(persistedSettings);
         Assert.Equal(ScriptExecutionHumanizationProfile.Natural, persistedSettings[0].HumanizationProfile);
+
+        var defaultViewModel = new ScriptExecutionWindowViewModel(
+            LocalizationService.Instance,
+            "Default Script",
+            "default.btd",
+            [],
+            static (_, _) => Task.CompletedTask,
+            static () => { });
+        Assert.Equal(ScriptExecutionHumanizationProfile.Natural, defaultViewModel.SelectedHumanizationProfileValue);
     }
 }
