@@ -20,7 +20,7 @@ internal static class GamePopups
     [
         MapConfirmation, Notice("sandbox_intro", "确定"), Notice("chimps_intro", "确定"),
         Notice("deflation_intro", "确定"), Notice("impoppable_intro", "确定"), Notice("half_cash_intro", "确定"),
-        Notice("freeplay_intro", "确定"), Notice("golden_bloon_intro", "OK"),
+        Notice("freeplay_intro", "确定"), Notice("golden_bloon_intro", "OK"), Notice("race_intro", "OK"),
         new("apopalypse_intro", new Button("start", "开始天启")),
         new("player_level_up", new Button("advance", "推进升级提示")),
         new("monkey_unlock", new Button("unlock", "解锁"))

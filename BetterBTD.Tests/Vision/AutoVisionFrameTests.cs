@@ -92,6 +92,22 @@ public sealed class AutoVisionFrameTests
         Assert.Equal(1, values["round"].GetProperty("current").GetInt32());
     }
 
+    [Fact]
+    public void RaceIntroExposesOnlyDismissBeforeBattle()
+    {
+        using var bgr = OpenFixture("race-intro.png");
+        var reader = new Btd6.AutoVision.VisionReader();
+        AutoVisionFrames.WithBitmap(bgr, bitmap => reader.Observe(bitmap, 0));
+        var snapshot = AutoVisionFrames.WithBitmap(bgr, bitmap => reader.Observe(bitmap, 120));
+        Assert.Equal("recognized", snapshot.Status);
+        Assert.Equal("battle", snapshot.PageId);
+        Assert.Equal("race_intro", snapshot.PopupId);
+        Assert.Contains(snapshot.Controls, control => control.Id == "message" && !control.CanClick);
+        Assert.Equal("dismiss", Assert.Single(snapshot.Controls, control => control.CanClick).Id);
+        var navigator = Btd6.AutoVision.VisionNavigator.ToPage("battle");
+        Assert.Equal("dismiss", navigator.Next(snapshot, 120).Target?.Id);
+    }
+
     [Theory]
     [InlineData("race-running.jpg")]
     [InlineData("race-cooldown.jpg")]

@@ -45,7 +45,7 @@ internal sealed class NavigationGraph
         Edge("mail", "back", "home");
         Edge("home", "race", "event_race", EdgeUse.GoalAction);
         Edge("event_race", "back", "home");
-        ViaLoading(Edge("event_race", "start", "battle", EdgeUse.GoalAction));
+        ViaLoading(Edge("event_race", "start", "battle", EdgeUse.GoalAction) with { Interruptions = ["race_intro"] });
         Edge("home", "tv", "bloons_tube", EdgeUse.GoalAction);
         Edge("bloons_tube", "close", "home");
         Opens(Edge("home", "exit", "home", EdgeUse.Manual), "exit_game_confirm");
