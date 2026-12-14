@@ -45,6 +45,14 @@ public enum AutoTaskPhase
     Failed
 }
 
+public enum StageBattleOwnershipState
+{
+    Unlinked,
+    EnteringStage,
+    LinkedInBattle,
+    ExitingUnlinked
+}
+
 public enum AutoTaskActivityKind
 {
     None,

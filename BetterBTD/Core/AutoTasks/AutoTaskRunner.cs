@@ -214,9 +214,16 @@ public sealed class AutoTaskRunner
                     observedStuckTrackingGeneration = currentStuckTrackingGeneration;
                 }
 
+                if (handlesSharedActivityResults)
+                {
+                    SyncBattleOwnershipState(state, snapshot, interruptedScript is not null, handlingPopupRewardChain);
+                }
+
                 var scanProgress = state.TryGetProperty<BlackBorderScan>(BlackBorderAutoTaskStateKeys.Scan, out var scan)
                     ? scan.Progress : 0;
-                if (stuckUiTracker?.Observe(snapshot, state.Phase, state.CompletedStageCount, scanProgress) == true)
+                var allowInLevelStuckExemption = !handlesSharedActivityResults ||
+                    GameUiActionExecutor.GetBattleOwnershipState(state) != StageBattleOwnershipState.ExitingUnlinked;
+                if (stuckUiTracker?.Observe(snapshot, state.Phase, state.CompletedStageCount, scanProgress, allowInLevelStuckExemption) == true)
                 {
                     return BuildFailedResult(
                         session,
@@ -290,6 +297,33 @@ public sealed class AutoTaskRunner
                         snapshot.State == GameUiStateId.StageSettings
                             ? "Resume from unexpected pause screen."
                             : "Handle the blocking popup or reward.");
+                }
+                else if (handlesSharedActivityResults &&
+                         GameUiActionExecutor.GetBattleOwnershipState(state) == StageBattleOwnershipState.ExitingUnlinked)
+                {
+                    handlingPopupRewardChain = false;
+                    state.RemoveProperty(GameUiActionExecutor.ResumeUnexpectedPauseKey);
+                    decision = snapshot.State == GameUiStateId.Loading ||
+                               !GameUiActionExecutor.IsFrameAfterLastInput(state, snapshot) ||
+                               snapshot.Vision is not { Status: "recognized" }
+                        ? AutoTaskDecision.Wait(
+                            "Waiting for a fresh frame while exiting the unlinked battle.",
+                            options.DefaultDecisionDelayMs,
+                            AutoTaskPhase.PreparingStage)
+                        : AutoTaskDecision.Navigate(
+                            snapshot.State == GameUiStateId.StageSettings
+                                ? "Return to the main menu from the unlinked battle pause screen."
+                                : "Exit the unlinked battle before starting stage navigation.",
+                            AutoTaskPhase.PreparingStage);
+                }
+                else if (handlesSharedActivityResults &&
+                         GameUiActionExecutor.GetBattleOwnershipState(state) == StageBattleOwnershipState.EnteringStage &&
+                         GameUiActionExecutor.IsWaitingForStageEntryFrame(state, snapshot))
+                {
+                    decision = AutoTaskDecision.Wait(
+                        "Waiting for a fresh battle frame after stage entry.",
+                        options.DefaultDecisionDelayMs,
+                        AutoTaskPhase.WaitingForLevelLoad);
                 }
                 else
                 {
@@ -428,6 +462,10 @@ public sealed class AutoTaskRunner
                         {
                             state.RecordScriptResolution(scriptResolution);
                             state.BeginStageAttempt();
+                            if (handlesSharedActivityResults)
+                            {
+                                GameUiActionExecutor.SetBattleOwnershipState(state, StageBattleOwnershipState.LinkedInBattle);
+                            }
                             var scriptPreview = TryLoadScriptPreview(scriptResolution.FilePath);
                             session.UpdateActiveScript(
                                 scriptResolution.FilePath,
@@ -752,6 +790,57 @@ public sealed class AutoTaskRunner
 
         state.SetProperty(LoopStageAutoTaskStateKeys.TargetRoundReached, true);
         return true;
+    }
+
+    private static void SyncBattleOwnershipState(
+        AutoTaskRuntimeState state,
+        GameUiSnapshot snapshot,
+        bool hasInterruptedScript,
+        bool handlingPopupRewardChain)
+    {
+        if (snapshot.Vision is not { Status: "recognized" } ||
+            !GameUiActionExecutor.IsFrameAfterLastInput(state, snapshot))
+        {
+            return;
+        }
+
+        var ownership = GameUiActionExecutor.GetBattleOwnershipState(state);
+
+        if (snapshot.State is GameUiStateId.MainMenu
+            or GameUiStateId.MapGrid
+            or GameUiStateId.MapSearch
+            or GameUiStateId.MapCategorySelect)
+        {
+            if (ownership != StageBattleOwnershipState.Unlinked)
+            {
+                GameUiActionExecutor.ResetBattleOwnership(state);
+            }
+
+            return;
+        }
+
+        if (ownership is StageBattleOwnershipState.LinkedInBattle or StageBattleOwnershipState.ExitingUnlinked &&
+            GameUiActionExecutor.IsOutOfBattleMenuState(snapshot))
+        {
+            GameUiActionExecutor.ResetBattleOwnership(state);
+            return;
+        }
+
+        if (ownership == StageBattleOwnershipState.Unlinked &&
+            !hasInterruptedScript &&
+            !handlingPopupRewardChain &&
+            !state.HasPendingScriptOutcome &&
+            !GameUiActionExecutor.HasPendingStageEntry(state) &&
+            IsUnlinkedBattleScreen(snapshot))
+        {
+            GameUiActionExecutor.SetBattleOwnershipState(state, StageBattleOwnershipState.ExitingUnlinked);
+        }
+    }
+
+    private static bool IsUnlinkedBattleScreen(GameUiSnapshot snapshot)
+    {
+        return snapshot.State is GameUiStateId.InLevel or GameUiStateId.StageSettings ||
+               (snapshot.Vision is { } vision && GameUiStateService.IsBattleMapConfirmation(vision));
     }
 
     private static bool ShouldTrackStuckUi(AutoTaskKind kind)

@@ -12,6 +12,8 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
 {
     private readonly ScriptInputSimulationService _input;
     internal const string ResumeUnexpectedPauseKey = "Vision.ResumeUnexpectedPause";
+    internal const string BattleOwnershipKey = "Vision.BattleOwnership";
+    private const string StartedModeKey = "Vision.StartedMode";
     private const string LastInputKey = "Vision.LastInput";
     private const string RouteKey = "Vision.BattleRoute";
     private const string HeroScrollKey = "Vision.HeroScroll";
@@ -114,7 +116,11 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         if (sharedActivityResult) return Click("dismiss");
 
         if (GameUiStateService.IsBattleMapConfirmation(vision))
+        {
+            if (GetBattleOwnershipState(state) == StageBattleOwnershipState.ExitingUnlinked)
+                return Click(Find("cancel")?.CanClick == true ? "cancel" : "dismiss");
             return Wait("Waiting for the script to handle the map interaction.");
+        }
 
         if (vision.PopupId is { } popup)
         {
@@ -137,11 +143,13 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         {
             state.RemoveProperty(RouteKey);
             state.RemoveProperty("Vision.SelectedMap");
-            state.RemoveProperty("Vision.StartedMode");
+            ResetBattleOwnership(state);
             return Click("play");
         }
         if (snapshot.State == GameUiStateId.InLevel)
         {
+            if (GetBattleOwnershipState(state) == StageBattleOwnershipState.ExitingUnlinked)
+                return Click("pause");
             if (state.TryGetProperty<LoopStageScriptRunState>(LoopStageAutoTaskStateKeys.ScriptRunState, out var run) &&
                 run is LoopStageScriptRunState.WaitingForExit or LoopStageScriptRunState.FinishedCurrentStage)
                 return Click("pause");
@@ -170,7 +178,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         {
             if (last?.Screen != screen || !last.Target.StartsWith("map.", StringComparison.Ordinal))
                 state.RemoveProperty("Vision.SelectedMap");
-            state.RemoveProperty("Vision.StartedMode");
+            ResetBattleOwnership(state);
         }
 
         if (vision.PageId == "maps" && state.Request.Kind == AutoTaskKind.GoldBalloon)
@@ -252,8 +260,12 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
                 return Click("back");
             if (!state.TryGetProperty<bool>(target.HeroKey, out var selected) || !selected)
                 return Click("changeHero");
-            return Click(VisionGameElements.ModeId(target.Mode), () => state.SetProperty("Vision.StartedMode",
-                new StageEntry(target, snapshot.SourceFrameSequence, DateTimeOffset.UtcNow)));
+            return Click(VisionGameElements.ModeId(target.Mode), () =>
+            {
+                state.SetProperty(StartedModeKey,
+                    new StageEntry(target, snapshot.SourceFrameSequence, DateTimeOffset.UtcNow));
+                SetBattleOwnershipState(state, StageBattleOwnershipState.EnteringStage);
+            });
         }
 
         if (vision.PageId == "difficulty") return Click(target.Difficulty.ToString().ToLowerInvariant());
@@ -296,9 +308,44 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         return Fail($"Unsupported AutoVision page {screen}.");
     }
 
+    internal static StageBattleOwnershipState GetBattleOwnershipState(AutoTaskRuntimeState state) =>
+        state.TryGetProperty<StageBattleOwnershipState>(BattleOwnershipKey, out var ownership)
+            ? ownership
+            : StageBattleOwnershipState.Unlinked;
+
+    internal static void SetBattleOwnershipState(AutoTaskRuntimeState state, StageBattleOwnershipState ownership) =>
+        state.SetProperty(BattleOwnershipKey, ownership);
+
+    internal static void ResetBattleOwnership(AutoTaskRuntimeState state)
+    {
+        state.RemoveProperty(StartedModeKey);
+        SetBattleOwnershipState(state, StageBattleOwnershipState.Unlinked);
+    }
+
+    internal static bool HasPendingStageEntry(AutoTaskRuntimeState state) =>
+        state.TryGetProperty<StageEntry>(StartedModeKey, out _);
+
+    internal static bool IsWaitingForStageEntryFrame(AutoTaskRuntimeState state, GameUiSnapshot snapshot) =>
+        snapshot.Vision is { Status: "recognized", PageId: "battle", PopupId: null } &&
+        state.TryGetProperty<StageEntry>(StartedModeKey, out var entry) &&
+        entry.Target == ResolveTarget(state) &&
+        (snapshot.SourceFrameSequence <= entry.Sequence || snapshot.CapturedAt <= entry.AppliedAt);
+
+    internal static bool IsOutOfBattleMenuState(GameUiSnapshot snapshot) =>
+        snapshot.State is GameUiStateId.MainMenu
+            or GameUiStateId.MapGrid
+            or GameUiStateId.MapSearch
+            or GameUiStateId.MapCategorySelect
+            or GameUiStateId.DifficultySelect
+            or GameUiStateId.EasyModeSelect
+            or GameUiStateId.MediumModeSelect
+            or GameUiStateId.HardModeSelect
+            or GameUiStateId.ModeSelect
+            or GameUiStateId.HeroSelect;
+
     internal static bool HasExpectedStage(AutoTaskRuntimeState state, GameUiSnapshot snapshot) =>
         snapshot.Vision is { Status: "recognized", PageId: "battle", PopupId: null } &&
-        state.TryGetProperty<StageEntry>("Vision.StartedMode", out var entry) &&
+        state.TryGetProperty<StageEntry>(StartedModeKey, out var entry) &&
         entry.Target == ResolveTarget(state) &&
         snapshot.SourceFrameSequence > entry.Sequence && snapshot.CapturedAt > entry.AppliedAt;
 

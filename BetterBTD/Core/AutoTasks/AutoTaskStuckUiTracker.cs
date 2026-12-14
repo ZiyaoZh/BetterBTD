@@ -16,11 +16,12 @@ internal sealed class AutoTaskStuckUiTracker
         GameUiSnapshot snapshot,
         AutoTaskPhase phase,
         int completedStageCount,
-        int scanProgress = 0)
+        int scanProgress = 0,
+        bool allowInLevelExemption = true)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        if (snapshot.State == GameUiStateId.InLevel)
+        if (allowInLevelExemption && snapshot.State == GameUiStateId.InLevel)
         {
             Reset();
             return false;
