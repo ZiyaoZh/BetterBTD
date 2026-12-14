@@ -18,7 +18,7 @@ In-process frame recognition, controls, navigation, and versioned model data.
 | `Btd6.AutoVision/data` | 3 |
 | `Btd6.AutoVision/src/Navigation` | 2 |
 | `Btd6.AutoVision/src/Pages` | 10 |
-| `Btd6.AutoVision/src/Recognition` | 10 |
+| `Btd6.AutoVision/src/Recognition` | 11 |
 
 ## File Inventory
 
@@ -56,7 +56,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [BattleMenus.cs](../../../../../Btd6.AutoVision/src/Pages/BattleMenus.cs) | Page, popup, and observable control definitions; primary symbols: PausePage, VictoryStatsPage, VictoryRewardsPage, MapReviewPage, GameOverStatsPage |
 | [BattlePage.cs](../../../../../Btd6.AutoVision/src/Pages/BattlePage.cs) | Page, popup, and observable control definitions; primary symbols: BattlePage |
 | [EntryPages.cs](../../../../../Btd6.AutoVision/src/Pages/EntryPages.cs) | Page, popup, and observable control definitions; primary symbols: HomePage |
-| [GameControls.cs](../../../../../Btd6.AutoVision/src/Pages/GameControls.cs) | Page, popup, and observable control definitions; primary symbols: ControlAvailability, GameControl, ObservedControl, Button, StateButton |
+| [GameControls.cs](../../../../../Btd6.AutoVision/src/Pages/GameControls.cs) | Page, popup, and observable control definitions; primary symbols: ControlAvailability, GameControl, ObservedControl, Button, TextLabel |
 | [GamePage.cs](../../../../../Btd6.AutoVision/src/Pages/GamePage.cs) | Page, popup, and observable control definitions; primary symbols: ControlContainer, NavigationRole, GamePage |
 | [GamePages.cs](../../../../../Btd6.AutoVision/src/Pages/GamePages.cs) | Page, popup, and observable control definitions; primary symbols: GamePages |
 | [GamePopup.cs](../../../../../Btd6.AutoVision/src/Pages/GamePopup.cs) | Page, popup, and observable control definitions; primary symbols: GamePopup, GamePopups |
@@ -75,5 +75,6 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [MapSelection.cs](../../../../../Btd6.AutoVision/src/Recognition/MapSelection.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: MapBorder, MapProgress, MapSelection, MapTemplate, Frame |
 | [ModeSelection.cs](../../../../../Btd6.AutoVision/src/Recognition/ModeSelection.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: ModeIndicators, ModeSelection |
 | [PauseSettings.cs](../../../../../Btd6.AutoVision/src/Recognition/PauseSettings.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: PauseSettings |
+| [RaceTimes.cs](../../../../../Btd6.AutoVision/src/Recognition/RaceTimes.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: RaceTimes |
 | [RecognitionState.cs](../../../../../Btd6.AutoVision/src/Recognition/RecognitionState.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: RecognitionState |
 | [Recognizer.cs](../../../../../Btd6.AutoVision/src/Recognition/Recognizer.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: Area, VisualControl, ProfileDefinition, Detection, FrameFeatures |

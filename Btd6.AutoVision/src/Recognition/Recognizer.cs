@@ -29,7 +29,7 @@ internal sealed record VisualControl(string Label, Area Bounds, string? State,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] MapProgress? Map = null);
 internal sealed record ProfileDefinition(string Key, string Screen, string? Name,
     Area[] Anchors, VisualControl[] Controls, double Limit = 25, double Bias = 0, bool Fallback = false,
-    Dictionary<string, ModeIndicators>? Modes = null, string? Owner = null);
+    Dictionary<string, ModeIndicators>? Modes = null, string? Owner = null, bool ControlOnly = false);
 internal sealed record Detection(string? Id, string Name, VisualControl[] Controls, string? PopupId = null)
 {
     [JsonIgnore]
@@ -106,6 +106,7 @@ internal sealed class Recognizer
     private const int Magic = 0x32564442;
     private readonly Profile[] profiles;
     private readonly Profile raceIcon;
+    private readonly Dictionary<string, Profile[][]> controlProfiles;
     private readonly Profile[] currentMapProfiles;
     private readonly Profile[] resultProfiles;
     private readonly Profile playerLevelUp;
@@ -146,7 +147,12 @@ internal sealed class Recognizer
             return new Profile(definition, definition.Name ?? definition.Screen, anchors, controls, samples[i]);
         }).ToArray();
         raceIcon = profiles.Single(p => p.Definition.Key == "home_race");
-        profiles = profiles.Where(p => p != raceIcon).ToArray();
+        // Match each optional control only after its host page has been established.
+        controlProfiles = profiles.Where(p => p.Definition.ControlOnly)
+            .GroupBy(p => p.Definition.Screen)
+            .ToDictionary(g => g.Key, g => g.GroupBy(p => p.Controls.Single().Definition.Label)
+                .Select(variants => variants.ToArray()).ToArray());
+        profiles = profiles.Where(p => p != raceIcon && !p.Definition.ControlOnly).ToArray();
         heroProfiles = profiles.Where(p => p.Definition.Screen == "heroes").ToArray();
         heroTitles = JsonSerializer.Deserialize<Dictionary<string, byte[]>>(File.ReadAllBytes(
             Path.Combine(Path.GetDirectoryName(configPath)!, "hero-titles.json")))!;
@@ -366,6 +372,21 @@ internal sealed class Recognizer
         }
         if (best.Id == "home" && LocateRaceIcon(bitmap, frame) is { } race)
             visible.Add(race);
+        if (best.Profile.Definition.Key == "race_victory")
+            RaceTimes.Append(bitmap, visible);
+        if (controlProfiles.TryGetValue(best.Id, out var groups))
+        {
+            foreach (var variants in groups)
+            {
+                if (Match(frame, bitmap, variants) is not { } match)
+                    continue;
+                var control = match.Profile.Controls.Single().Definition;
+                // Free race retries occupy the normal four-button menu's restart slot.
+                if (best.Id == "pause" && control.Label == "再比一次")
+                    visible.RemoveAll(c => c.Label == "重新开始");
+                visible.Add(control);
+            }
+        }
         if (GamePages.Find(best.Id) is RewardPage reward)
             return reward.Read(bitmap, best.Profile.Name, visible);
         if (best.Id == "heroes" && HeroSelection.Locate(bitmap, best.Profile.Definition.Key == "heroes_fresh") is { } heroes)
@@ -482,6 +503,8 @@ internal sealed class Recognizer
             throw new InvalidDataException("识别配置包含重复样本组。");
         foreach (var definition in definitions)
         {
+            if (definition.ControlOnly && definition.Controls.Length != 1)
+                throw new InvalidDataException($"独立控件模板必须定义一个控件：{definition.Key}");
             if (definition.Anchors.Length == 0 || definition.Anchors.Concat(definition.Controls.Select(c => c.Bounds))
                 .Any(a => a.X < 0 || a.Y < 0 || a.W < 1 || a.H < 1 ||
                     a.X + a.W > Area.ReferenceWidth || a.Y + a.H > Area.ReferenceHeight))

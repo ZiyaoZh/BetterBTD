@@ -5865,10 +5865,118 @@
           "w": 291,
           "h": 112
         }
+      },
+      {
+        "label": "积分榜",
+        "bounds": {
+          "x": 324,
+          "y": 801,
+          "w": 290,
+          "h": 111
+        }
+      },
+      {
+        "label": "赛事通行证",
+        "bounds": {
+          "x": 1501,
+          "y": 800,
+          "w": 177,
+          "h": 143
+        }
       }
     ],
     "limit": 17,
     "name": "竞速活动"
+  },
+  {
+    "key": "race_entry_pass",
+    "screen": "event_race",
+    "controlOnly": true,
+    "anchors": [
+      {
+        "x": 1040,
+        "y": 820,
+        "w": 202,
+        "h": 82
+      }
+    ],
+    "controls": [
+      {
+        "label": "竞速入场状态",
+        "bounds": {
+          "x": 1023,
+          "y": 809,
+          "w": 232,
+          "h": 104
+        },
+        "state": "passActive"
+      }
+    ],
+    "limit": 14
+  },
+  {
+    "key": "race_entry_free",
+    "screen": "event_race",
+    "controlOnly": true,
+    "anchors": [
+      {
+        "x": 1056,
+        "y": 846,
+        "w": 171,
+        "h": 30
+      }
+    ],
+    "controls": [
+      {
+        "label": "竞速入场状态",
+        "bounds": {
+          "x": 1023,
+          "y": 809,
+          "w": 232,
+          "h": 104
+        },
+        "state": "free"
+      }
+    ],
+    "limit": 12
+  },
+  {
+    "key": "race_pause_free",
+    "screen": "pause",
+    "controlOnly": true,
+    "anchors": [
+      {
+        "x": 1015,
+        "y": 774,
+        "w": 114,
+        "h": 111
+      },
+        {
+          "x": 1037,
+          "y": 830,
+          "w": 58,
+          "h": 39
+        },
+      {
+        "x": 1005,
+        "y": 904,
+        "w": 135,
+        "h": 40
+      }
+    ],
+    "controls": [
+      {
+        "label": "再比一次",
+        "bounds": {
+          "x": 1002,
+          "y": 762,
+          "w": 138,
+          "h": 186
+        },
+        "state": "free"
+      }
+    ],
+    "limit": 15
   },
   {
     "key": "pause_race",
@@ -6032,6 +6140,164 @@
     "name": "暂停菜单"
   },
   {
+    "key": "race_victory",
+    "screen": "victory",
+    "anchors": [
+      {
+        "x": 850,
+        "y": 138,
+        "w": 219,
+        "h": 119
+      },
+      {
+        "x": 833,
+        "y": 310,
+        "w": 253,
+        "h": 85
+      },
+      {
+        "x": 535,
+        "y": 797,
+        "w": 93,
+        "h": 86
+      },
+      {
+        "x": 1040,
+        "y": 797,
+        "w": 88,
+        "h": 85
+      }
+    ],
+    "controls": [
+      {
+        "label": "积分榜",
+        "bounds": {
+          "x": 521,
+          "y": 779,
+          "w": 128,
+          "h": 126
+        }
+      },
+      {
+        "label": "主页",
+        "bounds": {
+          "x": 770,
+          "y": 779,
+          "w": 128,
+          "h": 126
+        }
+      },
+      {
+        "label": "浏览地图",
+        "bounds": {
+          "x": 1019,
+          "y": 779,
+          "w": 128,
+          "h": 126
+        }
+      }
+    ],
+    "limit": 16,
+    "bias": -6,
+    "name": "胜利结算"
+  },
+  {
+    "key": "race_victory_free",
+    "screen": "victory",
+    "controlOnly": true,
+    "anchors": [
+      {
+        "x": 1290,
+        "y": 837,
+        "w": 86,
+        "h": 39
+      },
+      {
+        "x": 1276,
+        "y": 790,
+        "w": 111,
+        "h": 101
+      }
+    ],
+    "controls": [
+      {
+        "label": "再比一次",
+        "bounds": {
+          "x": 1269,
+          "y": 779,
+          "w": 128,
+          "h": 126
+        },
+        "state": "free"
+      }
+    ],
+    "limit": 14
+  },
+  {
+    "key": "race_victory_paid",
+    "screen": "victory",
+    "controlOnly": true,
+    "anchors": [
+      {
+        "x": 1287,
+        "y": 830,
+        "w": 39,
+        "h": 58
+      },
+      {
+        "x": 1276,
+        "y": 790,
+        "w": 111,
+        "h": 101
+      }
+    ],
+    "controls": [
+      {
+        "label": "再比一次",
+        "bounds": {
+          "x": 1269,
+          "y": 779,
+          "w": 128,
+          "h": 126
+        },
+        "state": "paid"
+      }
+    ],
+    "limit": 14
+  },
+  {
+    "key": "race_victory_claimed",
+    "screen": "victory",
+    "controlOnly": true,
+    "anchors": [
+      {
+        "x": 902,
+        "y": 678,
+        "w": 100,
+        "h": 42
+      },
+      {
+        "x": 1080,
+        "y": 674,
+        "w": 52,
+        "h": 46
+      }
+    ],
+    "controls": [
+      {
+        "label": "竞速奖励",
+        "bounds": {
+          "x": 898,
+          "y": 673,
+          "w": 235,
+          "h": 50
+        },
+        "state": "claimed"
+      }
+    ],
+    "limit": 15
+  },
+  {
     "key": "race_defeat",
     "screen": "defeat",
     "anchors": [
@@ -6088,6 +6354,78 @@
           "x": 1224,
           "y": 744,
           "w": 132,
+          "h": 128
+        }
+      },
+      {
+        "label": "猴币商店",
+        "bounds": {
+          "x": 1830,
+          "y": 17,
+          "w": 78,
+          "h": 78
+        }
+      }
+    ],
+    "limit": 14,
+    "bias": -6,
+    "name": "失败结算"
+  },
+  {
+    "key": "race_defeat_free",
+    "screen": "defeat",
+    "anchors": [
+      {
+        "x": 845,
+        "y": 280,
+        "w": 230,
+        "h": 128
+      },
+      {
+        "x": 684,
+        "y": 754,
+        "w": 104,
+        "h": 100
+      },
+      {
+        "x": 922,
+        "y": 797,
+        "w": 78,
+        "h": 39
+      },
+      {
+        "x": 1125,
+        "y": 754,
+        "w": 104,
+        "h": 100
+      }
+    ],
+    "controls": [
+      {
+        "label": "主页",
+        "bounds": {
+          "x": 672,
+          "y": 740,
+          "w": 132,
+          "h": 128
+        }
+      },
+      {
+        "label": "再比一次",
+        "bounds": {
+          "x": 894,
+          "y": 740,
+          "w": 130,
+          "h": 128
+        },
+        "state": "free"
+      },
+      {
+        "label": "浏览地图",
+        "bounds": {
+          "x": 1114,
+          "y": 740,
+          "w": 130,
           "h": 128
         }
       },

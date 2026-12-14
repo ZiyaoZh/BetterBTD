@@ -6,6 +6,7 @@ internal sealed class PausePage() : GamePage("pause")
     public Toggle AutoStart { get; } = new("autoStart", "自动开始");
     protected override IReadOnlyList<GameControl> DefineControls() =>
         [Home, AutoStart, new Button("resume", "继续"), new Button("restart", "重新开始"),
+            new StateButton("retryRace", "再比一次"),
             new Button("hotkeys", "热键"), new Button("advanced", "高级"), new Button("store", "商店"),
             new Slider("musicVolume", "音乐"), new Slider("soundVolume", "音效"),
             new Slider("heroVolume", "英雄音量"), new Toggle("gameHints", "游戏提示"),
@@ -27,7 +28,10 @@ internal sealed class VictoryRewardsPage() : GamePage("victory")
 {
     public Button Home { get; } = new("home", "主页");
     protected override IReadOnlyList<GameControl> DefineControls() =>
-        [Home, new Button("review", "浏览地图"), new Button("freeplay", "自由游戏")];
+        [Home, new Button("review", "浏览地图"), new Button("freeplay", "自由游戏"),
+            new Button("leaderboard", "积分榜"), new StateButton("retryRace", "再比一次"),
+            new TextLabel("bestTime", "最佳时间"), new TextLabel("raceTime", "本次用时"),
+            new TextLabel("rewardStatus", "竞速奖励")];
 }
 
 internal sealed class MapReviewPage() : GamePage("review")
@@ -50,6 +54,6 @@ internal sealed class DefeatPage() : GamePage("defeat")
 
     protected override IReadOnlyList<GameControl> DefineControls() =>
         [Home, new Button("restart", "重新开始"), new Button("review", "浏览地图"),
-            new Button("continue", "继续"), new Button("retryRace", "再比一次"),
+            new Button("continue", "继续"), new StateButton("retryRace", "再比一次"),
             new Button("racePass", "赛事通行证"), new Button("monkeyMoneyShop", "猴币商店")];
 }

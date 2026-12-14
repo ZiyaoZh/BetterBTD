@@ -42,6 +42,13 @@ internal class Button(string id, string label) : GameControl(id, label, true)
     protected override object? ReadValue(VisualControl visual) => null;
 }
 
+internal sealed class TextLabel(string id, string label) : GameControl(id, label, false)
+{
+    public override string Kind => "label";
+    public override Type ValueType => typeof(string);
+    protected override object? ReadValue(VisualControl visual) => visual.State;
+}
+
 internal sealed class StateButton(string id, string label) : Button(id, label)
 {
     public override Type ValueType => typeof(string);

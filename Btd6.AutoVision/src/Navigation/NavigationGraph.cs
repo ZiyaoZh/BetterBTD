@@ -103,6 +103,7 @@ internal sealed class NavigationGraph
         Opens(Edge("battle", "obstacle", "battle", EdgeUse.Manual), "battle_map_confirm");
         ViaLoading(Edge("pause", "home", "home"));
         Edge("pause", "resume", "battle", EdgeUse.GoalAction);
+        Edge("pause", "retryRace", "battle", EdgeUse.Manual);
         Opens(Edge("pause", "restart", "pause", EdgeUse.Manual), "restart");
     }
 
@@ -113,10 +114,12 @@ internal sealed class NavigationGraph
         Edge("victory", "home", "home");
         Opens(Edge("victory", "freeplay", "battle", EdgeUse.GoalAction), "freeplay_intro");
         Edge("victory", "review", "review", EdgeUse.GoalAction);
+        Edge("victory", "retryRace", "battle", EdgeUse.Manual);
         ViaLoading(Edge("defeat", "home", "home"));
         Edge("defeat", "review", "review", EdgeUse.GoalAction);
         Opens(Edge("defeat", "restart", "defeat", EdgeUse.Manual), "restart");
-        Opens(Edge("defeat", "retryRace", "defeat", EdgeUse.Manual), "race_retry_confirm");
+        // A free retry returns straight to battle, otherwise confirmation can interrupt.
+        Opens(Edge("defeat", "retryRace", "defeat", EdgeUse.Manual, "battle"), "race_retry_confirm");
         Opens(Edge("defeat", "continue", "defeat", EdgeUse.Manual), "continue_confirm", "monkey_money_insufficient");
         Return(Edge("review", "returnToResult", "victory", EdgeUse.Route, "defeat"));
     }
@@ -153,6 +156,7 @@ internal sealed class NavigationGraph
         Event("battle", "生命耗尽", "defeat");
         Event("battle", "自由游戏结束", "freeplay_stats");
         Event("battle", "完成目标回合", "victory_stats");
+        Event("battle", "竞速完赛", "victory");
         Event("loading", "加载结束", "home");
         Event("loading", "加载结束", "battle");
     }

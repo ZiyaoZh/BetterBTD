@@ -92,6 +92,36 @@ public sealed class AutoVisionFrameTests
         Assert.Equal(1, values["round"].GetProperty("current").GetInt32());
     }
 
+    [Theory]
+    [InlineData("race-event.jpg", "free")]
+    [InlineData("race-pass.jpg", "passActive")]
+    public void ReadsRaceEntryStatusEvenWhenBothAccountsShowPassButton(string fixture, string status)
+    {
+        using var bgr = OpenFixture(fixture);
+        var snapshot = AutoVisionFrames.Read(bgr);
+        Assert.Equal("event_race", snapshot.PageId);
+        Assert.Contains(snapshot.Controls, c => c.Id == "racePass" && c.CanClick);
+        var entry = Assert.Single(snapshot.Controls, c => c.Id == "entryStatus");
+        Assert.False(entry.CanClick);
+        Assert.Equal(status, entry.Value.GetString());
+    }
+
+    [Theory]
+    [InlineData("race-pause-pass.jpg", "pause", "free")]
+    [InlineData("race-defeat-pass.jpg", "defeat", "free")]
+    [InlineData("race-victory.jpg", "victory", "free")]
+    [InlineData("race-victory-paid.jpg", "victory", "paid")]
+    public void ReadsRaceRetryStatus(string fixture, string page, string status)
+    {
+        using var bgr = OpenFixture(fixture);
+        var snapshot = AutoVisionFrames.Read(bgr);
+        Assert.Equal(page, snapshot.PageId);
+        Assert.DoesNotContain(snapshot.Controls, c => c.Id == "restart");
+        var retry = Assert.Single(snapshot.Controls, c => c.Id == "retryRace");
+        Assert.True(retry.CanClick);
+        Assert.Equal(status, retry.Value.GetString());
+    }
+
     [Fact]
     public void RaceIntroExposesOnlyDismissBeforeBattle()
     {
