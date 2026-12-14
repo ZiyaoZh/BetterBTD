@@ -10,6 +10,7 @@ internal enum InputSimulationCommandType
     MoveMouseBy,
     MouseButtonDown,
     MouseButtonUp,
+    MouseWheelVertical,
     KeyPress,
     KeyDown,
     KeyUp,

@@ -162,7 +162,14 @@ public sealed class ScriptInputSimulationService
     public void ScrollMouseWheelVertical(int delta)
     {
         EnsureInputAllowed();
-        Simulation.SendInput.Mouse.VerticalScroll(delta);
+        _dispatcher.Dispatch(
+        [
+            new InputSimulationCommand
+            {
+                Type = InputSimulationCommandType.MouseWheelVertical,
+                DeltaY = delta
+            }
+        ]);
     }
 
     public void MouseDown(InputMouseButton button = InputMouseButton.LeftButton)

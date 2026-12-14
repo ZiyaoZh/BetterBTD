@@ -15,7 +15,7 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | Directory | Files |
 | --- | ---: |
 | `BetterBTD.Tests` | 4 |
-| `BetterBTD.Tests/AutoTasks` | 14 |
+| `BetterBTD.Tests/AutoTasks` | 15 |
 | `BetterBTD.Tests/Core/Simulator` | 1 |
 | `BetterBTD.Tests/GameControl` | 2 |
 | `BetterBTD.Tests/RobotControl` | 2 |
@@ -52,6 +52,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [AutoTaskSkeletonTests.cs](../../../../../BetterBTD.Tests/AutoTasks/AutoTaskSkeletonTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskSkeletonTests, QueueGameUiStateService, RecordingGameUiActionExecutor, RecordingAutoTaskScriptResolver, RecordingAutoTaskScriptExecutor |
 | [AutoTaskStuckRecoveryTests.cs](../../../../../BetterBTD.Tests/AutoTasks/AutoTaskStuckRecoveryTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskStuckRecoveryTests, RecordingFailureArtifactWriter, QueueUiStateService, RecoveryTestStrategy, SingleStrategyRegistry |
 | [BlackBorderTaskCatalogTests.cs](../../../../../BetterBTD.Tests/AutoTasks/BlackBorderTaskCatalogTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: BlackBorderTaskCatalogTests |
+| [HeroSelectionFlowTests.cs](../../../../../BetterBTD.Tests/AutoTasks/HeroSelectionFlowTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: HeroSelectionFlowTests |
 | [LoopStageAutoTaskStrategyTests.cs](../../../../../BetterBTD.Tests/AutoTasks/LoopStageAutoTaskStrategyTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: LoopStageAutoTaskStrategyTests |
 | [ManagedAutoTaskScriptResolverTests.cs](../../../../../BetterBTD.Tests/AutoTasks/ManagedAutoTaskScriptResolverTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ManagedAutoTaskScriptResolverTests |
 | [MapSearchFlowTests.cs](../../../../../BetterBTD.Tests/AutoTasks/MapSearchFlowTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: MapSearchFlowTests |

@@ -74,6 +74,9 @@ internal sealed class InputSimulationCommandDispatcher : IInputSimulationCommand
             case InputSimulationCommandType.MouseButtonUp:
                 MouseButtonUp(command.MouseButton, hardwareMode);
                 break;
+            case InputSimulationCommandType.MouseWheelVertical:
+                Simulation.SendInput.Mouse.VerticalScroll(command.DeltaY);
+                break;
             case InputSimulationCommandType.KeyPress:
                 KeyPress(command.Key, hardwareMode);
                 break;

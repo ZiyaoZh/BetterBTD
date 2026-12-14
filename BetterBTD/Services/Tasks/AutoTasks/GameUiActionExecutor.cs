@@ -15,6 +15,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
     private const string LastInputKey = "Vision.LastInput";
     private const string RouteKey = "Vision.BattleRoute";
     private const string HeroScrollKey = "Vision.HeroScroll";
+    private const int FullHeroCardHeight = 168;
 
     private sealed record LastInput(long Sequence, DateTimeOffset At, string Screen, string State, string Target, int Attempts);
     private sealed record StageEntry(Target Target, long Sequence, DateTimeOffset AppliedAt);
@@ -210,19 +211,36 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         {
             var heroId = VisionGameElements.HeroId(target.Hero);
             var card = vision.Controls.FirstOrDefault(c => c.Id == "heroCard" && c.InstanceId == heroId);
+            if (card is not null && card.Value.ValueKind == JsonValueKind.Object &&
+                card.Value.TryGetProperty("locked", out var locked) && locked.ValueKind == JsonValueKind.True)
+                return Fail($"Hero {heroId} is locked.");
+
+            var select = Find("selectHero");
+            var previewHero = Find("previewHero");
+            bool previewMatchesTarget = previewHero?.Value.ValueKind == JsonValueKind.String &&
+                previewHero.Value.ValueEquals(heroId);
+            if (previewMatchesTarget && select is not null)
+            {
+                if (select.Value.ValueKind == JsonValueKind.String && select.Value.ValueEquals("selected"))
+                    return Click("back", () => state.SetProperty(target.HeroKey, true));
+                return Click("selectHero");
+            }
+
+            var scrollArea = Find("heroList");
             if (card is null)
             {
-                var scrollArea = Find("heroList");
                 var direction = state.TryGetProperty<int>(HeroScrollKey, out var previousDirection) ? previousDirection : -1;
                 if (last?.Target == $"scroll.{direction}" && last.State == signature) direction = -direction;
                 return Apply(scrollArea, $"scroll.{direction}", () => state.SetProperty(HeroScrollKey, direction), direction * 3);
             }
+
+            if (TryGetClippedHeroScrollDirection(card, scrollArea, out var clippedScrollDirection))
+                return Apply(scrollArea, $"scroll.{clippedScrollDirection}",
+                    () => state.SetProperty(HeroScrollKey, clippedScrollDirection), clippedScrollDirection * 3);
+
             if (card.Value.ValueKind != JsonValueKind.Object || !card.Value.TryGetProperty("previewed", out var previewed))
                 return Wait($"Waiting for the preview status of {heroId}.");
-            if (card.Value.TryGetProperty("locked", out var locked) && locked.ValueKind == JsonValueKind.True)
-                return Fail($"Hero {heroId} is locked.");
             if (previewed.ValueKind != JsonValueKind.True) return Apply(card, $"heroCard.{heroId}");
-            var select = Find("selectHero");
             if (select?.Value.ValueKind == JsonValueKind.String && select.Value.ValueEquals("selected"))
                 return Click("back", () => state.SetProperty(target.HeroKey, true));
             return Click("selectHero");
@@ -293,6 +311,32 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         if (state.TryGetProperty<GoldBalloonAutoTaskScriptContext>(GoldBalloonAutoTaskStateKeys.ResolvedScriptContext, out var gold))
             return new(gold.Map, gold.Difficulty, gold.Mode, gold.Hero, GoldBalloonAutoTaskStateKeys.HeroSelected);
         return null;
+    }
+
+    private static bool TryGetClippedHeroScrollDirection(VisionControl card, VisionControl? scrollArea, out int direction)
+    {
+        direction = 0;
+        if (scrollArea is null || card.Bounds.Height >= FullHeroCardHeight)
+            return false;
+
+        var listPosition = scrollArea.Value.ValueKind == JsonValueKind.String
+            ? scrollArea.Value.GetString()
+            : null;
+        if (card.Bounds.Bottom >= scrollArea.Bounds.Bottom &&
+            !string.Equals(listPosition, "bottom", StringComparison.Ordinal))
+        {
+            direction = -1;
+            return true;
+        }
+
+        if (card.Bounds.Y <= scrollArea.Bounds.Y &&
+            !string.Equals(listPosition, "top", StringComparison.Ordinal))
+        {
+            direction = 1;
+            return true;
+        }
+
+        return false;
     }
 
     private static GameUiActionExecutionResult Wait(string message) => new() { Succeeded = true, Message = message, RecommendedDelayMs = 300 };
