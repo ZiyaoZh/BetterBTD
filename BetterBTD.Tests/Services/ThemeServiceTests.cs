@@ -251,11 +251,15 @@ public sealed class ThemeServiceTests
             finally
             {
                 application.Shutdown();
+                // Shutdown queues cleanup. Drain it before this STA exits so later tests
+                // cannot dispatch overlay work to a thread that has already stopped.
+                PumpDispatcher();
             }
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         Assert.True(thread.Join(TimeSpan.FromSeconds(60)), "Theme verification timed out.");
+        Assert.Null(Application.Current);
         if (failure is not null)
         {
             ExceptionDispatchInfo.Capture(failure).Throw();
