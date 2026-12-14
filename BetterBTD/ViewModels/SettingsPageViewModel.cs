@@ -37,6 +37,7 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
 
     private LanguageOption? _selectedUiLanguage;
     private ThemeOption? _selectedTheme;
+    private ScriptExperienceOption? _selectedScriptExperienceOption;
     private ScriptExecutionHumanizationProfileItem? _selectedScriptHumanizationOption;
     private KeyboardMouseSimulationMode _selectedKeyboardMouseSimulationMode;
     private string _startHotkey = string.Empty;
@@ -395,6 +396,22 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
     public string KeyboardMouseSimulationTitle => _localizationService.T("Settings.InputSimulation.Title");
     public string KeyboardMouseSimulationSubtitle => _localizationService.T("Settings.InputSimulation.Subtitle");
 
+    public string ScriptExperienceTitle => _localizationService.T("Settings.Experience.Title");
+    public string ScriptExperienceSubtitle => _localizationService.T("Settings.Experience.Subtitle");
+    public ObservableCollection<ScriptExperienceOption> ScriptExperienceOptions { get; } = [];
+
+    public ScriptExperienceOption? SelectedScriptExperienceOption
+    {
+        get => _selectedScriptExperienceOption;
+        set
+        {
+            if (SetProperty(ref _selectedScriptExperienceOption, value) && !_isRefreshingSelections && value is not null)
+            {
+                SaveCurrentConfiguration();
+            }
+        }
+    }
+
     public string ScriptHumanizationTitle => _localizationService.T("Settings.Humanization.Title");
     public string ScriptHumanizationSubtitle => _localizationService.T("Settings.Humanization.Subtitle");
 
@@ -514,7 +531,7 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
             GameStopHotkey = GameStopHotkey,
             ScriptExecutionIntervalStrategyName = current.ScriptExecutionIntervalStrategyName,
             ScriptExecutionCommonOperationIntervalMs = current.ScriptExecutionCommonOperationIntervalMs,
-            ScriptExperienceModeName = current.ScriptExperienceModeName,
+            ScriptExperienceModeName = (SelectedScriptExperienceOption?.Mode ?? _configurationService.ExperienceMode).ToString(),
             ScriptExecutionHumanizationProfileName =
                 (SelectedScriptHumanizationOption?.Profile ?? ScriptHumanizationPolicy.ParseProfile(current.ScriptExecutionHumanizationProfileName)).ToString(),
             AutoTaskMaxConsecutiveNavigationFailures = AutoTaskMaxConsecutiveNavigationFailures,
@@ -584,6 +601,15 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
         ThemeOptions.Add(new ThemeOption { Code = "Dark", DisplayName = _localizationService.T("Settings.ThemeDark") });
         ThemeOptions.Add(new ThemeOption { Code = "Light", DisplayName = _localizationService.T("Settings.ThemeLight") });
 
+        var experienceMode = _configurationService.ExperienceMode;
+        ScriptExperienceOptions.Clear();
+        foreach (var mode in Enum.GetValues<ScriptExperienceMode>())
+        {
+            ScriptExperienceOptions.Add(new ScriptExperienceOption(mode, _localizationService.T($"Settings.Experience.{mode}")));
+        }
+
+        SelectedScriptExperienceOption = ScriptExperienceOptions.First(option => option.Mode == experienceMode);
+
         ScriptHumanizationOptions.Clear();
         ScriptHumanizationOptions.Add(new ScriptExecutionHumanizationProfileItem
         {
@@ -638,6 +664,8 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ThemeSubtitle));
         OnPropertyChanged(nameof(KeyboardMouseSimulationTitle));
         OnPropertyChanged(nameof(KeyboardMouseSimulationSubtitle));
+        OnPropertyChanged(nameof(ScriptExperienceTitle));
+        OnPropertyChanged(nameof(ScriptExperienceSubtitle));
         OnPropertyChanged(nameof(ScriptHumanizationTitle));
         OnPropertyChanged(nameof(ScriptHumanizationSubtitle));
         OnPropertyChanged(nameof(StandardKeyboardMouseSimulationTitle));
@@ -864,6 +892,8 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
         _ => _localizationService.T("Settings.RuntimeLogs.Category.Other")
     };
 }
+
+public sealed record ScriptExperienceOption(ScriptExperienceMode Mode, string DisplayName);
 
 public sealed class RuntimeLogListItem
 {

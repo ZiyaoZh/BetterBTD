@@ -51,8 +51,6 @@ public sealed class ScriptExecutionWindowSettings
 
     public int CommonOperationIntervalMs { get; init; } = 200;
 
-    public ScriptExperienceMode ExperienceMode { get; init; }
-
     public ScriptExecutionHumanizationProfile HumanizationProfile { get; init; } =
         ScriptExecutionHumanizationProfile.Natural;
 }

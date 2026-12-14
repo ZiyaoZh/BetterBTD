@@ -400,6 +400,43 @@
             </ui:CardControl.Header>
         </ui:CardControl>
 
+        <ui:CardControl Margin="0,0,0,12"
+                        Icon="{ui:SymbolIcon History24}"
+                        IsEnabled="{Binding CanEditSharedSettings}">
+            <ui:CardControl.Header>
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <ui:TextBlock Grid.Row="0"
+                                  Grid.Column="0"
+                                  FontWeight="SemiBold"
+                                  Text="{Binding ScriptExperienceTitle}"
+                                  TextWrapping="Wrap" />
+                    <ui:TextBlock Grid.Row="1"
+                                  Grid.Column="0"
+                                  Foreground="{ui:ThemeResource TextFillColorTertiaryBrush}"
+                                  Text="{Binding ScriptExperienceSubtitle}"
+                                  TextWrapping="Wrap" />
+                    <ComboBox Grid.Row="0"
+                              Grid.RowSpan="2"
+                              Grid.Column="1"
+                              Width="200"
+                              Margin="12,0,36,0"
+                              DisplayMemberPath="DisplayName"
+                              AutomationProperties.Name="{Binding ScriptExperienceTitle}"
+                              IsEnabled="{Binding CanEditSharedSettings}"
+                              ItemsSource="{Binding ScriptExperienceOptions}"
+                              SelectedItem="{Binding SelectedScriptExperienceOption, Mode=TwoWay}" />
+                </Grid>
+            </ui:CardControl.Header>
+        </ui:CardControl>
+
         <ui:CardExpander Margin="0,0,0,12" ContentPadding="0" Icon="{ui:SymbolIcon KeyboardMouse16}">
             <ui:CardExpander.Header>
                 <Grid>

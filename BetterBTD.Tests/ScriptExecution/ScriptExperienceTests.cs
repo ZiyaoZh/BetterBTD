@@ -5,7 +5,12 @@ using BetterBTD.Core.ScriptExecution.Handlers;
 using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Models.ScriptEditor;
 using BetterBTD.Models.ScriptExecution;
+using BetterBTD.Services;
+using BetterBTD.Services.Diagnostics;
 using BetterBTD.Services.Settings;
+using BetterBTD.Services.Shared;
+using BetterBTD.Services.Updates;
+using BetterBTD.ViewModels;
 using BetterBTD.Services.Tasks.ScriptExecution;
 using BetterBTD.Tests.TestDoubles;
 
@@ -195,9 +200,19 @@ public sealed class ScriptExperienceTests
         {
             var configPath = Path.Combine(directory.FullName, "appsettings.json");
             var config = new ConfigurationService(configPath);
-            Assert.Equal(ScriptExperienceMode.Off, config.GetScriptExecutionWindowSettings().ExperienceMode);
-            config.SaveScriptExecutionWindowSettings(new() { ExperienceMode = ScriptExperienceMode.Apply });
-            Assert.Equal(ScriptExperienceMode.Apply, new ConfigurationService(configPath).GetAutoTaskExecutionOptions().ExperienceMode);
+            using var settings = new SettingsPageViewModel(
+                config, LocalizationService.Instance, ThemeService.Instance, ApplicationUpdateService.Instance,
+                new RuntimeLogManagementService(directory.FullName, _ => { }), _ => AppDialogResult.Close);
+            Assert.Equal(ScriptExperienceMode.Off, settings.SelectedScriptExperienceOption?.Mode);
+            var windowSettings = config.GetScriptExecutionWindowSettings();
+            foreach (var mode in new[] { ScriptExperienceMode.Collect, ScriptExperienceMode.Apply, ScriptExperienceMode.Off })
+            {
+                settings.SelectedScriptExperienceOption = settings.ScriptExperienceOptions.Single(option => option.Mode == mode);
+                Assert.Equal(mode, new ConfigurationService(configPath).ExperienceMode);
+                config.SaveScriptExecutionWindowSettings(windowSettings);
+                Assert.Equal(mode, config.ExperienceMode);
+                Assert.Equal(mode, new ConfigurationService(configPath).GetAutoTaskExecutionOptions().ExperienceMode);
+            }
         }
         finally
         {

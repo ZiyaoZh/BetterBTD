@@ -41,6 +41,8 @@ public sealed class ConfigurationService
 
     public AppConfiguration Current { get; }
 
+    public ScriptExperienceMode ExperienceMode => ParseExperienceMode(Current.ScriptExperienceModeName);
+
     public event EventHandler<AppConfiguration>? ConfigurationSaved;
 
     public void Save(AppConfiguration configuration)
@@ -95,7 +97,6 @@ public sealed class ConfigurationService
             IntervalStrategy = ResolveScriptExecutionIntervalStrategy(Current.ScriptExecutionIntervalStrategyName),
             CommonOperationIntervalMs = NormalizeScriptExecutionCommonOperationInterval(
                 Current.ScriptExecutionCommonOperationIntervalMs),
-            ExperienceMode = ParseExperienceMode(Current.ScriptExperienceModeName),
             HumanizationProfile = ScriptHumanizationPolicy.ParseProfile(Current.ScriptExecutionHumanizationProfileName)
         };
     }
@@ -104,7 +105,6 @@ public sealed class ConfigurationService
     {
         ArgumentNullException.ThrowIfNull(settings);
 
-        Current.ScriptExperienceModeName = settings.ExperienceMode.ToString();
         Current.ScriptExecutionIntervalStrategyName = settings.IntervalStrategy.ToString();
         Current.ScriptExecutionCommonOperationIntervalMs = NormalizeScriptExecutionCommonOperationInterval(
             settings.CommonOperationIntervalMs);
@@ -123,7 +123,7 @@ public sealed class ConfigurationService
             StuckUiTimeout = TimeSpan.FromSeconds(NormalizeAutoTaskStuckTimeoutSeconds(
                 Current.AutoTaskStuckUiTimeoutSeconds)),
             EnablePreScriptSettingsCheck = Current.AutoTaskPreScriptSettingsCheckEnabled,
-            ExperienceMode = ParseExperienceMode(Current.ScriptExperienceModeName),
+            ExperienceMode = ExperienceMode,
             ScriptHumanizationProfile = ScriptHumanizationPolicy.ParseProfile(
                 Current.ScriptExecutionHumanizationProfileName),
         };

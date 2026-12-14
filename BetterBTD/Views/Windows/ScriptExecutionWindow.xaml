@@ -96,13 +96,6 @@
                               AutomationProperties.Name="{Binding HumanizationProfileLabel}"
                               SelectedItem="{Binding SelectedHumanizationProfile, Mode=TwoWay}" />
                 </DockPanel>
-                <DockPanel Margin="0,6,0,0" ToolTip="{Binding ExperienceHint}">
-                    <TextBlock DockPanel.Dock="Left" Margin="0,0,12,0" VerticalAlignment="Center"
-                               Text="{Binding ExperienceLabel}" />
-                    <ComboBox ItemsSource="{Binding ExperienceOptions}" DisplayMemberPath="DisplayName"
-                              AutomationProperties.Name="{Binding ExperienceLabel}" SelectedValuePath="Mode"
-                              SelectedValue="{Binding ExperienceMode, Mode=TwoWay}" />
-                </DockPanel>
             </StackPanel>
 
             <ContentPresenter Grid.Row="2" Content="{Binding}" ContentTemplate="{StaticResource RuntimeHudTemplate}" />
