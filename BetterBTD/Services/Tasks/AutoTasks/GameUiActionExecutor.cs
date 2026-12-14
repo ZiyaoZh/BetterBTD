@@ -15,6 +15,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
     internal const string BattleOwnershipKey = "Vision.BattleOwnership";
     private const string StartedModeKey = "Vision.StartedMode";
     private const string LastInputKey = "Vision.LastInput";
+    private const string RacePaymentKey = "Vision.RacePayment";
     private const string RouteKey = "Vision.BattleRoute";
     private const string HeroScrollKey = "Vision.HeroScroll";
     private const int FullHeroCardHeight = 168;
@@ -62,10 +63,17 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         if (!IsFrameAfterLastInput(state, snapshot))
             return Wait("Waiting for a game frame captured after input.");
 
-        if (!SupportsStageNavigation(state.Request.Kind))
+        var isRace = state.Request.Kind == AutoTaskKind.Race;
+        if (!isRace && !SupportsStageNavigation(state.Request.Kind))
             return Fail($"AutoVision navigation is unavailable for {state.Request.Kind}.");
 
-        state.TryGetProperty<LastInput>(LastInputKey, out var last);
+        LastInput? last = state.TryGetProperty<LastInput>(LastInputKey, out var previous) ? previous : null;
+        if (isRace && (!state.TryGetProperty<bool>(RaceAutoTaskStateKeys.EntryPending, out var pending) || !pending))
+        {
+            // A new race may end on the same screen with no navigation inputs between races.
+            state.RemoveProperty(RacePaymentKey);
+            if (last?.Target is "retryRace" or "confirm") last = null;
+        }
         var sharedActivityResult = IsSharedActivityResult(snapshot);
         if (sharedActivityResult) screen = $"/{vision.PopupId}";
         var target = ResolveTarget(state);
@@ -115,30 +123,92 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
 
         if (sharedActivityResult) return Click("dismiss");
 
+        state.TryGetProperty<string>(RaceAutoTaskStateKeys.NavigationAction, out var raceAction);
         if (GameUiStateService.IsBattleMapConfirmation(vision))
         {
-            if (GetBattleOwnershipState(state) == StageBattleOwnershipState.ExitingUnlinked)
+            if (GetBattleOwnershipState(state) == StageBattleOwnershipState.ExitingUnlinked ||
+                (isRace && raceAction == "backToHome"))
                 return Click(Find("cancel")?.CanClick == true ? "cancel" : "dismiss");
             return Wait("Waiting for the script to handle the map interaction.");
         }
 
+        void MarkRaceEntry() => state.SetProperty(RaceAutoTaskStateKeys.EntryPending, true);
+        GameUiActionExecutionResult EnterPaidRace(string id)
+        {
+            // A paid retry may still open a separate confirmation. Never repeat either
+            // payment input while waiting for the next battle, even across reward popups.
+            if (state.TryGetProperty<string>(RacePaymentKey, out var sent) && (id == sent || sent == "confirm"))
+                return Wait("Waiting for the paid race entry to finish.");
+            return Click(id, () =>
+            {
+                state.SetProperty(RacePaymentKey, id);
+                MarkRaceEntry();
+            });
+        }
+
+        if (isRace && snapshot.State == GameUiStateId.NetworkUnavailableDialog && raceAction == "retry")
+            return Click("retry");
+
         if (vision.PopupId is { } popup)
         {
             if (vision.PageId is null) return Wait($"Waiting for the host page of {popup}.");
+            if (popup == "race_intro" && vision.PageId == "battle")
+            {
+                if (isRace) return Click("dismiss", MarkRaceEntry);
+                ResetBattleOwnership(state);
+                SetBattleOwnershipState(state, StageBattleOwnershipState.ExitingUnlinked);
+                return Click("dismiss");
+            }
             return popup switch
             {
                 "freeplay_intro" => Click("dismiss"),
                 "golden_bloon_intro" or "deflation_intro" or "impoppable_intro" or "half_cash_intro" or "chimps_intro" or "sandbox_intro" => Click("dismiss"),
                 "apopalypse_intro" => Click("start"),
-                "map_locked_notice" when state.Request.Kind == AutoTaskKind.BlackBorder => Click("dismiss"),
+                "race_retry_confirm" when isRace && raceAction == "confirm" && vision.PageId == "defeat" =>
+                    EnterPaidRace("confirm"),
+                "map_locked_notice" when isRace || state.Request.Kind == AutoTaskKind.BlackBorder => Click("dismiss"),
                 "player_level_up" => Click("advance"),
                 "monkey_unlock" => Click("unlock"),
                 "exit_game_confirm" => Click("cancel"),
-                "overwrite_save" => Click("confirm"),
+                "overwrite_save" when !isRace => Click("confirm"),
+                "overwrite_save" or "restart" or "continue_confirm" when isRace && raceAction == "backToHome" => Click("cancel"),
+                _ when isRace => Wait($"Waiting for a recognized race action for {popup}."),
                 _ => Fail($"AutoVision navigation requires player input for {popup}.")
             };
         }
 
+        if (vision.PageId == "reward") return Click(Find("ok")?.CanClick == true ? "ok" : Find("skip_all")?.CanClick == true ? "skip_all" : "dismiss");
+        if (vision.PageId is "victory_stats" or "freeplay_stats") return Click("next");
+        if (vision.PageId == "welcome") return Click("start");
+        if (vision.PageId == "mail") return Click("back");
+        if (vision.PageId == "bloons_tube") return Click("close");
+        if (vision.PageId == "review") return Click("returnToResult");
+        if (snapshot.State == GameUiStateId.StageSettings &&
+            state.TryGetProperty<bool>(ResumeUnexpectedPauseKey, out var resume) && resume)
+            return Click("resume");
+
+        if (isRace)
+        {
+            // Validate the action against this frame. Never forward an arbitrary control ID
+            // to the game (especially a generic confirm, pass purchase, or shop button).
+            return (vision.PageId, raceAction) switch
+            {
+                ("home", "race") => Click("race"),
+                ("event_race", "start") => Click("start", MarkRaceEntry),
+                ("pause" or "victory" or "defeat", "retryRace") =>
+                    Find("retryRace")?.Value is { ValueKind: JsonValueKind.String } value && value.ValueEquals("free")
+                        ? Click("retryRace", MarkRaceEntry)
+                        : EnterPaidRace("retryRace"),
+                ("battle", "pause" or "backToHome") => Click("pause"),
+                ("pause", "resume") => Click("resume"),
+                ("pause" or "victory" or "defeat", "home" or "backToHome") => Click("home"),
+                ("maps", "backToHome") when Find("closeSearch")?.CanClick == true => Click("closeSearch"),
+                ("maps" or "difficulty" or "easy" or "medium" or "hard" or "heroes" or "event_race", "backToHome") => Click("back"),
+                _ => Wait($"Waiting for an applicable race action on {screen}.")
+            };
+        }
+
+        if (vision.PageId == "event_race") return Click("back");
         if (snapshot.State == GameUiStateId.MainMenu)
         {
             state.RemoveProperty(RouteKey);
@@ -155,24 +225,8 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
                 return Click("pause");
             return Wait("The stage is running.");
         }
-        if (snapshot.State == GameUiStateId.StageSettings)
-        {
-            if (state.TryGetProperty<bool>(ResumeUnexpectedPauseKey, out var resumeUnexpectedPause) &&
-                resumeUnexpectedPause)
-            {
-                return Click("resume");
-            }
-
+        if (snapshot.State == GameUiStateId.StageSettings || vision.PageId is "victory" or "defeat")
             return Click("home");
-        }
-        if (vision.PageId is "victory_stats" or "freeplay_stats") return Click("next");
-        if (vision.PageId == "victory") return Click("home");
-        if (vision.PageId == "defeat") return Click("home");
-        if (vision.PageId == "reward") return Click(Find("ok")?.CanClick == true ? "ok" : Find("skip_all")?.CanClick == true ? "skip_all" : "dismiss");
-        if (vision.PageId == "welcome") return Click("start");
-        if (vision.PageId == "mail") return Click("back");
-        if (vision.PageId == "bloons_tube") return Click("close");
-        if (vision.PageId == "review") return Click("returnToResult");
 
         if (vision.PageId == "maps")
         {
@@ -333,6 +387,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
 
     internal static bool IsOutOfBattleMenuState(GameUiSnapshot snapshot) =>
         snapshot.State is GameUiStateId.MainMenu
+            or GameUiStateId.EventDetails
             or GameUiStateId.MapGrid
             or GameUiStateId.MapSearch
             or GameUiStateId.MapCategorySelect

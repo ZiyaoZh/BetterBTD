@@ -137,6 +137,8 @@ public sealed class StageEntryTarget
 
 public sealed class AutoTaskRequest
 {
+    public int RaceTargetWins { get; init; }
+
     public required AutoTaskKind Kind { get; init; }
 
     public required StageEntryTarget StageTarget { get; init; }
@@ -344,6 +346,8 @@ public sealed class AutoTaskExecutionOptions
 
 public sealed class AutoTaskProgressSnapshot
 {
+    public RaceRunStats? RaceStats { get; set; }
+
     public string TaskKey { get; set; } = string.Empty;
 
     public AutoTaskKind TaskKind { get; set; }
@@ -399,6 +403,7 @@ public sealed class AutoTaskProgressSnapshot
             LastUpdatedAt = LastUpdatedAt,
             LoopIteration = LoopIteration,
             CompletedStageCount = CompletedStageCount,
+            RaceStats = RaceStats,
             CurrentUiState = CurrentUiState,
             LastUiSnapshot = LastUiSnapshot,
             NavigationTarget = NavigationTarget,

@@ -39,6 +39,36 @@ public sealed class TaskRuntimeWindowViewModelTests
     }
 
     [Fact]
+    public void RaceStatsShowWinTargetAndKeepFinalResultUntilRestart()
+    {
+        using var viewModel = CreateViewModel(TimeProvider.System);
+        Assert.False(viewModel.HasRaceStats);
+        Start(viewModel);
+        var snapshot = CreateProgressSnapshot(DateTimeOffset.UtcNow, 0);
+        var stats = new RaceRunStats
+        {
+            Attempts = 3, Wins = 1, Losses = 2, LastTime = "02:18.83", BestTime = "02:18.16",
+            EntryStatus = "passActive", RetryStatus = "paid"
+        };
+        snapshot.RaceStats = stats;
+        viewModel.ApplyProgressSnapshot(snapshot);
+        Assert.True(viewModel.HasRaceStats);
+        Assert.Equal("1 / ∞", viewModel.CompletedStageCountText);
+        Assert.Contains("02:18.83", viewModel.RaceStatsText);
+        Assert.Contains("02:18.16", viewModel.RaceStatsText);
+        Assert.Contains(LocalizationService.Instance.T("Tasks.Runtime.Race.passActive"), viewModel.RaceStatsText);
+        Assert.Contains(LocalizationService.Instance.T("Tasks.Runtime.Race.paid"), viewModel.RaceStatsText);
+
+        snapshot.RaceStats = stats with { TargetWins = 2, Wins = 2, Attempts = 4, LastTime = null, RetryStatus = null };
+        viewModel.ApplyResult(CreateResult(snapshot));
+        Assert.Equal("2 / 2", viewModel.CompletedStageCountText);
+        Assert.Contains("—", viewModel.RaceStatsText);
+        Assert.DoesNotContain("02:18.83", viewModel.RaceStatsText);
+        Start(viewModel);
+        Assert.False(viewModel.HasRaceStats);
+    }
+
+    [Fact]
     public void ApplyProgressSnapshot_MapsCompletedStageCountAndFormatsLongRuntimeDuration()
     {
         var timeProvider = new ManualTimeProvider(new DateTimeOffset(2026, 8, 10, 14, 32, 8, TimeSpan.Zero));
@@ -358,6 +388,15 @@ public sealed class TaskRuntimeWindowViewModelTests
         try
         {
             localization.SetLanguage(languageCode);
+
+            foreach (var key in new[] { "Wins", "Stats", "free", "paid", "passActive" })
+                AssertLocalized(localization, $"Tasks.Runtime.Race.{key}");
+
+            foreach (var key in new[] { "InsufficientFunds", "EventUnavailable", "ScriptFailures", "UnknownDialog" })
+            {
+                AssertLocalized(localization, $"Error.AutoTask.Race.{key}.Message");
+                AssertLocalized(localization, $"Error.AutoTask.Race.{key}.Guidance");
+            }
 
             foreach (var phase in Enum.GetValues<AutoTaskPhase>())
             {

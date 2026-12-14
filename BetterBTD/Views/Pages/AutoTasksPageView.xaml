@@ -284,6 +284,22 @@
 
                             <Separator Margin="-18,0"
                                        BorderThickness="0,1,0,0"
+                                       Visibility="{Binding ShowRaceConfiguration, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <DockPanel Margin="16" Visibility="{Binding ShowRaceConfiguration, Converter={StaticResource BoolToVisibilityConverter}}">
+                                <ui:NumberBox DockPanel.Dock="Right" Width="120" Margin="12,0,36,0"
+                                              VerticalAlignment="Center" Minimum="0" Maximum="2147483647" SmallChange="1"
+                                              AutomationProperties.Name="{Binding DataContext.RaceTargetWinsLabel, RelativeSource={RelativeSource AncestorType=Page}}"
+                                              Value="{Binding RaceTargetWins, Mode=TwoWay}" />
+                                <StackPanel>
+                                    <ui:TextBlock FontWeight="SemiBold" TextWrapping="Wrap"
+                                                  Text="{Binding DataContext.RaceTargetWinsLabel, RelativeSource={RelativeSource AncestorType=Page}}" />
+                                    <ui:TextBlock Foreground="{ui:ThemeResource TextFillColorTertiaryBrush}" TextWrapping="Wrap"
+                                                  Text="{Binding DataContext.RaceTargetWinsDescription, RelativeSource={RelativeSource AncestorType=Page}}" />
+                                </StackPanel>
+                            </DockPanel>
+
+                            <Separator Margin="-18,0"
+                                       BorderThickness="0,1,0,0"
                                        Visibility="{Binding ShowLoopStageModeConfiguration, Converter={StaticResource BoolToVisibilityConverter}}" />
                             <Grid Margin="16"
                                   Visibility="{Binding ShowLoopStageModeConfiguration, Converter={StaticResource BoolToVisibilityConverter}}">

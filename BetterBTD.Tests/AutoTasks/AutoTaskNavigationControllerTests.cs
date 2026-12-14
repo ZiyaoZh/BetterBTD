@@ -13,6 +13,33 @@ namespace BetterBTD.Tests.AutoTasks;
 public sealed class AutoTaskNavigationControllerTests
 {
     [Fact]
+    public async Task RaceLosingCapture_StopsWorkerAndReportsTimeout()
+    {
+        var observations = new TestObservationService();
+        var engine = new ControllableEngine();
+        var worker = new ScriptTaskFlowWorker(engine, TimeProvider.System);
+        try
+        {
+            var controller = new AutoTaskNavigationController(observations, worker,
+                raceUnknownTimeout: TimeSpan.FromSeconds(10));
+            var at = DateTimeOffset.UtcNow;
+            var run = controller.RunAsync("race.json", CreateOptions());
+            observations.Publish(GameUiStateId.InLevel, at);
+            await engine.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            observations.Publish(GameUiStateId.Unknown, at.AddSeconds(1));
+            observations.Publish(GameUiStateId.Unknown, at.AddSeconds(12));
+            var result = await run.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.Equal(ScriptExecutionStatus.Failed, result.ScriptResult.Status);
+            Assert.IsType<TimeoutException>(result.ScriptResult.Exception);
+            Assert.False(engine.IsRunning);
+        }
+        finally
+        {
+            await worker.StopAsync();
+        }
+    }
+
+    [Fact]
     public async Task CompletedScript_RemainsIdleInLevel_ThenHandsPageToNavigation()
     {
         var observations = new TestObservationService();

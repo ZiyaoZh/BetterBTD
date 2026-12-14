@@ -181,7 +181,7 @@
     <tr><td><a href="#golden-bloon">金气球</a></td><td>绑定文件或订阅包</td><td>按支持地图执行专用打法</td></tr>
     <tr><td><a href="#black-border">黑框</a></td><td>地图 × 难度 × 模式绑定或订阅包</td><td>逐步完成目标地图的模式队列</td></tr>
     <tr><td><a href="#farming">循环刷关</a></td><td>一个脚本 ID</td><td>反复执行同一个普通关卡</td></tr>
-    <tr><td><a href="#race">竞速</a></td><td>一个竞速脚本 ID</td><td>自动导航尚未开放</td></tr>
+    <tr><td><a href="#race">竞速</a></td><td>一个竞速脚本 ID</td><td>连续挑战当前活动，自动确认付费重试</td></tr>
     <tr><td><a href="#odyssey">奥德赛</a></td><td>依关卡顺序填写 3–5 个 ID</td><td>自动导航尚未开放</td></tr>
   </tbody></table></div>
 </section>
@@ -217,7 +217,15 @@
 </section>
 <section id="race">
   <h2>竞速</h2>
-  <p>当前版本尚未开放竞速的自动导航。</p>
+  <div class="callout"><strong>任务会自动确认付费重试，猴币消耗没有上限。</strong>失败不计入目标胜利次数，即使只设为 1，也可能多次扣费。任务不会购买猴币或通行证。</div>
+  <ol>
+    <li>确认本期竞速活动已开放，准备适用的脚本，核对<a href="#next-round">发送下一轮</a>的快捷键。</li>
+    <li>在“刷竞速”填写脚本 ID 和目标胜利次数。默认值 0 表示持续挑战。</li>
+    <li>建议从主菜单启动。任务会退出普通对局，再进入竞速。从已识别的竞速对局启动时，脚本会从头执行。</li>
+    <li>在运行窗口查看挑战次数、胜负、成绩和重试状态。达到目标时任务结束，也可按 F10 停止。</li>
+  </ol>
+  <p>游戏内失败后继续挑战。脚本连续三次执行异常或识别到猴币不足时任务停止。请先核对脚本是否适配当前活动。</p>
+  <p class="aside-note">2026-12-14 更新。旧版应用可能尚未开放竞速自动导航。</p>
 </section>
 <section id="odyssey">
   <h2>奥德赛</h2>

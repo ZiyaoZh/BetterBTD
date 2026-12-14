@@ -8,6 +8,7 @@ using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.GameElements;
 using BetterBTD.Models.ScriptExecution;
 using BetterBTD.Core.AutoTasks.Runtime;
+using BetterBTD.Services.Shared;
 using BetterBTD.Services.Tasks.AutoTasks;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -57,6 +58,7 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
     private string _currentActivityText = string.Empty;
     private string _activityStatusText = string.Empty;
     private string _completedStageCountText = string.Empty;
+    private string? _raceStatsText;
     private string _runtimeDurationText = string.Empty;
     private bool _isRunning;
     private bool _isStopRequested;
@@ -209,7 +211,24 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
 
     public string ActivityStatusLabel => _localizationService.T("Tasks.Runtime.Activity.Status");
 
-    public string CompletedStageCountTitle => _localizationService.T("Tasks.Runtime.Metrics.CompletedStages");
+    public string CompletedStageCountTitle => _localizationService.T(
+        HasRaceStats ? "Tasks.Runtime.Race.Wins" : "Tasks.Runtime.Metrics.CompletedStages");
+
+    public bool HasRaceStats => RaceStatsText is not null;
+
+    public string? RaceStatsText
+    {
+        get => _raceStatsText;
+        private set
+        {
+            var wasVisible = HasRaceStats;
+            if (SetProperty(ref _raceStatsText, value) && wasVisible != HasRaceStats)
+            {
+                OnPropertyChanged(nameof(HasRaceStats));
+                OnPropertyChanged(nameof(CompletedStageCountTitle));
+            }
+        }
+    }
 
     public string RuntimeDurationTitle => _localizationService.T("Tasks.Runtime.Metrics.RuntimeDuration");
 
@@ -354,8 +373,7 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
         StopAcceptingProgressSnapshots();
         StopObservingNavigationSnapshots();
         IsRunning = false;
-        CompletedStageCountText = result.FinalProgress.CompletedStageCount.ToString(CultureInfo.InvariantCulture);
-        StopRuntimeDuration();
+        UpdateRuntimeMetrics(result.FinalProgress, false);
         EnsureSequence(result.FinalProgress);
         UpdateSequenceProgress(result.FinalProgress);
 
@@ -365,8 +383,8 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
             AutoTaskExecutionStatus.Cancelled => _localizationService.T("Tasks.Runtime.Cancelled"),
             AutoTaskExecutionStatus.Failed => string.Format(
                 _localizationService.T("Tasks.Runtime.Failed"),
-                result.Failure?.ScriptFailure is { } scriptFailure
-                    ? _localizationService.FormatScriptFailure(scriptFailure)
+                result.Failure is { MessageKey: not null } or { ScriptFailure: not null }
+                    ? UserFacingErrorService.Instance.TranslateAutoTaskFailure(result.Failure, result.Exception).Message
                     : result.Failure?.Message ?? result.Exception?.Message ?? _localizationService.T("Tasks.Runtime.UnknownError")),
             _ => _localizationService.T("Tasks.Runtime.UnknownResult")
         };
@@ -475,6 +493,7 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
         BeginAcceptingProgressSnapshots();
         _isStopRequested = false;
         _sequenceSignature = string.Empty;
+        RaceStatsText = null;
         CompletedStageCountText = _localizationService.T("Tasks.Runtime.Metrics.NotStarted");
         BeginRuntimeDuration();
         SetSequencePlaceholder(_localizationService.T("Tasks.Runtime.ScriptPending"));
@@ -521,7 +540,19 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
 
     private void UpdateRuntimeMetrics(AutoTaskProgressSnapshot snapshot, bool isActiveRunState)
     {
-        CompletedStageCountText = snapshot.CompletedStageCount.ToString(CultureInfo.InvariantCulture);
+        if (snapshot.RaceStats is { } race)
+        {
+            var target = race.TargetWins > 0 ? race.TargetWins.ToString(CultureInfo.InvariantCulture) : "∞";
+            CompletedStageCountText = $"{race.Wins} / {target}";
+            RaceStatsText = string.Format(_localizationService.T("Tasks.Runtime.Race.Stats"),
+                race.Attempts, race.Losses, race.LastTime ?? MissingValue, race.BestTime ?? MissingValue,
+                FormatRaceStatus(race.EntryStatus), FormatRaceStatus(race.RetryStatus));
+        }
+        else
+        {
+            RaceStatsText = null;
+            CompletedStageCountText = snapshot.CompletedStageCount.ToString(CultureInfo.InvariantCulture);
+        }
 
         if (!isActiveRunState)
         {
@@ -541,6 +572,12 @@ public sealed class TaskRuntimeWindowViewModel : ObservableObject, IDisposable
 
         UpdateRuntimeDuration();
     }
+
+    private string FormatRaceStatus(string? status) => status switch
+    {
+        "passActive" or "free" or "paid" => _localizationService.T($"Tasks.Runtime.Race.{status}"),
+        _ => MissingValue
+    };
 
     private void BeginRuntimeDuration()
     {

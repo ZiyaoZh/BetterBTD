@@ -1,5 +1,6 @@
 using System.IO;
 using BetterBTD.Core.AutoTasks.Runtime;
+using BetterBTD.Core.AutoTasks.Strategies;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.GameElements;
 using BetterBTD.Models.ScriptExecution;
@@ -134,7 +135,9 @@ public sealed class AutoTaskRunner
         var navigationObservation = runtimeServices.NavigationObservation;
         IAsyncEnumerator<NavigationObservation>? navigationSnapshots = null;
         var lastNavigationSequence = navigationObservation?.LatestObservation?.Sequence ?? 0;
-        var handlesSharedActivityResults = GameUiActionExecutor.SupportsStageNavigation(request.Kind);
+        var usesStageNavigation = GameUiActionExecutor.SupportsStageNavigation(request.Kind);
+        var race = request.Kind == AutoTaskKind.Race ? RaceAutoTaskStrategy.GetRun(state) : null;
+        var handlesSharedActivityResults = usesStageNavigation || race is not null;
         var handlingPopupRewardChain = false;
         var hasCompletedPreScriptSettingsCheck = false;
         (ScriptExecutionResult Result, AutoTaskScriptQuery Query, int StartStepIndex, long FrameSequence)? interruptedScript = null;
@@ -147,6 +150,8 @@ public sealed class AutoTaskRunner
         _currentScriptExecutor = runtimeServices.ScriptExecutor;
 
         session.MarkStarted(state.Phase, "Auto task execution started.");
+        if (race is not null)
+            session.UpdateRaceStats(race.Stats);
 
         try
         {
@@ -214,26 +219,30 @@ public sealed class AutoTaskRunner
                     observedStuckTrackingGeneration = currentStuckTrackingGeneration;
                 }
 
-                if (handlesSharedActivityResults)
+                if (usesStageNavigation)
                 {
                     SyncBattleOwnershipState(state, snapshot, interruptedScript is not null, handlingPopupRewardChain);
                 }
 
                 var scanProgress = state.TryGetProperty<BlackBorderScan>(BlackBorderAutoTaskStateKeys.Scan, out var scan)
                     ? scan.Progress : 0;
-                var allowInLevelStuckExemption = !handlesSharedActivityResults ||
-                    GameUiActionExecutor.GetBattleOwnershipState(state) != StageBattleOwnershipState.ExitingUnlinked;
-                if (stuckUiTracker?.Observe(snapshot, state.Phase, state.CompletedStageCount, scanProgress, allowInLevelStuckExemption) == true)
+                var expectedBattle = race is not null
+                    ? RaceAutoTaskStrategy.ObserveBattle(state, snapshot)
+                    : usesStageNavigation && GameUiActionExecutor.HasExpectedStage(state, snapshot);
+                var allowInLevelStuckExemption = race is not null ? expectedBattle :
+                    !usesStageNavigation || GameUiActionExecutor.GetBattleOwnershipState(state) != StageBattleOwnershipState.ExitingUnlinked;
+                if (stuckUiTracker?.Observe(snapshot, state.Phase, race?.Stats.Wins ?? state.CompletedStageCount, scanProgress, allowInLevelStuckExemption) == true)
                 {
                     return BuildFailedResult(
                         session,
                         state,
                         "StuckUiTimeout",
-                        $"UI state '{snapshot.State}' did not change for {options.StuckUiTimeout.TotalSeconds:F1} seconds. No verified navigation target became available.");
+                        $"UI state '{snapshot.State}' did not change for {options.StuckUiTimeout.TotalSeconds:F1} seconds. No verified navigation target became available.",
+                        messageKey: race is not null && snapshot.State == GameUiStateId.ConfirmDialog
+                            ? "Error.AutoTask.Race.UnknownDialog" : null);
                 }
 
-                if (handlesSharedActivityResults &&
-                    GameUiActionExecutor.HasExpectedStage(state, snapshot))
+                if (expectedBattle)
                 {
                     var isFresh = GameUiActionExecutor.IsFrameAfterLastInput(state, snapshot);
                     // The observation stream can drop frames when the runner is busy.
@@ -276,6 +285,8 @@ public sealed class AutoTaskRunner
                     handlingPopupRewardChain = true;
 
                 AutoTaskDecision decision;
+                if (race is not null)
+                    state.RemoveProperty(RaceAutoTaskStateKeys.NavigationAction);
                 if ((handlingPopupRewardChain || interruptedScript is not null) &&
                     ((interruptedScript is { } handoff && snapshot.SourceFrameSequence < handoff.FrameSequence) ||
                      !GameUiActionExecutor.IsFrameAfterLastInput(state, snapshot) ||
@@ -291,6 +302,8 @@ public sealed class AutoTaskRunner
                     if (snapshot.State == GameUiStateId.StageSettings)
                     {
                         state.SetProperty(GameUiActionExecutor.ResumeUnexpectedPauseKey, true);
+                        if (race is not null)
+                            state.SetProperty(RaceAutoTaskStateKeys.NavigationAction, "resume");
                     }
 
                     decision = AutoTaskDecision.Navigate(
@@ -298,7 +311,7 @@ public sealed class AutoTaskRunner
                             ? "Resume from unexpected pause screen."
                             : "Handle the blocking popup or reward.");
                 }
-                else if (handlesSharedActivityResults &&
+                else if (usesStageNavigation &&
                          GameUiActionExecutor.GetBattleOwnershipState(state) == StageBattleOwnershipState.ExitingUnlinked)
                 {
                     handlingPopupRewardChain = false;
@@ -316,7 +329,7 @@ public sealed class AutoTaskRunner
                                 : "Exit the unlinked battle before starting stage navigation.",
                             AutoTaskPhase.PreparingStage);
                 }
-                else if (handlesSharedActivityResults &&
+                else if (usesStageNavigation &&
                          GameUiActionExecutor.GetBattleOwnershipState(state) == StageBattleOwnershipState.EnteringStage &&
                          GameUiActionExecutor.IsWaitingForStageEntryFrame(state, snapshot))
                 {
@@ -332,7 +345,8 @@ public sealed class AutoTaskRunner
                     if (interruptedScript is { } interrupted)
                     {
                         interruptedScript = null;
-                        if (interrupted.Result.Status == ScriptExecutionStatus.Cancelled &&
+                        if ((interrupted.Result.Status == ScriptExecutionStatus.Cancelled ||
+                             race is not null && interrupted.Result.Status == ScriptExecutionStatus.Failed) &&
                             snapshot.State == GameUiStateId.InLevel)
                         {
                             resumeScript = interrupted.Query;
@@ -346,12 +360,15 @@ public sealed class AutoTaskRunner
                         }
                     }
 
-                    UpdateStageCompletion(state, session, snapshot);
+                    if (race is null)
+                        UpdateStageCompletion(state, session, snapshot);
                     decision = resumeScript is not null
                         ? AutoTaskDecision.StartScript(resumeScript, "Resume the interrupted stage script.", AutoTaskPhase.ExecutingScript)
                         : await strategy.DecideNextAsync(state, snapshot, cancellationToken).ConfigureAwait(false);
                 }
 
+                if (race is not null)
+                    session.UpdateRaceStats(race.Stats);
                 if (decision.NextPhase.HasValue && state.Phase != decision.NextPhase.Value)
                 {
                     state.Phase = decision.NextPhase.Value;
@@ -416,8 +433,7 @@ public sealed class AutoTaskRunner
                         break;
 
                     case AutoTaskDecisionKind.StartScriptExecution:
-                        if (handlesSharedActivityResults &&
-                            !GameUiActionExecutor.HasExpectedStage(state, snapshot))
+                        if (handlesSharedActivityResults && !expectedBattle)
                         {
                             return BuildFailedResult(session, state, "StageEntry",
                                 "The current battle could not be linked to the requested map and mode. Start from the map picker.");
@@ -462,7 +478,7 @@ public sealed class AutoTaskRunner
                         {
                             state.RecordScriptResolution(scriptResolution);
                             state.BeginStageAttempt();
-                            if (handlesSharedActivityResults)
+                            if (usesStageNavigation)
                             {
                                 GameUiActionExecutor.SetBattleOwnershipState(state, StageBattleOwnershipState.LinkedInBattle);
                             }
@@ -593,6 +609,7 @@ public sealed class AutoTaskRunner
                                         scriptExecutionOptions,
                                         options,
                                         handlesSharedActivityResults,
+                                        race is not null,
                                         handoffOnScriptCompletedInLevel: isFreeplayUntilRound,
                                         shouldCancelScriptInLevel: isFreeplayUntilRound
                                             ? currentSnapshot => TryObserveFreeplayTargetRoundReached(state, currentSnapshot)
@@ -616,13 +633,15 @@ public sealed class AutoTaskRunner
                             runtimeServices.ScriptExecutor.ProgressChanged -= scriptProgressHandler;
                         }
 
+                        var raceStepFailure = race is not null && scriptResult is
+                            { Status: ScriptExecutionStatus.Failed, Failure.StepIndex: >= 0 };
                         if (handlesSharedActivityResults && !cancellationToken.IsCancellationRequested &&
                             scriptInterruptedSnapshot is { } blockingPopup &&
-                            ((scriptResult.Status is (ScriptExecutionStatus.Cancelled or ScriptExecutionStatus.Completed) &&
+                            (((raceStepFailure || scriptResult.Status is ScriptExecutionStatus.Cancelled or ScriptExecutionStatus.Completed) &&
                               (GameUiActionExecutor.IsSharedActivityResult(blockingPopup) ||
                                GameUiActionExecutor.IsBattleIntro(blockingPopup) ||
                                GameUiActionExecutor.IsBattleLevelUp(blockingPopup))) ||
-                             (scriptResult.Status == ScriptExecutionStatus.Cancelled &&
+                             ((raceStepFailure || scriptResult.Status == ScriptExecutionStatus.Cancelled) &&
                               blockingPopup.State == GameUiStateId.StageSettings)))
                         {
                             battleStableSince = null;
@@ -662,6 +681,14 @@ public sealed class AutoTaskRunner
 
                         if (scriptResult.Status == ScriptExecutionStatus.Failed)
                         {
+                            // Only instruction failures can be recovered by replaying the race.
+                            // Re-observe first: the worker may have failed because the round just ended.
+                            if (raceStepFailure)
+                            {
+                                state.RecordScriptExecutionResult(scriptResult);
+                                battleStableSince = null;
+                                break;
+                            }
                             return BuildFailedResult(
                                 session,
                                 state,
@@ -694,6 +721,8 @@ public sealed class AutoTaskRunner
                             state,
                             "Decision",
                             decision.Description,
+                            scriptFailure: decision.FailureMessageKey == "Error.AutoTask.Race.ScriptFailures"
+                                ? state.LastScriptExecutionResult : null,
                             messageKey: decision.FailureMessageKey,
                             messageArguments: decision.FailureMessageArguments);
 
@@ -756,6 +785,7 @@ public sealed class AutoTaskRunner
         ScriptExecutionOptions scriptOptions,
         AutoTaskExecutionOptions executionOptions,
         bool handlesSharedActivityResults,
+        bool isRace,
         bool handoffOnScriptCompletedInLevel,
         Func<GameUiSnapshot, bool>? shouldCancelScriptInLevel,
         CancellationToken cancellationToken)
@@ -767,7 +797,8 @@ public sealed class AutoTaskRunner
             offLevelGracePeriod: executionOptions.ScriptOffLevelGracePeriod,
             handlesSharedActivityResults: handlesSharedActivityResults,
             handoffOnScriptCompletedInLevel: handoffOnScriptCompletedInLevel,
-            shouldCancelScriptInLevel: shouldCancelScriptInLevel);
+            shouldCancelScriptInLevel: shouldCancelScriptInLevel,
+            raceUnknownTimeout: isRace ? executionOptions.StuckUiTimeout : null);
         return await controller.RunAsync(scriptFilePath, scriptOptions, cancellationToken).ConfigureAwait(false);
     }
 

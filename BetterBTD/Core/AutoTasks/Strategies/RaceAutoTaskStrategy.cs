@@ -1,224 +1,199 @@
+using System.Text.Json;
 using BetterBTD.Core.AutoTasks.Runtime;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.MyScripts;
+using BetterBTD.Models.ScriptExecution;
+using BetterBTD.Services.Tasks.AutoTasks;
 
 namespace BetterBTD.Core.AutoTasks.Strategies;
 
 public sealed class RaceAutoTaskStrategy : IAutoTaskStrategy
 {
-    private const int DefaultWaitDelayMs = 500;
-    private const int MaxUnknownUiAttempts = 8;
-
     public AutoTaskKind Kind => AutoTaskKind.Race;
 
-    public Task<AutoTaskDecision> DecideNextAsync(
-        AutoTaskRuntimeState state,
-        GameUiSnapshot snapshot,
+    // The registry reuses strategies across runs. Keep all attempt state on the current request.
+    internal sealed class RaceRun
+    {
+        public RaceRunStats Stats { get; set; } = new();
+        public bool Linked { get; set; }
+        public bool Started { get; set; }
+        public bool Recovering { get; set; }
+        public int ConsecutiveErrors { get; set; }
+        public DateTimeOffset? MissingEventSince { get; set; }
+    }
+
+    internal static RaceRun GetRun(AutoTaskRuntimeState state)
+    {
+        if (!state.TryGetProperty<RaceRun>("Race.Run", out var run))
+        {
+            run = new RaceRun { Stats = new RaceRunStats { TargetWins = state.Request.RaceTargetWins } };
+            state.SetProperty("Race.Run", run);
+        }
+        return run;
+    }
+
+    internal static bool ObserveBattle(AutoTaskRuntimeState state, GameUiSnapshot snapshot)
+    {
+        if (snapshot.Vision is not { Status: "recognized", PageId: "battle", PopupId: null } vision ||
+            !GameUiActionExecutor.IsFrameAfterLastInput(state, snapshot))
+            return false;
+
+        var run = GetRun(state);
+        if (state.TryGetProperty<bool>(RaceAutoTaskStateKeys.EntryPending, out var entered) && entered)
+        {
+            state.RemoveProperty(RaceAutoTaskStateKeys.EntryPending);
+            run.Linked = true;
+            run.Recovering = false;
+        }
+        // nextRound can disappear while greyed out. Keep the evidence for this battle only.
+        if (!run.Recovering && vision.Controls.Any(c => c.Id == "nextRound"))
+            run.Linked = true;
+        return run.Linked && !run.Recovering;
+    }
+
+    public Task<AutoTaskDecision> DecideNextAsync(AutoTaskRuntimeState state, GameUiSnapshot snapshot,
         CancellationToken cancellationToken = default)
     {
-        ArgumentNullException.ThrowIfNull(state);
-        ArgumentNullException.ThrowIfNull(snapshot);
-
         cancellationToken.ThrowIfCancellationRequested();
-
-        EnsureInitialized(state);
-
-        if (snapshot.State != GameUiStateId.Unknown)
-        {
-            state.SetProperty(RaceAutoTaskStateKeys.UnknownUiAttempts, 0);
-        }
-
-        if (state.HasPendingScriptOutcome)
-        {
-            return Task.FromResult(DecideAfterScriptExecution(state, snapshot));
-        }
-
-        return Task.FromResult(snapshot.State switch
-        {
-            GameUiStateId.Unknown => DecideUnknownUi(state),
-            GameUiStateId.InLevel => TryBuildStartScriptDecision(state),
-            GameUiStateId.Loading when HasSeenRaceUi(state) => AutoTaskDecision.Wait(
-                "Waiting for the race stage to finish loading.",
-                DefaultWaitDelayMs,
-                AutoTaskPhase.WaitingForLevelLoad),
-            GameUiStateId.StageSettlement or
-            GameUiStateId.StageHint or
-            GameUiStateId.NetworkUnavailableDialog or
-            GameUiStateId.Defeat or
-            GameUiStateId.StageSettings or
-            GameUiStateId.LevelUp or
-            GameUiStateId.InstaMonkeyReward => BuildHandledOverlayDecision(state, snapshot.State),
-            _ => BuildUnsupportedUiFailure(snapshot.State)
-        });
+        return Task.FromResult(Decide(state, snapshot));
     }
 
-    private static AutoTaskDecision TryBuildStartScriptDecision(AutoTaskRuntimeState state)
+    private static AutoTaskDecision Decide(AutoTaskRuntimeState state, GameUiSnapshot snapshot)
     {
-        MarkRaceUiSeen(state);
-
-        var runState = GetScriptRunState(state);
-        if (runState == RaceAutoTaskScriptRunState.Running)
-        {
-            return AutoTaskDecision.Wait(
-                "Race script is already running for the current attempt.",
-                DefaultWaitDelayMs,
-                AutoTaskPhase.ExecutingScript);
-        }
-
-        if (runState == RaceAutoTaskScriptRunState.FinishedCurrentStage)
-        {
-            return AutoTaskDecision.Wait(
-                "Race script already finished for the current attempt. Waiting for the result flow.",
-                DefaultWaitDelayMs,
-                AutoTaskPhase.SettlingResult);
-        }
-
-        var filePath = state.Request.PreferredScriptPath?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(filePath))
-        {
-            return AutoTaskDecision.Fail(
-                "Race-farming script ID is not configured.",
+        state.RemoveProperty(RaceAutoTaskStateKeys.NavigationAction);
+        if (string.IsNullOrWhiteSpace(state.Request.PreferredScriptPath))
+            return AutoTaskDecision.Fail("Race script is not configured.",
                 messageKey: "Error.AutoTask.Race.ScriptNotConfigured");
+        if (snapshot.Vision is not { Status: "recognized" } vision ||
+            !GameUiActionExecutor.IsFrameAfterLastInput(state, snapshot))
+            return AutoTaskDecision.Wait("Waiting for a fresh race observation.", 100);
+
+        var run = GetRun(state);
+        bool CanClick(string id) => vision.Controls.Any(c => c.Id == id && c.CanClick);
+        string? Value(string id) => vision.Controls.FirstOrDefault(c => c.Id == id)?.Value is
+            { ValueKind: JsonValueKind.String } value ? value.GetString() : null;
+
+        AutoTaskDecision Navigate(string action)
+        {
+            state.SetProperty(RaceAutoTaskStateKeys.NavigationAction, action);
+            return AutoTaskDecision.Navigate($"Race navigation: {action}.");
         }
 
-        SetScriptRunState(state, RaceAutoTaskScriptRunState.Running);
-        return AutoTaskDecision.StartScript(
-            new AutoTaskScriptQuery
+        void EndAttempt()
+        {
+            run.Started = false;
+            run.Linked = false;
+            run.Recovering = false;
+            state.ClearPendingScriptOutcome();
+            state.ClearActiveScript();
+            state.RecordStageFailure();
+        }
+
+        if (vision.PageId != "home" || vision.PopupId != null)
+            run.MissingEventSince = null;
+        if (vision.PopupId == "monkey_money_insufficient")
+            return AutoTaskDecision.Fail("Insufficient Monkey Money for another race.",
+                messageKey: "Error.AutoTask.Race.InsufficientFunds");
+        if (vision is { PageId: "defeat", PopupId: "race_retry_confirm" })
+            return Navigate("confirm");
+        if (vision.PopupId == "race_intro")
+            return Navigate("dismiss");
+        if (snapshot.State == GameUiStateId.NetworkUnavailableDialog && CanClick("retry"))
+            return Navigate("retry");
+        if (vision.PopupId != null)
+        {
+            if (snapshot.State is GameUiStateId.StageHint or GameUiStateId.LevelUp or GameUiStateId.InstaMonkeyReward ||
+                vision.PopupId is "exit_game_confirm" or "freeplay_intro" or "battle_map_confirm" or
+                    "map_locked_notice" or "overwrite_save" or "restart" or "continue_confirm")
+                return Navigate("backToHome");
+            return AutoTaskDecision.Wait("Waiting for an identified race dialog.", 200);
+        }
+
+        if (vision.PageId == "loading")
+            return AutoTaskDecision.Wait("Waiting for the race to load.", 100, AutoTaskPhase.WaitingForLevelLoad);
+
+        if (vision.PageId is "victory" or "defeat")
+        {
+            var won = vision.PageId == "victory";
+            if (run.Started && run.Linked)
             {
-                Kind = AutoTaskKind.Race,
-                StageTarget = state.Request.StageTarget,
-                PreferredFilePath = filePath,
-                SlotId = ManagedScriptSlotIdFactory.CreateRaceCurrentSlotId(),
-                RequiredTags = ["race"],
-                Description = "Resolve the configured race-farming script for execution."
-            },
-            "Race stage detected. Start the configured script.",
-            AutoTaskPhase.ExecutingScript);
-    }
-
-    private static AutoTaskDecision DecideAfterScriptExecution(
-        AutoTaskRuntimeState state,
-        GameUiSnapshot snapshot)
-    {
-        if (snapshot.State == GameUiStateId.Unknown)
-        {
-            return DecideUnknownUi(state);
+                run.ConsecutiveErrors = 0;
+                run.Stats = won
+                    ? run.Stats with { Wins = run.Stats.Wins + 1, LastTime = Value("raceTime"),
+                        BestTime = Value("bestTime") ?? run.Stats.BestTime }
+                    : run.Stats with { Losses = run.Stats.Losses + 1 };
+            }
+            EndAttempt();
+            run.Stats = run.Stats with { RetryStatus = Value("retryRace") };
+            if (run.Stats.TargetWins > 0 && run.Stats.Wins >= run.Stats.TargetWins)
+                return AutoTaskDecision.Complete("Race win target reached.");
+            return Navigate(CanClick("retryRace") ? "retryRace" : "home");
         }
 
-        state.ClearPendingScriptOutcome();
-        state.ClearActiveScript();
-
-        return snapshot.State switch
+        if (vision.PageId is "home" or "event_race")
         {
-            GameUiStateId.InLevel or GameUiStateId.Loading => MarkScriptFinishedAndWait(state),
-            GameUiStateId.StageSettlement or
-            GameUiStateId.StageHint or
-            GameUiStateId.NetworkUnavailableDialog or
-            GameUiStateId.Defeat or
-            GameUiStateId.StageSettings or
-            GameUiStateId.LevelUp or
-            GameUiStateId.InstaMonkeyReward => BuildHandledOverlayDecision(state, snapshot.State),
-            _ => BuildUnsupportedUiFailure(snapshot.State)
-        };
-    }
-
-    private static AutoTaskDecision MarkScriptFinishedAndWait(AutoTaskRuntimeState state)
-    {
-        MarkRaceUiSeen(state);
-        SetScriptRunState(state, RaceAutoTaskScriptRunState.FinishedCurrentStage);
-        return AutoTaskDecision.Wait(
-            "Race script finished for the current attempt. Waiting for the result UI.",
-            DefaultWaitDelayMs,
-            AutoTaskPhase.SettlingResult);
-    }
-
-    private static AutoTaskDecision BuildHandledOverlayDecision(
-        AutoTaskRuntimeState state,
-        GameUiStateId uiState)
-    {
-        MarkRaceUiSeen(state);
-        state.ClearActiveScript();
-        SetScriptRunState(state, RaceAutoTaskScriptRunState.NotStarted);
-
-        return AutoTaskDecision.Navigate(
-            $"Handle race UI state '{uiState}'.",
-            AutoTaskPhase.AdvancingObjective);
-    }
-
-    private static AutoTaskDecision DecideUnknownUi(AutoTaskRuntimeState state)
-    {
-        var attempts = state.TryGetProperty<int>(
-            RaceAutoTaskStateKeys.UnknownUiAttempts,
-            out var currentAttempts)
-            ? currentAttempts + 1
-            : 1;
-
-        state.SetProperty(RaceAutoTaskStateKeys.UnknownUiAttempts, attempts);
-
-        if (attempts > MaxUnknownUiAttempts)
-        {
-            return AutoTaskDecision.Fail(
-                "Race farming could not recognize the current UI. Enter the race stage, then start the task again.",
-                messageKey: "Error.AutoTask.Race.UnrecognizedUi");
+            EndAttempt();
+            if (vision.PageId == "event_race")
+            {
+                run.Stats = run.Stats with { EntryStatus = Value("entryStatus"), RetryStatus = null };
+                return Navigate("start");
+            }
+            state.RemoveProperty(RaceAutoTaskStateKeys.EntryPending);
+            if (CanClick("race"))
+            {
+                run.MissingEventSince = null;
+                return Navigate("race");
+            }
+            run.MissingEventSince ??= snapshot.CapturedAt;
+            return snapshot.CapturedAt - run.MissingEventSince >= TimeSpan.FromSeconds(2)
+                ? AutoTaskDecision.Fail("Race event unavailable.", messageKey: "Error.AutoTask.Race.EventUnavailable")
+                : AutoTaskDecision.Wait("Waiting for the race event icon.", 200);
         }
 
-        return AutoTaskDecision.Wait(
-            "Waiting for the race UI state to stabilize.",
-            DefaultWaitDelayMs);
-    }
-
-    private static AutoTaskDecision BuildUnsupportedUiFailure(GameUiStateId uiState)
-    {
-        return AutoTaskDecision.Fail(
-            $"Race farming can only start from an active race stage and only handles settlement, stage hint, network unavailable dialog, defeat, stage settings, level-up, and Insta Monkey reward screens. Current UI: {uiState}. Enter the race stage, then start the task again.",
-            messageKey: "Error.AutoTask.Race.UnsupportedUi",
-            messageArguments: [uiState.ToString()]);
-    }
-
-    private static void EnsureInitialized(AutoTaskRuntimeState state)
-    {
-        if (!state.TryGetProperty<RaceAutoTaskScriptRunState>(
-                RaceAutoTaskStateKeys.ScriptRunState,
-                out _))
+        if (vision.PageId == "pause")
         {
-            SetScriptRunState(state, RaceAutoTaskScriptRunState.NotStarted);
+            if (run.Started && !run.Recovering)
+                return Navigate("resume");
+            run.Stats = run.Stats with { RetryStatus = Value("retryRace") };
+            return Navigate(CanClick("retryRace") ? "retryRace" : "home");
         }
 
-        if (!state.TryGetProperty<bool>(RaceAutoTaskStateKeys.HasSeenRaceUi, out _))
+        if (vision.PageId != "battle")
         {
-            state.SetProperty(RaceAutoTaskStateKeys.HasSeenRaceUi, false);
+            if (vision.PageId != "reward")
+            {
+                EndAttempt();
+                state.RemoveProperty(RaceAutoTaskStateKeys.EntryPending);
+            }
+            return Navigate("backToHome");
         }
 
-        if (!state.TryGetProperty<int>(RaceAutoTaskStateKeys.UnknownUiAttempts, out _))
+        if (!ObserveBattle(state, snapshot))
+            return Navigate("pause");
+
+        if (state.HasPendingScriptOutcome && state.LastScriptExecutionResult?.Status == ScriptExecutionStatus.Failed)
         {
-            state.SetProperty(RaceAutoTaskStateKeys.UnknownUiAttempts, 0);
+            if (++run.ConsecutiveErrors >= 3)
+                return AutoTaskDecision.Fail("Three consecutive race script failures.",
+                    messageKey: "Error.AutoTask.Race.ScriptFailures");
+            EndAttempt();
+            run.Recovering = true;
+            return Navigate("pause");
         }
-    }
 
-    private static bool HasSeenRaceUi(AutoTaskRuntimeState state)
-    {
-        return state.TryGetProperty<bool>(RaceAutoTaskStateKeys.HasSeenRaceUi, out var hasSeenRaceUi) &&
-               hasSeenRaceUi;
-    }
+        if (run.Started)
+            return AutoTaskDecision.Wait("Waiting for race results.", 200, AutoTaskPhase.SettlingResult);
 
-    private static void MarkRaceUiSeen(AutoTaskRuntimeState state)
-    {
-        state.SetProperty(RaceAutoTaskStateKeys.HasSeenRaceUi, true);
-    }
-
-    private static RaceAutoTaskScriptRunState GetScriptRunState(AutoTaskRuntimeState state)
-    {
-        return state.TryGetProperty<RaceAutoTaskScriptRunState>(
-            RaceAutoTaskStateKeys.ScriptRunState,
-            out var runState)
-            ? runState
-            : RaceAutoTaskScriptRunState.NotStarted;
-    }
-
-    private static void SetScriptRunState(
-        AutoTaskRuntimeState state,
-        RaceAutoTaskScriptRunState runState)
-    {
-        state.SetProperty(RaceAutoTaskStateKeys.ScriptRunState, runState);
+        run.Started = true;
+        run.Stats = run.Stats with { Attempts = run.Stats.Attempts + 1 };
+        return AutoTaskDecision.StartScript(new AutoTaskScriptQuery
+        {
+            Kind = AutoTaskKind.Race,
+            StageTarget = state.Request.StageTarget,
+            PreferredFilePath = state.Request.PreferredScriptPath,
+            SlotId = ManagedScriptSlotIdFactory.CreateRaceCurrentSlotId(),
+            RequiredTags = ["race"],
+            Description = "Resolve the selected race script."
+        }, "Start the race script.");
     }
 }

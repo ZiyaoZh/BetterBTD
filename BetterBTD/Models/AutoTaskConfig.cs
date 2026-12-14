@@ -43,6 +43,12 @@ public partial class AutoTaskConfig : ObservableObject
     private bool _showScriptIdConfiguration;
 
     [ObservableProperty]
+    private bool _showRaceConfiguration;
+
+    [ObservableProperty]
+    private int _raceTargetWins;
+
+    [ObservableProperty]
     private bool _showLoopStageModeConfiguration;
 
     [ObservableProperty]

@@ -72,6 +72,21 @@ public sealed class AutoTaskExecutionSession
         RaiseProgressChanged(snapshot);
     }
 
+    internal void UpdateRaceStats(RaceRunStats stats)
+    {
+        AutoTaskProgressSnapshot snapshot;
+        lock (_syncRoot)
+        {
+            if (_progressSnapshot.RaceStats == stats)
+                return;
+            _progressSnapshot.RaceStats = stats;
+            _progressSnapshot.CompletedStageCount = stats.Wins;
+            _progressSnapshot.LastUpdatedAt = DateTimeOffset.UtcNow;
+            snapshot = _progressSnapshot.Clone();
+        }
+        RaiseProgressChanged(snapshot);
+    }
+
     public void MarkCompletedStageCount(int completedStageCount, string message)
     {
         AutoTaskProgressSnapshot snapshot;

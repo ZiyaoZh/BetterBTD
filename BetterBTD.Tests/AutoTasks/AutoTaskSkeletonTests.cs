@@ -18,7 +18,7 @@ using BetterBTD.Tests.TestDoubles;
 
 namespace BetterBTD.Tests.AutoTasks;
 
-public sealed class AutoTaskSkeletonTests
+public sealed partial class AutoTaskSkeletonTests
 {
     [Theory]
     [InlineData(false)]

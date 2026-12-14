@@ -19,6 +19,8 @@ public sealed class AutoTaskNavigationController
     private readonly TimeSpan _acknowledgementTimeout;
     private readonly TimeSpan _offLevelGracePeriod;
     private readonly bool _handlesSharedActivityResults;
+    private readonly TimeSpan? _raceUnknownTimeout;
+    private DateTimeOffset? _unknownSince;
     private readonly bool _handoffOnScriptCompletedInLevel;
     private readonly Func<GameUiSnapshot, bool>? _shouldCancelScriptInLevel;
     private readonly object _syncRoot = new();
@@ -39,7 +41,8 @@ public sealed class AutoTaskNavigationController
         TimeSpan? offLevelGracePeriod = null,
         bool handlesSharedActivityResults = false,
         bool handoffOnScriptCompletedInLevel = false,
-        Func<GameUiSnapshot, bool>? shouldCancelScriptInLevel = null)
+        Func<GameUiSnapshot, bool>? shouldCancelScriptInLevel = null,
+        TimeSpan? raceUnknownTimeout = null)
     {
         _observations = observations ?? throw new ArgumentNullException(nameof(observations));
         _worker = worker ?? throw new ArgumentNullException(nameof(worker));
@@ -47,6 +50,7 @@ public sealed class AutoTaskNavigationController
         _acknowledgementTimeout = acknowledgementTimeout ?? TimeSpan.FromSeconds(5);
         _offLevelGracePeriod = offLevelGracePeriod ?? TimeSpan.FromSeconds(3);
         _handlesSharedActivityResults = handlesSharedActivityResults;
+        _raceUnknownTimeout = raceUnknownTimeout;
         _handoffOnScriptCompletedInLevel = handoffOnScriptCompletedInLevel;
         _shouldCancelScriptInLevel = shouldCancelScriptInLevel;
 
@@ -130,6 +134,7 @@ public sealed class AutoTaskNavigationController
         _runId = Guid.NewGuid();
         _requestSequence = 0;
         _startRequested = false;
+        _unknownSince = null;
         _offLevelSince = null;
         _offLevelScreenKey = null;
         _terminalEvent = null;
@@ -171,12 +176,25 @@ public sealed class AutoTaskNavigationController
         ScriptExecutionOptions scriptOptions)
     {
         var uiState = observation.Snapshot.State;
+        if (_raceUnknownTimeout is { } timeout)
+        {
+            if (uiState != GameUiStateId.Unknown)
+                _unknownSince = null;
+            else
+            {
+                _unknownSince ??= observation.CapturedAt;
+                if (observation.CapturedAt - _unknownSince >= timeout)
+                {
+                    throw new TimeoutException("Lost the race screen during script execution.");
+                }
+            }
+        }
         if (_terminalEvent?.Kind == ScriptWorkerEventKind.Failed)
         {
             TransitionIfAllowed(StageChallengeState.Failed, "Script worker failed.", observation.Sequence);
             return new AutoTaskNavigationControllerResult(
                 ResolveScriptResult(ScriptExecutionStatus.Failed, _terminalEvent.Error),
-                null);
+                _raceUnknownTimeout.HasValue ? observation.Snapshot : null);
         }
 
         if (uiState == GameUiStateId.InLevel)
@@ -200,7 +218,10 @@ public sealed class AutoTaskNavigationController
             (GameUiActionExecutor.IsSharedActivityResult(observation.Snapshot) ||
              GameUiActionExecutor.IsBattleIntro(observation.Snapshot) ||
              GameUiActionExecutor.IsBattleLevelUp(observation.Snapshot));
-        if (!_startRequested && navigationPopup)
+        var raceHandoff = _raceUnknownTimeout.HasValue &&
+            uiState is GameUiStateId.StageSettings or GameUiStateId.Defeat or GameUiStateId.Victory
+                or GameUiStateId.MainMenu or GameUiStateId.EventDetails;
+        if (!_startRequested && (navigationPopup || raceHandoff))
             return new AutoTaskNavigationControllerResult(ResolveScriptResult(ScriptExecutionStatus.Cancelled), observation.Snapshot);
         if (uiState == GameUiStateId.Unknown || !_startRequested)
             return null;
@@ -221,7 +242,7 @@ public sealed class AutoTaskNavigationController
 
         TransitionIfAllowed(StageChallengeState.OffLevelGrace, $"Script is active while UI is '{uiState}'.", observation.Sequence);
 
-        if (!navigationPopup && observation.CapturedAt - _offLevelSince < _offLevelGracePeriod)
+        if (!navigationPopup && !raceHandoff && observation.CapturedAt - _offLevelSince < _offLevelGracePeriod)
             return null;
 
         TransitionIfAllowed(StageChallengeState.PausingForHandoff,
@@ -380,7 +401,8 @@ public sealed class AutoTaskNavigationController
 
     private ScriptExecutionResult ResolveScriptResult(ScriptExecutionStatus fallbackStatus, Exception? exception = null)
     {
-        if (_worker.CurrentRunId == _runId && _worker.LastResult is { } result)
+        if (_worker.CurrentRunId == _runId && _worker.LastResult is { } result &&
+            !(exception is TimeoutException && _raceUnknownTimeout.HasValue))
             return result;
 
         return new ScriptExecutionResult

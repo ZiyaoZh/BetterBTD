@@ -156,6 +156,8 @@
                         <TextBlock Margin="10,0,4,0" Text="{Binding RuntimeDurationTitle}" />
                         <TextBlock Text="{Binding RuntimeDurationText}" />
                     </WrapPanel>
+                    <TextBlock FontSize="12" TextWrapping="Wrap" Text="{Binding RaceStatsText}"
+                               Visibility="{Binding HasRaceStats, Converter={StaticResource BoolToVisibilityConverter}}" />
                     <TextBlock FontSize="12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                Text="{Binding ActivityStatusText}" TextTrimming="CharacterEllipsis" ToolTip="{Binding ActivityStatusText}" />
                     <ui:Button HorizontalAlignment="Left" Content="{Binding FailureArtifacts.Label}"

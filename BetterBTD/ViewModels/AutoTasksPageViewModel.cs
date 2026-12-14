@@ -209,6 +209,10 @@ public sealed class AutoTasksPageViewModel : ObservableObject
 
     public string ScriptIdDescription => _localizationService.T("Tasks.ScriptIdDescription");
 
+    public string RaceTargetWinsLabel => _localizationService.T("Tasks.RaceTargetWinsLabel");
+
+    public string RaceTargetWinsDescription => _localizationService.T("Tasks.RaceTargetWinsDescription");
+
     public string LoopStageModeLabel => _localizationService.T("Tasks.LoopStageModeLabel");
 
     public string LoopStageModeDescription => _localizationService.T("Tasks.LoopStageModeDescription");
@@ -295,6 +299,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         {
             Key = AutoTaskKind.Race.ToKey(),
             ShowStageTargetConfiguration = false,
+            ShowRaceConfiguration = true,
             ShowScriptIdConfiguration = true
         };
     }
@@ -378,7 +383,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
     }
 
     private static bool IsVisionUnavailable(string key) =>
-        key == AutoTaskKind.Collection.ToKey() || key == AutoTaskKind.Odyssey.ToKey() || key == AutoTaskKind.Race.ToKey();
+        key == AutoTaskKind.Collection.ToKey() || key == AutoTaskKind.Odyssey.ToKey();
 
     private bool CanToggleTask(AutoTaskConfig? task)
     {
@@ -567,19 +572,15 @@ public sealed class AutoTasksPageViewModel : ObservableObject
     private AutoTaskRequest BuildRaceRequest(AutoTaskConfig task)
     {
         var scriptId = task.ScriptId?.Trim() ?? string.Empty;
-        if (string.IsNullOrWhiteSpace(scriptId))
-        {
-            throw new InvalidOperationException("Race-farming script ID is required.");
-        }
-
         if (!_managedScriptLibraryService.TryGetManagedScriptFilePath(scriptId, out var filePath))
         {
-            throw new InvalidOperationException($"Managed script ID '{scriptId}' was not found.");
+            throw new InvalidOperationException($"Managed script asset '{scriptId}' was not found.");
         }
 
         return new AutoTaskRequest
         {
             Kind = AutoTaskKind.Race,
+            RaceTargetWins = Math.Max(0, task.RaceTargetWins),
             StageTarget = RacePlaceholderStageTarget,
             OperationIntervalMs = Math.Max(20, task.OperationIntervalMs),
             PreferredScriptPath = filePath,
@@ -737,6 +738,8 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         OnPropertyChanged(nameof(ScriptConfigButtonText));
         OnPropertyChanged(nameof(ScriptIdLabel));
         OnPropertyChanged(nameof(ScriptIdDescription));
+        OnPropertyChanged(nameof(RaceTargetWinsLabel));
+        OnPropertyChanged(nameof(RaceTargetWinsDescription));
         OnPropertyChanged(nameof(LoopStageModeLabel));
         OnPropertyChanged(nameof(LoopStageModeDescription));
         OnPropertyChanged(nameof(ExitAfterRoundLabel));
@@ -779,6 +782,11 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         }
         else if (string.Equals(task.Key, AutoTaskKind.Collection.ToKey(), StringComparison.OrdinalIgnoreCase) &&
                  e.PropertyName == nameof(AutoTaskConfig.SelectedVariantOption))
+        {
+            UpdateRuntimeSummary(task);
+        }
+        else if (task.ShowRaceConfiguration &&
+                 e.PropertyName is nameof(AutoTaskConfig.ScriptId) or nameof(AutoTaskConfig.RaceTargetWins))
         {
             UpdateRuntimeSummary(task);
         }
@@ -1443,6 +1451,12 @@ public sealed class AutoTasksPageViewModel : ObservableObject
     {
         try
         {
+            if (task.ShowRaceConfiguration && string.IsNullOrWhiteSpace(task.ScriptId))
+            {
+                ShowDialogByKey("Tasks.Dialog.StartFailed.Title", "Error.AutoTask.Race.ScriptNotConfigured.Guidance");
+                return null;
+            }
+
             task.OperationIntervalMs = runtimeViewModel.OperationIntervalMs;
             var request = BuildRequest(task);
             var issues = await _autoTaskDependencyPreflightService
@@ -1777,6 +1791,12 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         if (task.ShowScriptIdConfiguration && !string.IsNullOrWhiteSpace(task.ScriptId))
         {
             parts.Add($"{ScriptIdLabel}: {task.ScriptId.Trim()}");
+        }
+
+        if (task.ShowRaceConfiguration)
+        {
+            var target = task.RaceTargetWins > 0 ? task.RaceTargetWins.ToString() : "∞";
+            parts.Add($"{RaceTargetWinsLabel}: {target}");
         }
 
         if (task.ShowLoopStageModeConfiguration && !string.IsNullOrWhiteSpace(task.SelectedLoopStageModeOption?.DisplayName))

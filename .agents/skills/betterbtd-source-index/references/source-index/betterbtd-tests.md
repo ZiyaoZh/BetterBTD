@@ -15,7 +15,7 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | Directory | Files |
 | --- | ---: |
 | `BetterBTD.Tests` | 4 |
-| `BetterBTD.Tests/AutoTasks` | 16 |
+| `BetterBTD.Tests/AutoTasks` | 18 |
 | `BetterBTD.Tests/Core/Simulator` | 1 |
 | `BetterBTD.Tests/GameControl` | 2 |
 | `BetterBTD.Tests/RobotControl` | 2 |
@@ -58,7 +58,9 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [MapSearchFlowTests.cs](../../../../../BetterBTD.Tests/AutoTasks/MapSearchFlowTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: MapSearchFlowTests |
 | [NavigationCoordinationContractTests.cs](../../../../../BetterBTD.Tests/AutoTasks/NavigationCoordinationContractTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: NavigationCoordinationContractTests |
 | [NavigationObservationServiceTests.cs](../../../../../BetterBTD.Tests/AutoTasks/NavigationObservationServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: NavigationObservationServiceTests, IncrementingGameUiStateService, ThrowOnceGameUiStateService, StaticGameUiStateService |
+| [RaceAutoTaskRunnerTests.cs](../../../../../BetterBTD.Tests/AutoTasks/RaceAutoTaskRunnerTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskSkeletonTests, RaceReplay |
 | [RaceAutoTaskStrategyTests.cs](../../../../../BetterBTD.Tests/AutoTasks/RaceAutoTaskStrategyTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RaceAutoTaskStrategyTests |
+| [RaceNavigationTests.cs](../../../../../BetterBTD.Tests/AutoTasks/RaceNavigationTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RaceNavigationTests |
 | [StageBattleOwnershipFlowTests.cs](../../../../../BetterBTD.Tests/AutoTasks/StageBattleOwnershipFlowTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: StageBattleOwnershipFlowTests, TrackingGameUiActionExecutor, ScriptedNavigationObservationService, RecordingScriptExecutor, ScriptExecutionEngineAdapter |
 | [VisionLoopReplayTests.cs](../../../../../BetterBTD.Tests/AutoTasks/VisionLoopReplayTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: VisionLoopReplayTests |
 

@@ -67,7 +67,7 @@ public sealed class GameUiStateService : IGameUiStateService
             return vision.PopupId switch
             {
                 "golden_bloon_intro" or "chimps_intro" or "deflation_intro" or "impoppable_intro" or
-                "half_cash_intro" or "sandbox_intro" or "apopalypse_intro" => GameUiStateId.StageHint,
+                "half_cash_intro" or "sandbox_intro" or "apopalypse_intro" or "race_intro" => GameUiStateId.StageHint,
                 "player_level_up" => GameUiStateId.LevelUp,
                 "monkey_unlock" => GameUiStateId.InstaMonkeyReward,
                 "freeplay_intro" => GameUiStateId.FreeplayPrompt,
@@ -78,6 +78,7 @@ public sealed class GameUiStateService : IGameUiStateService
         return vision.PageId switch
         {
             "home" => GameUiStateId.MainMenu,
+            "event_race" => GameUiStateId.EventDetails,
             "maps" => vision.Controls.Any(c => c.Id is "closeSearch" or "searchQuery")
                 ? GameUiStateId.MapSearch : GameUiStateId.MapGrid,
             "difficulty" => GameUiStateId.DifficultySelect,

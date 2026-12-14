@@ -65,7 +65,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [GoldBalloonAutoTaskStrategy.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/GoldBalloonAutoTaskStrategy.cs) | Concrete automatic-task strategy; primary symbols: GoldBalloonAutoTaskStrategy |
 | [LoopStageAutoTaskStrategy.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/LoopStageAutoTaskStrategy.cs) | Concrete automatic-task strategy; primary symbols: LoopStageAutoTaskStrategy |
 | [OdysseyAutoTaskStrategy.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/OdysseyAutoTaskStrategy.cs) | Concrete automatic-task strategy; primary symbols: OdysseyAutoTaskStrategy |
-| [RaceAutoTaskStrategy.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/RaceAutoTaskStrategy.cs) | Concrete automatic-task strategy; primary symbols: RaceAutoTaskStrategy |
+| [RaceAutoTaskStrategy.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/RaceAutoTaskStrategy.cs) | Concrete automatic-task strategy; primary symbols: RaceAutoTaskStrategy, RaceRun |
 | [StageNavigationAutoTaskStrategyBase.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/StageNavigationAutoTaskStrategyBase.cs) | Concrete automatic-task strategy; primary symbols: StageNavigationAutoTaskStrategyBase |
 
 ### `BetterBTD/Core/Config`

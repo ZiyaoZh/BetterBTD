@@ -105,7 +105,7 @@ public sealed class UserFacingErrorService
     {
         var technicalDetails = FormatAutoTaskTechnicalDetails(failure, exception);
 
-        if (failure?.ScriptFailure is not null)
+        if (failure?.ScriptFailure is not null && string.IsNullOrWhiteSpace(failure.MessageKey))
         {
             var scriptMessage = _localizationService.FormatScriptFailure(failure.ScriptFailure);
             return new UserFacingError(
