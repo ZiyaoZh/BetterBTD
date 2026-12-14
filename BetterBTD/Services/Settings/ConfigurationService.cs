@@ -74,6 +74,7 @@ public sealed class ConfigurationService
             configuration.ScriptExecutionCommonOperationIntervalMs);
         Current.ScriptExecutionHumanizationProfileName = NormalizeScriptExecutionHumanizationProfileName(
             configuration.ScriptExecutionHumanizationProfileName);
+        Current.ScriptExperienceModeName = ParseExperienceMode(configuration.ScriptExperienceModeName).ToString();
         Current.AutoTaskMaxConsecutiveNavigationFailures = NormalizeAutoTaskNavigationFailureLimit(
             configuration.AutoTaskMaxConsecutiveNavigationFailures);
         Current.AutoTaskStuckUiTimeoutSeconds = NormalizeAutoTaskStuckTimeoutSeconds(
@@ -94,6 +95,7 @@ public sealed class ConfigurationService
             IntervalStrategy = ResolveScriptExecutionIntervalStrategy(Current.ScriptExecutionIntervalStrategyName),
             CommonOperationIntervalMs = NormalizeScriptExecutionCommonOperationInterval(
                 Current.ScriptExecutionCommonOperationIntervalMs),
+            ExperienceMode = ParseExperienceMode(Current.ScriptExperienceModeName),
             HumanizationProfile = ScriptHumanizationPolicy.ParseProfile(Current.ScriptExecutionHumanizationProfileName)
         };
     }
@@ -102,6 +104,7 @@ public sealed class ConfigurationService
     {
         ArgumentNullException.ThrowIfNull(settings);
 
+        Current.ScriptExperienceModeName = settings.ExperienceMode.ToString();
         Current.ScriptExecutionIntervalStrategyName = settings.IntervalStrategy.ToString();
         Current.ScriptExecutionCommonOperationIntervalMs = NormalizeScriptExecutionCommonOperationInterval(
             settings.CommonOperationIntervalMs);
@@ -120,6 +123,7 @@ public sealed class ConfigurationService
             StuckUiTimeout = TimeSpan.FromSeconds(NormalizeAutoTaskStuckTimeoutSeconds(
                 Current.AutoTaskStuckUiTimeoutSeconds)),
             EnablePreScriptSettingsCheck = Current.AutoTaskPreScriptSettingsCheckEnabled,
+            ExperienceMode = ParseExperienceMode(Current.ScriptExperienceModeName),
             ScriptHumanizationProfile = ScriptHumanizationPolicy.ParseProfile(
                 Current.ScriptExecutionHumanizationProfileName),
         };
@@ -150,6 +154,7 @@ public sealed class ConfigurationService
                 config.ScriptExecutionCommonOperationIntervalMs);
             config.ScriptExecutionHumanizationProfileName = NormalizeScriptExecutionHumanizationProfileName(
                 config.ScriptExecutionHumanizationProfileName);
+            config.ScriptExperienceModeName = ParseExperienceMode(config.ScriptExperienceModeName).ToString();
             config.AutoTaskMaxConsecutiveNavigationFailures = NormalizeAutoTaskNavigationFailureLimit(
                 config.AutoTaskMaxConsecutiveNavigationFailures);
             config.AutoTaskStuckUiTimeoutSeconds = NormalizeAutoTaskStuckTimeoutSeconds(
@@ -178,6 +183,13 @@ public sealed class ConfigurationService
                 ? strategy
                 : ScriptExecutionOperationIntervalStrategy.InstructionCustom;
     }
+
+    private static ScriptExperienceMode ParseExperienceMode(string? name) => name switch
+    {
+        nameof(ScriptExperienceMode.Collect) => ScriptExperienceMode.Collect,
+        nameof(ScriptExperienceMode.Apply) => ScriptExperienceMode.Apply,
+        _ => ScriptExperienceMode.Off
+    };
 
     private static string NormalizeScriptExecutionHumanizationProfileName(string? profileName)
     {

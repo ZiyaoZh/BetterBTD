@@ -115,7 +115,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 
 | File | Description |
 | --- | --- |
-| [ScriptExecutionModels.cs](../../../../../BetterBTD/Models/ScriptExecution/ScriptExecutionModels.cs) | Script instruction, log, and session models; primary symbols: ScriptExecutionStatus, ScriptExecutionRunState, ScriptExecutionOperationIntervalStrategy, ScriptExecutionHumanizationProfile, ScriptExecutionWindowSettings |
+| [ScriptExecutionModels.cs](../../../../../BetterBTD/Models/ScriptExecution/ScriptExecutionModels.cs) | Script instruction, log, and session models; primary symbols: ScriptExecutionStatus, ScriptExecutionRunState, ScriptExecutionOperationIntervalStrategy, ScriptExperienceMode, ScriptExecutionHumanizationProfile |
 | [ScriptWorkerModels.cs](../../../../../BetterBTD/Models/ScriptExecution/ScriptWorkerModels.cs) | Script instruction, log, and session models; primary symbols: ScriptWorkerState, ScriptWorkerCommandKind, ScriptWorkerEventKind, ScriptWorkerStartRequest, ScriptWorkerCommand |
 
 ### `BetterBTD/Models/TestApi`

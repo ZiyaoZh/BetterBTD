@@ -124,6 +124,8 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
         var settings = initialSettings ?? new ScriptExecutionWindowSettings();
         _commonOperationIntervalMs = ClampCommonOperationInterval(settings.CommonOperationIntervalMs);
         _selectedIntervalStrategy = ResolveIntervalStrategyItem(settings.IntervalStrategy);
+        ExperienceOptions = ScriptExperienceOption.Create(_localizationService);
+        _experienceMode = settings.ExperienceMode;
         _selectedHumanizationProfile = ResolveHumanizationProfileItem(settings.HumanizationProfile);
 
         StartCommand = new AsyncRelayCommand(StartExecutionAsync, CanStartExecution);
@@ -280,6 +282,23 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
     public string CurrentInstructionLabel => _localizationService.T("Editor.Runtime.CurrentInstruction");
 
     public string IntervalStrategyLabel => _localizationService.T("Editor.Runtime.IntervalStrategy");
+
+    private ScriptExperienceMode _experienceMode;
+    public IReadOnlyList<ScriptExperienceOption> ExperienceOptions { get; }
+    public string ExperienceLabel => _localizationService.T("Editor.Runtime.Experience");
+    public string ExperienceHint => _localizationService.T("Editor.Runtime.Experience.Hint");
+
+    public ScriptExperienceMode ExperienceMode
+    {
+        get => _experienceMode;
+        set
+        {
+            if (SetProperty(ref _experienceMode, value))
+            {
+                PersistIntervalSettings();
+            }
+        }
+    }
 
     public string HumanizationProfileLabel => _localizationService.T("Editor.Runtime.HumanizationProfile");
 
@@ -473,6 +492,7 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
         {
             IntervalStrategy = SelectedIntervalStrategyValue,
             CommonOperationIntervalMs = CommonOperationIntervalMs,
+            ExperienceMode = ExperienceMode,
             HumanizationProfile = SelectedHumanizationProfileValue
         });
     }
@@ -1170,6 +1190,14 @@ public sealed class ScriptExecutionOperationIntervalStrategyItem
     public required ScriptExecutionOperationIntervalStrategy Strategy { get; init; }
 
     public required string DisplayName { get; init; }
+}
+
+public sealed record ScriptExperienceOption(ScriptExperienceMode Mode, string DisplayName)
+{
+    public static ScriptExperienceOption[] Create(LocalizationService localization) =>
+        Enum.GetValues<ScriptExperienceMode>()
+            .Select(mode => new ScriptExperienceOption(mode, localization.T($"Editor.Runtime.Experience.{mode}")))
+            .ToArray();
 }
 
 public sealed class ScriptExecutionHumanizationProfileItem

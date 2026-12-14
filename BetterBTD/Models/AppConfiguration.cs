@@ -40,6 +40,8 @@ public sealed class AppConfiguration
 
     public int ScriptExecutionCommonOperationIntervalMs { get; set; } = 200;
 
+    public string ScriptExperienceModeName { get; set; } = nameof(ScriptExperienceMode.Off);
+
     public string ScriptExecutionHumanizationProfileName { get; set; } =
         nameof(ScriptExecutionHumanizationProfile.Natural);
 

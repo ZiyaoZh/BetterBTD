@@ -514,6 +514,7 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
             GameStopHotkey = GameStopHotkey,
             ScriptExecutionIntervalStrategyName = current.ScriptExecutionIntervalStrategyName,
             ScriptExecutionCommonOperationIntervalMs = current.ScriptExecutionCommonOperationIntervalMs,
+            ScriptExperienceModeName = current.ScriptExperienceModeName,
             ScriptExecutionHumanizationProfileName =
                 (SelectedScriptHumanizationOption?.Profile ?? ScriptHumanizationPolicy.ParseProfile(current.ScriptExecutionHumanizationProfileName)).ToString(),
             AutoTaskMaxConsecutiveNavigationFailures = AutoTaskMaxConsecutiveNavigationFailures,

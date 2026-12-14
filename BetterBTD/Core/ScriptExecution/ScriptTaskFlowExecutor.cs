@@ -169,6 +169,11 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
                     $"Script execution humanization enabled | profile={humanizationPolicy.Profile}.");
             }
 
+            var store = ScriptExperienceStore.Local;
+            var experiencePath = options.ExperienceMode == ScriptExperienceMode.Off ? null : store.GetPath(taskFlow);
+            var experience = experiencePath is null ? null :
+                await store.LoadAsync(experiencePath, options.ExperienceMode, cancellationToken).ConfigureAwait(false);
+
             var state = new ScriptExecutionState();
             state.SeedMonkeyStates(taskFlow.Document.MonkeyObjects);
             if (normalizedStartStepIndex > 0 && normalizedStartStepIndex < taskFlow.Steps.Count)
@@ -212,6 +217,7 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
                     Options = options,
                     RuntimeServices = runtimeServices,
                     ExecutionSession = executionSession,
+                    Experience = experience,
                     HumanizationPolicy = humanizationPolicy
                 };
 
@@ -237,6 +243,11 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
             }
 
             cancellationToken.ThrowIfCancellationRequested();
+            if (experiencePath is not null && experience is not null)
+            {
+                await store.SaveAsync(experiencePath, experience, cancellationToken).ConfigureAwait(false);
+            }
+
             executionSession.MarkCompleted(executedStepCount, lastCompletedStepIndex);
             var finalProgress = executionSession.GetSnapshot();
 

@@ -1508,6 +1508,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
                 StartStepIndex = startStepIndex,
                 IntervalStrategy = runtimeWindowViewModel.SelectedIntervalStrategyValue,
                 CommonOperationIntervalMs = runtimeWindowViewModel.CommonOperationIntervalMs,
+                ExperienceMode = runtimeWindowViewModel.ExperienceMode,
                 HumanizationProfile = runtimeWindowViewModel.SelectedHumanizationProfileValue
             };
             var cancellationToken = _scriptExecutionCancellationTokenSource.Token;

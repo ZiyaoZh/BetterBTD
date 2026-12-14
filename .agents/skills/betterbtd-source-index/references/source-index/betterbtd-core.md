@@ -20,7 +20,7 @@ UI-independent execution, automatic tasks, simulation, control leases, and helpe
 | `BetterBTD/Core/Config` | 2 |
 | `BetterBTD/Core/GameControl` | 2 |
 | `BetterBTD/Core/RobotControl` | 2 |
-| `BetterBTD/Core/ScriptExecution` | 10 |
+| `BetterBTD/Core/ScriptExecution` | 11 |
 | `BetterBTD/Core/ScriptExecution/Handlers` | 18 |
 | `BetterBTD/Core/ScriptExecution/Handlers/Support` | 2 |
 | `BetterBTD/Core/ScriptExecution/Humanization` | 3 |
@@ -98,6 +98,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [ScriptExecutionRuntimeContextBuilder.cs](../../../../../BetterBTD/Core/ScriptExecution/ScriptExecutionRuntimeContextBuilder.cs) | UI-independent script execution, sessions, and scheduling; primary symbols: struct, ScriptExecutionRuntimeContextBuilder |
 | [ScriptExecutionRuntimeLogging.cs](../../../../../BetterBTD/Core/ScriptExecution/ScriptExecutionRuntimeLogging.cs) | UI-independent script execution, sessions, and scheduling; primary symbols: ScriptExecutionRuntimeLogger, ScriptFailureArchiveResult, ScriptExecutionPollingLogScope, ScriptExecutionRuntimeDiagnostics, PopWhenDisposed |
 | [ScriptExecutionSession.cs](../../../../../BetterBTD/Core/ScriptExecution/ScriptExecutionSession.cs) | UI-independent script execution, sessions, and scheduling; primary symbols: ScriptExecutionSession, AsyncManualResetEvent |
+| [ScriptExperienceSession.cs](../../../../../BetterBTD/Core/ScriptExecution/ScriptExperienceSession.cs) | UI-independent script execution, sessions, and scheduling; primary symbols: struct, ScriptExperienceData, ScriptExperienceSession, UpgradeRetryPolicy |
 | [ScriptKeyBindingPreflightValidator.cs](../../../../../BetterBTD/Core/ScriptExecution/ScriptKeyBindingPreflightValidator.cs) | UI-independent script execution, sessions, and scheduling; primary symbols: ScriptKeyBindingPreflightIssue, ScriptKeyBindingPreflightValidator, Requirement |
 | [ScriptTaskFlowExecutor.cs](../../../../../BetterBTD/Core/ScriptExecution/ScriptTaskFlowExecutor.cs) | UI-independent script execution, sessions, and scheduling; primary symbols: ScriptTaskFlowExecutor |
 | [ScriptTaskFlowService.cs](../../../../../BetterBTD/Core/ScriptExecution/ScriptTaskFlowService.cs) | UI-independent script execution, sessions, and scheduling; primary symbols: ScriptTaskFlowService |

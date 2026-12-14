@@ -224,6 +224,12 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             ? ScriptInstructionHandlerSupport.BuildPlacementSearchCoordinates(requestedCoordinate)
             : [requestedCoordinate];
 
+        var experience = placementFailureAdjustmentEnabled ? context.Experience : null;
+        if (experience is not null)
+        {
+            placementCoordinates = experience.OrderPositions(context.Step.Index, requestedCoordinate, placementCoordinates);
+        }
+
         foreach (var placementCoordinate in placementCoordinates)
         {
             await ScriptExecutionOperations.CheckpointAsync(
@@ -242,6 +248,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             if (await WaitForPlacementModeExitAfterClickAsync(context, placementAdjustmentAttemptIntervalMilliseconds, cancellationToken).ConfigureAwait(false))
             {
                 MarkPlaced(context, instruction, selectionCode, placementCoordinate);
+                experience?.RecordPosition(context.Step.Index, requestedCoordinate, placementCoordinate);
 
                 await ScriptExecutionOperations.CheckpointAsync(
                     context,

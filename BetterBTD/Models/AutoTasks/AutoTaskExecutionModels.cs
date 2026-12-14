@@ -338,6 +338,8 @@ public sealed class AutoTaskExecutionOptions
 
     public bool EnablePreScriptSettingsCheck { get; init; } = true;
 
+    public ScriptExperienceMode ExperienceMode { get; init; }
+
     public ScriptExecutionHumanizationProfile ScriptHumanizationProfile { get; init; } =
         ScriptExecutionHumanizationProfile.Natural;
 

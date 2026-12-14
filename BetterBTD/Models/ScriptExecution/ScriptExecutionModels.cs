@@ -30,6 +30,13 @@ public enum ScriptExecutionOperationIntervalStrategy
     CommonOperationInterval
 }
 
+public enum ScriptExperienceMode
+{
+    Off,
+    Collect,
+    Apply
+}
+
 public enum ScriptExecutionHumanizationProfile
 {
     Off,
@@ -43,6 +50,8 @@ public sealed class ScriptExecutionWindowSettings
         ScriptExecutionOperationIntervalStrategy.InstructionCustom;
 
     public int CommonOperationIntervalMs { get; init; } = 200;
+
+    public ScriptExperienceMode ExperienceMode { get; init; }
 
     public ScriptExecutionHumanizationProfile HumanizationProfile { get; init; } =
         ScriptExecutionHumanizationProfile.Natural;
@@ -60,6 +69,8 @@ public sealed class ScriptExecutionOptions
         ScriptExecutionOperationIntervalStrategy.InstructionCustom;
 
     public int CommonOperationIntervalMs { get; init; } = 200;
+
+    public ScriptExperienceMode ExperienceMode { get; init; }
 
     public ScriptExecutionHumanizationProfile HumanizationProfile { get; init; } =
         ScriptExecutionHumanizationProfile.Natural;
@@ -224,6 +235,8 @@ public sealed class ScriptInstructionExecutionContext
     public required ScriptExecutionOptions Options { get; init; }
 
     public required ScriptExecutionRuntimeServices RuntimeServices { get; init; }
+
+    internal ScriptExperienceSession? Experience { get; init; }
 
     public required ScriptExecutionSession ExecutionSession { get; init; }
 

@@ -14,7 +14,8 @@ internal static class TestScriptExecutionContextFactory
         IReadOnlyList<ScriptMonkeyObjectDocument>? monkeyObjects = null,
         int stepIndex = 0,
         string sourceFilePath = "[Test Script]",
-        IScriptHumanizationPolicy? humanizationPolicy = null)
+        IScriptHumanizationPolicy? humanizationPolicy = null,
+        ScriptExperienceSession? experience = null)
     {
         ArgumentNullException.ThrowIfNull(instruction);
 
@@ -25,7 +26,8 @@ internal static class TestScriptExecutionContextFactory
             monkeyObjects,
             startingStepIndex: stepIndex,
             sourceFilePath,
-            humanizationPolicy);
+            humanizationPolicy,
+            experience);
     }
 
     public static ScriptInstructionExecutionContext Create(
@@ -35,7 +37,8 @@ internal static class TestScriptExecutionContextFactory
         IReadOnlyList<ScriptMonkeyObjectDocument>? monkeyObjects = null,
         int startingStepIndex = 0,
         string sourceFilePath = "[Test Script]",
-        IScriptHumanizationPolicy? humanizationPolicy = null)
+        IScriptHumanizationPolicy? humanizationPolicy = null,
+        ScriptExperienceSession? experience = null)
     {
         ArgumentNullException.ThrowIfNull(instructions);
         ArgumentNullException.ThrowIfNull(runtimeServices);
@@ -107,6 +110,7 @@ internal static class TestScriptExecutionContextFactory
             },
             RuntimeServices = runtimeServices,
             ExecutionSession = session,
+            Experience = experience,
             HumanizationPolicy = effectivePolicy
         };
     }

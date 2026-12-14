@@ -199,7 +199,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                 "Failed to detect the upgrade panel for the selected monkey.",
                 messageKey: "Editor.Runtime.Error.UpgradePanelNotDetected");
 
-        var currentLevel = await ReadUpgradeLevelAsync(context, instruction, panelSnapshot, upgradePath, cancellationToken).ConfigureAwait(false);
+        var (currentLevel, gold) = await ReadUpgradeLevelAsync(context, instruction, panelSnapshot, upgradePath, cancellationToken).ConfigureAwait(false);
         if (currentLevel >= targetLevel)
         {
             await ScriptExecutionOperations.CheckpointAsync(
@@ -213,28 +213,50 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
             return;
         }
 
+        var experience = context.Experience;
+        string UpgradeKey(int level) => $"{context.Step.Index}:{upgradePath}:{level}";
+        UpgradeRetryPolicy? CreatePolicy(int level) => experience?.Apply == true
+            ? new UpgradeRetryPolicy(experience.EstimateStart(UpgradeKey(level)))
+            : null;
+
+        var policy = CreatePolicy(currentLevel);
+        int? lastMiss = null;
         while (currentLevel < targetLevel)
         {
-            await ScriptExecutionOperations.CheckpointAsync(
-                context,
-                "UpgradeMonkeyPress",
-                $"Upgrading '{monkeyState.ObjectId}' {instruction.UpgradePath}: current level {currentLevel}, target level {targetLevel}. Sending '{upgradeHotkey.DisplayName}'.",
-                cancellationToken).ConfigureAwait(false);
+            var observationDelay = policy?.NextObservationDelay(gold, upgradeOperationIntervalMilliseconds) ?? 0;
+            if (observationDelay > 0)
+            {
+                await ScriptExecutionOperations.DelayAsync(
+                    context, observationDelay, "UpgradeMonkeyObserveGold", cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await ScriptExecutionOperations.CheckpointAsync(
+                    context,
+                    "UpgradeMonkeyPress",
+                    $"Upgrading '{monkeyState.ObjectId}' {instruction.UpgradePath}: current level {currentLevel}, target level {targetLevel}. Sending '{upgradeHotkey.DisplayName}'.",
+                    cancellationToken).ConfigureAwait(false);
 
-            ScriptExecutionOperations.PressHotkey(context, upgradeHotkey, cancellationToken);
+                ScriptExecutionOperations.PressHotkey(context, upgradeHotkey, cancellationToken);
 
-            await ScriptExecutionOperations.DelayAsync(
-                context,
-                upgradeOperationIntervalMilliseconds,
-                "UpgradeMonkeyPressInterval",
-                cancellationToken).ConfigureAwait(false);
+                await ScriptExecutionOperations.DelayAsync(
+                    context,
+                    upgradeOperationIntervalMilliseconds,
+                    "UpgradeMonkeyPressInterval",
+                    cancellationToken).ConfigureAwait(false);
+            }
 
             panelSnapshot = await context.RuntimeServices.GameStageState
                 .CaptureSnapshotAsync(cancellationToken)
                 .ConfigureAwait(false);
 
-            if (ScriptInstructionHandlerSupport.ResolveVisibleUpgradePanelSide(panelSnapshot) is null)
+            var lostPanel = ScriptInstructionHandlerSupport.ResolveVisibleUpgradePanelSide(panelSnapshot) is null;
+            if (lostPanel)
             {
+                // Reopening a panel breaks the link between the press and the observed tower.
+                experience = null;
+                policy = null;
+                lastMiss = null;
                 panelSnapshot = await ScriptInstructionHandlerSupport.WaitForUpgradePanelVisibleAsync(
                     context,
                     targetCoordinate,
@@ -243,7 +265,32 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                     cancellationToken).ConfigureAwait(false);
             }
 
-            currentLevel = await ReadUpgradeLevelAsync(context, instruction, panelSnapshot, upgradePath, cancellationToken).ConfigureAwait(false);
+            var (nextLevel, nextGold) = await ReadUpgradeLevelAsync(
+                context, instruction, panelSnapshot, upgradePath, cancellationToken).ConfigureAwait(false);
+            if (gold is null || nextGold is null || nextGold < 0)
+            {
+                lastMiss = null;
+            }
+
+            if (experience is not null && observationDelay == 0 && gold is > 0 && nextGold is >= 0)
+            {
+                if (nextLevel == currentLevel + 1 && nextGold < gold)
+                {
+                    experience.RecordUpgrade(UpgradeKey(currentLevel), lastMiss, gold.Value);
+                }
+                else if (nextLevel == currentLevel)
+                {
+                    lastMiss = nextGold >= gold ? gold : null;
+                }
+            }
+
+            if (nextLevel != currentLevel)
+            {
+                lastMiss = null;
+                policy = nextLevel < targetLevel ? CreatePolicy(nextLevel) : null;
+            }
+
+            (currentLevel, gold) = (nextLevel, nextGold);
         }
 
         await ScriptExecutionOperations.CheckpointAsync(
@@ -254,7 +301,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
         monkeyState.SetExpectedUpgradeLevel(upgradePath, targetLevel);
     }
 
-    private static async Task<int> ReadUpgradeLevelAsync(
+    private static async Task<(int Level, int? Gold)> ReadUpgradeLevelAsync(
         ScriptInstructionExecutionContext context,
         ScriptInstructionDocument instruction,
         GameStageStateSnapshot? panelSnapshot,
@@ -270,7 +317,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
             if (panelSnapshot is not null && panelSide.HasValue &&
                 ScriptInstructionHandlerSupport.GetUpgradeLevel(panelSnapshot, panelSide.Value, upgradePath) is int level)
             {
-                return level;
+                return (level, panelSnapshot.IsInLevel == true ? panelSnapshot.Gold : null);
             }
 
             if (attempt == maxRetries)
