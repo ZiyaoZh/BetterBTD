@@ -19,7 +19,7 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | `BetterBTD.Tests/Core/Simulator` | 1 |
 | `BetterBTD.Tests/GameControl` | 2 |
 | `BetterBTD.Tests/RobotControl` | 2 |
-| `BetterBTD.Tests/ScriptExecution` | 8 |
+| `BetterBTD.Tests/ScriptExecution` | 9 |
 | `BetterBTD.Tests/ScriptExecution/Handlers` | 9 |
 | `BetterBTD.Tests/Services` | 26 |
 | `BetterBTD.Tests/Settings` | 1 |
@@ -89,6 +89,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [AutoVisionScriptObservationTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/AutoVisionScriptObservationTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoVisionScriptObservationTests |
 | [ScriptExecutionIntervalStrategyTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptExecutionIntervalStrategyTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptExecutionIntervalStrategyTests |
 | [ScriptFailureLocalizationTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptFailureLocalizationTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptFailureLocalizationTests |
+| [ScriptHumanizationTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptHumanizationTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptHumanizationTests |
 | [ScriptKeyBindingPreflightValidatorTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptKeyBindingPreflightValidatorTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptKeyBindingPreflightValidatorTests |
 | [ScriptObservationServiceTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptObservationServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptObservationServiceTests, FlakyStageStateService |
 | [ScriptTaskFlowExecutorGameControlTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptTaskFlowExecutorGameControlTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptTaskFlowExecutorGameControlTests, RecordingUploadService, FailingCaptureService |

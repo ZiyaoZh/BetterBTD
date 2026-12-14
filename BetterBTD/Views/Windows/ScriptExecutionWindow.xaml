@@ -89,6 +89,13 @@
                             IsSnapToTickEnabled="True" AutomationProperties.Name="{Binding IntervalStrategyLabel}"
                             Value="{Binding CommonOperationIntervalMs, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
                 </DockPanel>
+                <DockPanel Margin="0,6,0,0">
+                    <TextBlock DockPanel.Dock="Left" Margin="0,0,12,0" VerticalAlignment="Center"
+                               Text="{Binding HumanizationProfileLabel}" />
+                    <ComboBox ItemsSource="{Binding HumanizationProfiles}" DisplayMemberPath="DisplayName"
+                              AutomationProperties.Name="{Binding HumanizationProfileLabel}"
+                              SelectedItem="{Binding SelectedHumanizationProfile, Mode=TwoWay}" />
+                </DockPanel>
             </StackPanel>
 
             <ContentPresenter Grid.Row="2" Content="{Binding}" ContentTemplate="{StaticResource RuntimeHudTemplate}" />

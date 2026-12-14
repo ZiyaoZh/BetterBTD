@@ -1,5 +1,6 @@
 using System.Windows.Input;
 using BetterBTD.Core.Config;
+using BetterBTD.Core.ScriptExecution.Humanization;
 using BetterBTD.Core.Simulator.Extensions;
 using Fischless.WindowsInput;
 using InputMouseButton = Fischless.WindowsInput.MouseButton;
@@ -53,12 +54,13 @@ internal static class InputSimulationCommandBuilder
         InputMouseButton button,
         int clickCount,
         int holdMilliseconds,
-        int doubleClickIntervalMilliseconds)
+        int doubleClickIntervalMilliseconds,
+        IScriptHumanizationPolicy? humanizationPolicy = null)
     {
         var commands = new List<InputSimulationCommand>();
         var effectiveClickCount = Math.Max(1, clickCount);
-        var effectiveHoldMilliseconds = Math.Max(0, holdMilliseconds);
-        var effectiveDoubleClickIntervalMilliseconds = Math.Max(0, doubleClickIntervalMilliseconds);
+        var baseHoldMilliseconds = Math.Max(0, holdMilliseconds);
+        var baseDoubleClickIntervalMilliseconds = Math.Max(0, doubleClickIntervalMilliseconds);
 
         for (var index = 0; index < effectiveClickCount; index++)
         {
@@ -68,6 +70,9 @@ internal static class InputSimulationCommandBuilder
                 MouseButton = button
             });
 
+            var effectiveHoldMilliseconds = humanizationPolicy is { IsEnabled: true }
+                ? humanizationPolicy.SampleClickHoldMilliseconds(baseHoldMilliseconds)
+                : baseHoldMilliseconds;
             if (effectiveHoldMilliseconds > 0)
             {
                 commands.Add(new InputSimulationCommand
@@ -83,47 +88,72 @@ internal static class InputSimulationCommandBuilder
                 MouseButton = button
             });
 
-            if (index < effectiveClickCount - 1 && effectiveDoubleClickIntervalMilliseconds > 0)
+            if (index < effectiveClickCount - 1 && baseDoubleClickIntervalMilliseconds > 0)
             {
-                commands.Add(new InputSimulationCommand
+                var effectiveDoubleClickIntervalMilliseconds = humanizationPolicy is { IsEnabled: true }
+                    ? humanizationPolicy.SampleDoubleClickIntervalMilliseconds(baseDoubleClickIntervalMilliseconds)
+                    : baseDoubleClickIntervalMilliseconds;
+                if (effectiveDoubleClickIntervalMilliseconds > 0)
                 {
-                    Type = InputSimulationCommandType.Delay,
-                    Milliseconds = effectiveDoubleClickIntervalMilliseconds
-                });
+                    commands.Add(new InputSimulationCommand
+                    {
+                        Type = InputSimulationCommandType.Delay,
+                        Milliseconds = effectiveDoubleClickIntervalMilliseconds
+                    });
+                }
             }
         }
 
         return commands;
     }
 
-    public static IReadOnlyList<InputSimulationCommand> BuildSimulateKey(KeyId key, KeyType type = KeyType.KeyPress)
+    public static IReadOnlyList<InputSimulationCommand> BuildSimulateKey(
+        KeyId key,
+        KeyType type = KeyType.KeyPress,
+        IScriptHumanizationPolicy? humanizationPolicy = null)
     {
         return type switch
         {
             KeyType.KeyDown => BuildSingleKeyCommand(InputSimulationCommandType.KeyDown, key),
             KeyType.KeyUp => BuildSingleKeyCommand(InputSimulationCommandType.KeyUp, key),
             KeyType.Hold => BuildHoldKey(key),
-            _ => BuildTapKey(key)
+            _ => BuildTapKey(key, humanizationPolicy)
         };
     }
 
-    public static IReadOnlyList<InputSimulationCommand> BuildSimulateHotkey(HotkeyBinding hotkey)
+    public static IReadOnlyList<InputSimulationCommand> BuildSimulateHotkey(
+        HotkeyBinding hotkey,
+        IScriptHumanizationPolicy? humanizationPolicy = null)
     {
         ArgumentNullException.ThrowIfNull(hotkey);
 
         var modifierKeys = ExpandModifierKeys(hotkey.Modifiers);
         return modifierKeys.Count == 0
-            ? BuildSimulateKey(hotkey.Key)
-            : BuildSimulateCombination(modifierKeys, [hotkey.Key]);
+            ? BuildSimulateKey(hotkey.Key, KeyType.KeyPress, humanizationPolicy)
+            : BuildSimulateCombination(modifierKeys, [hotkey.Key], humanizationPolicy);
     }
 
-    public static IReadOnlyList<InputSimulationCommand> BuildSimulateCombination(ModifierKeys modifiers, params KeyId[] keys)
+    public static IReadOnlyList<InputSimulationCommand> BuildSimulateCombination(
+        ModifierKeys modifiers,
+        params KeyId[] keys)
     {
         ArgumentNullException.ThrowIfNull(keys);
         return BuildSimulateCombination(ExpandModifierKeys(modifiers), keys);
     }
 
-    public static IReadOnlyList<InputSimulationCommand> BuildSimulateCombination(IEnumerable<KeyId> modifierKeys, IEnumerable<KeyId> keys)
+    public static IReadOnlyList<InputSimulationCommand> BuildSimulateCombination(
+        ModifierKeys modifiers,
+        IEnumerable<KeyId> keys,
+        IScriptHumanizationPolicy? humanizationPolicy)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+        return BuildSimulateCombination(ExpandModifierKeys(modifiers), keys, humanizationPolicy);
+    }
+
+    public static IReadOnlyList<InputSimulationCommand> BuildSimulateCombination(
+        IEnumerable<KeyId> modifierKeys,
+        IEnumerable<KeyId> keys,
+        IScriptHumanizationPolicy? humanizationPolicy = null)
     {
         ArgumentNullException.ThrowIfNull(modifierKeys);
         ArgumentNullException.ThrowIfNull(keys);
@@ -148,10 +178,13 @@ internal static class InputSimulationCommandBuilder
 
         if (effectiveModifierKeys.Count > 0 && effectiveKeys.Count > 0)
         {
+            var settleBeforeMs = humanizationPolicy is { IsEnabled: true }
+                ? humanizationPolicy.SampleCombinationSettleMilliseconds(DefaultCombinationSettleMilliseconds)
+                : DefaultCombinationSettleMilliseconds;
             commands.Add(new InputSimulationCommand
             {
                 Type = InputSimulationCommandType.Delay,
-                Milliseconds = DefaultCombinationSettleMilliseconds
+                Milliseconds = settleBeforeMs
             });
         }
 
@@ -159,17 +192,20 @@ internal static class InputSimulationCommandBuilder
         {
             foreach (var key in effectiveKeys)
             {
-                commands.AddRange(BuildTapKey(key));
+                commands.AddRange(BuildTapKey(key, humanizationPolicy));
             }
         }
         finally
         {
             if (effectiveModifierKeys.Count > 0 && effectiveKeys.Count > 0)
             {
+                var settleAfterMs = humanizationPolicy is { IsEnabled: true }
+                    ? humanizationPolicy.SampleCombinationSettleMilliseconds(DefaultCombinationSettleMilliseconds)
+                    : DefaultCombinationSettleMilliseconds;
                 commands.Add(new InputSimulationCommand
                 {
                     Type = InputSimulationCommandType.Delay,
-                    Milliseconds = DefaultCombinationSettleMilliseconds
+                    Milliseconds = settleAfterMs
                 });
             }
 
@@ -198,12 +234,18 @@ internal static class InputSimulationCommandBuilder
         ];
     }
 
-    private static IReadOnlyList<InputSimulationCommand> BuildTapKey(KeyId key)
+    private static IReadOnlyList<InputSimulationCommand> BuildTapKey(
+        KeyId key,
+        IScriptHumanizationPolicy? humanizationPolicy = null)
     {
         if (!IsValidKey(key))
         {
             return [];
         }
+
+        var holdMilliseconds = humanizationPolicy is { IsEnabled: true }
+            ? humanizationPolicy.SampleKeyPressHoldMilliseconds(DefaultKeyPressHoldMilliseconds)
+            : DefaultKeyPressHoldMilliseconds;
 
         return
         [
@@ -215,7 +257,7 @@ internal static class InputSimulationCommandBuilder
             new InputSimulationCommand
             {
                 Type = InputSimulationCommandType.Delay,
-                Milliseconds = DefaultKeyPressHoldMilliseconds
+                Milliseconds = holdMilliseconds
             },
             new InputSimulationCommand
             {

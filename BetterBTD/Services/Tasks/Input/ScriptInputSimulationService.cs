@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Input;
 using BetterBTD.Core.Config;
 using BetterBTD.Core.ScriptExecution;
+using BetterBTD.Core.ScriptExecution.Humanization;
 using BetterBTD.Core.Simulator;
 using BetterBTD.Helpers;
 using BetterBTD.Models;
@@ -31,6 +32,7 @@ public sealed class ScriptInputSimulationService
 
     private readonly IScriptInputSimulationEnvironment _environment;
     private readonly IInputSimulationCommandDispatcher _dispatcher;
+    private Point? _lastScreenCoordinate;
 
     private ScriptInputSimulationService()
         : this(new ScriptInputSimulationEnvironment(), new InputSimulationCommandDispatcher())
@@ -142,9 +144,13 @@ public sealed class ScriptInputSimulationService
         EnsureInputAllowed();
         MoveMouseToScreenCoordinateCore(screenCoordinate);
 
-        if (DefaultMouseMoveSettleMilliseconds > 0)
+        var humanizationPolicy = ScriptInputHumanizationScope.Current;
+        var settleMilliseconds = humanizationPolicy.IsEnabled
+            ? humanizationPolicy.SampleMouseMoveSettleMilliseconds(DefaultMouseMoveSettleMilliseconds)
+            : DefaultMouseMoveSettleMilliseconds;
+        if (settleMilliseconds > 0)
         {
-            _dispatcher.Dispatch(InputSimulationCommandBuilder.BuildDelay(DefaultMouseMoveSettleMilliseconds));
+            _dispatcher.Dispatch(InputSimulationCommandBuilder.BuildDelay(settleMilliseconds));
         }
 
         ClickMouseCore(button, clickCount, holdMilliseconds);
@@ -201,7 +207,10 @@ public sealed class ScriptInputSimulationService
     public void PressKey(KeyId key)
     {
         EnsureInputAllowed();
-        _dispatcher.Dispatch(InputSimulationCommandBuilder.BuildSimulateKey(key));
+        _dispatcher.Dispatch(InputSimulationCommandBuilder.BuildSimulateKey(
+            key,
+            Core.Simulator.Extensions.KeyType.KeyPress,
+            ScriptInputHumanizationScope.Current));
     }
 
     public void KeyDown(KeyId key)
@@ -226,14 +235,19 @@ public sealed class ScriptInputSimulationService
     {
         EnsureInputAllowed();
         ArgumentNullException.ThrowIfNull(hotkey);
-        _dispatcher.Dispatch(InputSimulationCommandBuilder.BuildSimulateHotkey(hotkey));
+        _dispatcher.Dispatch(InputSimulationCommandBuilder.BuildSimulateHotkey(
+            hotkey,
+            ScriptInputHumanizationScope.Current));
     }
 
     public void PressCombination(ModifierKeys modifiers, params KeyId[] keys)
     {
         EnsureInputAllowed();
         ArgumentNullException.ThrowIfNull(keys);
-        _dispatcher.Dispatch(InputSimulationCommandBuilder.BuildSimulateCombination(modifiers, keys));
+        _dispatcher.Dispatch(InputSimulationCommandBuilder.BuildSimulateCombination(
+            modifiers,
+            keys,
+            ScriptInputHumanizationScope.Current));
     }
 
     public void PressCombination(IEnumerable<KeyId> modifierKeys, IEnumerable<KeyId> keys)
@@ -241,7 +255,10 @@ public sealed class ScriptInputSimulationService
         EnsureInputAllowed();
         ArgumentNullException.ThrowIfNull(modifierKeys);
         ArgumentNullException.ThrowIfNull(keys);
-        _dispatcher.Dispatch(InputSimulationCommandBuilder.BuildSimulateCombination(modifierKeys, keys));
+        _dispatcher.Dispatch(InputSimulationCommandBuilder.BuildSimulateCombination(
+            modifierKeys,
+            keys,
+            ScriptInputHumanizationScope.Current));
     }
 
     public void ReleaseAllKeys()
@@ -267,8 +284,59 @@ public sealed class ScriptInputSimulationService
 
     private void MoveMouseToScreenCoordinateCore(Point screenCoordinate)
     {
+        var humanizationPolicy = ScriptInputHumanizationScope.Current;
+        if (humanizationPolicy.IsEnabled && TryResolveCursorStartPosition(out var startScreenCoordinate))
+        {
+            var trajectory = humanizationPolicy.BuildCursorTrajectory(startScreenCoordinate, screenCoordinate);
+            if (trajectory.Count > 1)
+            {
+                var commands = new List<InputSimulationCommand>(trajectory.Count * 2);
+                foreach (var step in trajectory)
+                {
+                    var stepAbsolute = _environment.ToVirtualDesktopAbsoluteCoordinate(step.ScreenCoordinate);
+                    commands.Add(new InputSimulationCommand
+                    {
+                        Type = InputSimulationCommandType.MoveMouseToVirtualDesktop,
+                        X = stepAbsolute.X,
+                        Y = stepAbsolute.Y
+                    });
+
+                    if (step.DelayMilliseconds > 0)
+                    {
+                        commands.Add(new InputSimulationCommand
+                        {
+                            Type = InputSimulationCommandType.Delay,
+                            Milliseconds = step.DelayMilliseconds
+                        });
+                    }
+                }
+
+                _dispatcher.Dispatch(commands);
+                _lastScreenCoordinate = screenCoordinate;
+                return;
+            }
+        }
+
         var absolutePoint = _environment.ToVirtualDesktopAbsoluteCoordinate(screenCoordinate);
         _dispatcher.Dispatch(InputSimulationCommandBuilder.BuildMoveMouseToVirtualDesktop(absolutePoint.X, absolutePoint.Y));
+        _lastScreenCoordinate = screenCoordinate;
+    }
+
+    private bool TryResolveCursorStartPosition(out Point startScreenCoordinate)
+    {
+        if (_environment.TryGetCursorScreenPosition(out startScreenCoordinate))
+        {
+            return true;
+        }
+
+        if (_lastScreenCoordinate.HasValue)
+        {
+            startScreenCoordinate = _lastScreenCoordinate.Value;
+            return true;
+        }
+
+        startScreenCoordinate = default;
+        return false;
     }
 
     private void ClickMouseCore(
@@ -280,7 +348,8 @@ public sealed class ScriptInputSimulationService
             button,
             clickCount,
             holdMilliseconds,
-            DefaultDoubleClickIntervalMilliseconds));
+            DefaultDoubleClickIntervalMilliseconds,
+            ScriptInputHumanizationScope.Current));
     }
 
     private GameWindowInfo GetRequiredTargetWindowInfo()
@@ -306,6 +375,12 @@ internal interface IScriptInputSimulationEnvironment
     Point ConvertScriptToScreenCoordinate(Point scriptCoordinate, GameWindowInfo windowInfo);
 
     Point ToVirtualDesktopAbsoluteCoordinate(Point screenCoordinate);
+
+    bool TryGetCursorScreenPosition(out Point screenCoordinate)
+    {
+        screenCoordinate = default;
+        return false;
+    }
 }
 
 internal sealed class ScriptInputSimulationEnvironment : IScriptInputSimulationEnvironment
@@ -328,6 +403,11 @@ internal sealed class ScriptInputSimulationEnvironment : IScriptInputSimulationE
     public Point ToVirtualDesktopAbsoluteCoordinate(Point screenCoordinate)
     {
         return NativeWindowHelper.ToVirtualDesktopAbsoluteCoordinate(screenCoordinate);
+    }
+
+    public bool TryGetCursorScreenPosition(out Point screenCoordinate)
+    {
+        return NativeWindowHelper.TryGetCursorPosition(out screenCoordinate);
     }
 }
 

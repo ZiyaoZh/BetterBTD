@@ -336,6 +336,9 @@ public sealed class AutoTaskExecutionOptions
 
     public bool EnablePreScriptSettingsCheck { get; init; } = true;
 
+    public ScriptExecutionHumanizationProfile ScriptHumanizationProfile { get; init; } =
+        ScriptExecutionHumanizationProfile.Off;
+
     public AutoTaskRuntimeServices? RuntimeServices { get; init; }
 }
 

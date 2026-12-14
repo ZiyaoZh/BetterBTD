@@ -40,6 +40,9 @@ public sealed class AppConfiguration
 
     public int ScriptExecutionCommonOperationIntervalMs { get; set; } = 200;
 
+    public string ScriptExecutionHumanizationProfileName { get; set; } =
+        nameof(ScriptExecutionHumanizationProfile.Off);
+
     public int AutoTaskMaxConsecutiveNavigationFailures { get; set; } = 5;
 
     public int AutoTaskStuckUiTimeoutSeconds { get; set; } = 10;

@@ -1,4 +1,5 @@
 using BetterBTD.Core.Config;
+using BetterBTD.Core.ScriptExecution.Humanization;
 using BetterBTD.Models.ScriptEditor;
 using BetterBTD.Models.ScriptExecution;
 using BetterBTD.Services;
@@ -128,7 +129,12 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             $"Hero placement is available. Clicking {ScriptInstructionHandlerSupport.FormatPoint(requestedCoordinate)} after sending '{placementHotkey.DisplayName}'.",
             cancellationToken).ConfigureAwait(false);
 
-        ScriptExecutionOperations.ClickMouseAtScriptCoordinate(context, requestedCoordinate, cancellationToken, clickCount: 1);
+        ScriptExecutionOperations.ClickMouseAtScriptCoordinate(
+            context,
+            requestedCoordinate,
+            cancellationToken,
+            clickCount: 1,
+            precision: ScriptClickPrecision.Exact);
 
         if (await WaitForPlacementModeExitAfterClickAsync(context, placementAdjustmentAttemptIntervalMilliseconds, cancellationToken).ConfigureAwait(false))
         {
@@ -176,7 +182,12 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             $"Trying placement click at {ScriptInstructionHandlerSupport.FormatPoint(requestedCoordinate)} without placement detection.",
             cancellationToken).ConfigureAwait(false);
 
-        ScriptExecutionOperations.ClickMouseAtScriptCoordinate(context, requestedCoordinate, cancellationToken, clickCount: 1);
+        ScriptExecutionOperations.ClickMouseAtScriptCoordinate(
+            context,
+            requestedCoordinate,
+            cancellationToken,
+            clickCount: 1,
+            precision: ScriptClickPrecision.Exact);
         MarkPlaced(context, instruction, selectionCode, requestedCoordinate);
 
         await ScriptExecutionOperations.CheckpointAsync(
@@ -221,7 +232,12 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
                 $"Trying placement click at {ScriptInstructionHandlerSupport.FormatPoint(placementCoordinate)}.",
                 cancellationToken).ConfigureAwait(false);
 
-            ScriptExecutionOperations.ClickMouseAtScriptCoordinate(context, placementCoordinate, cancellationToken, clickCount: 1);
+            ScriptExecutionOperations.ClickMouseAtScriptCoordinate(
+                context,
+                placementCoordinate,
+                cancellationToken,
+                clickCount: 1,
+                precision: ScriptClickPrecision.Exact);
 
             if (await WaitForPlacementModeExitAfterClickAsync(context, placementAdjustmentAttemptIntervalMilliseconds, cancellationToken).ConfigureAwait(false))
             {

@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
+using BetterBTD.Core.ScriptExecution.Humanization;
 using BetterBTD.Models;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.ScriptExecution;
@@ -71,6 +72,8 @@ public sealed class ConfigurationService
             configuration.ScriptExecutionIntervalStrategyName);
         Current.ScriptExecutionCommonOperationIntervalMs = NormalizeScriptExecutionCommonOperationInterval(
             configuration.ScriptExecutionCommonOperationIntervalMs);
+        Current.ScriptExecutionHumanizationProfileName = NormalizeScriptExecutionHumanizationProfileName(
+            configuration.ScriptExecutionHumanizationProfileName);
         Current.AutoTaskMaxConsecutiveNavigationFailures = NormalizeAutoTaskNavigationFailureLimit(
             configuration.AutoTaskMaxConsecutiveNavigationFailures);
         Current.AutoTaskStuckUiTimeoutSeconds = NormalizeAutoTaskStuckTimeoutSeconds(
@@ -90,7 +93,8 @@ public sealed class ConfigurationService
         {
             IntervalStrategy = ResolveScriptExecutionIntervalStrategy(Current.ScriptExecutionIntervalStrategyName),
             CommonOperationIntervalMs = NormalizeScriptExecutionCommonOperationInterval(
-                Current.ScriptExecutionCommonOperationIntervalMs)
+                Current.ScriptExecutionCommonOperationIntervalMs),
+            HumanizationProfile = ScriptHumanizationPolicy.ParseProfile(Current.ScriptExecutionHumanizationProfileName)
         };
     }
 
@@ -101,6 +105,8 @@ public sealed class ConfigurationService
         Current.ScriptExecutionIntervalStrategyName = settings.IntervalStrategy.ToString();
         Current.ScriptExecutionCommonOperationIntervalMs = NormalizeScriptExecutionCommonOperationInterval(
             settings.CommonOperationIntervalMs);
+        Current.ScriptExecutionHumanizationProfileName = NormalizeScriptExecutionHumanizationProfileName(
+            settings.HumanizationProfile.ToString());
 
         Save(Current);
     }
@@ -114,6 +120,8 @@ public sealed class ConfigurationService
             StuckUiTimeout = TimeSpan.FromSeconds(NormalizeAutoTaskStuckTimeoutSeconds(
                 Current.AutoTaskStuckUiTimeoutSeconds)),
             EnablePreScriptSettingsCheck = Current.AutoTaskPreScriptSettingsCheckEnabled,
+            ScriptHumanizationProfile = ScriptHumanizationPolicy.ParseProfile(
+                Current.ScriptExecutionHumanizationProfileName),
         };
     }
 
@@ -140,6 +148,8 @@ public sealed class ConfigurationService
                 config.ScriptExecutionIntervalStrategyName);
             config.ScriptExecutionCommonOperationIntervalMs = NormalizeScriptExecutionCommonOperationInterval(
                 config.ScriptExecutionCommonOperationIntervalMs);
+            config.ScriptExecutionHumanizationProfileName = NormalizeScriptExecutionHumanizationProfileName(
+                config.ScriptExecutionHumanizationProfileName);
             config.AutoTaskMaxConsecutiveNavigationFailures = NormalizeAutoTaskNavigationFailureLimit(
                 config.AutoTaskMaxConsecutiveNavigationFailures);
             config.AutoTaskStuckUiTimeoutSeconds = NormalizeAutoTaskStuckTimeoutSeconds(
@@ -167,6 +177,11 @@ public sealed class ConfigurationService
             Enum.IsDefined(strategy)
                 ? strategy
                 : ScriptExecutionOperationIntervalStrategy.InstructionCustom;
+    }
+
+    private static string NormalizeScriptExecutionHumanizationProfileName(string? profileName)
+    {
+        return ScriptHumanizationPolicy.ParseProfile(profileName).ToString();
     }
 
     private static int NormalizeScriptExecutionCommonOperationInterval(int intervalMs)

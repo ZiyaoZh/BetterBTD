@@ -1,3 +1,4 @@
+using BetterBTD.Core.ScriptExecution.Humanization;
 using BetterBTD.Models.ScriptEditor;
 using BetterBTD.Models.ScriptExecution;
 using WpfPoint = System.Windows.Point;
@@ -23,7 +24,8 @@ public sealed class WaitInstructionHandler : ScriptInstructionHandlerBase
                     context,
                     instruction.WaitTimeMilliseconds,
                     "WaitTime",
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken,
+                    ScriptDelayKind.ExplicitWait).ConfigureAwait(false);
                 break;
             case nameof(WaitModeType.Gold):
                 await ScriptExecutionOperations.WaitUntilAsync(

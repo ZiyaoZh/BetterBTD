@@ -6,7 +6,9 @@ using System.Linq;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using BetterBTD.Core.ScriptExecution.Humanization;
 using BetterBTD.Models;
+using BetterBTD.Models.ScriptExecution;
 using BetterBTD.Services;
 using BetterBTD.Services.ChildSession;
 using BetterBTD.Services.Diagnostics;
@@ -35,6 +37,7 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
 
     private LanguageOption? _selectedUiLanguage;
     private ThemeOption? _selectedTheme;
+    private ScriptExecutionHumanizationProfileItem? _selectedScriptHumanizationOption;
     private KeyboardMouseSimulationMode _selectedKeyboardMouseSimulationMode;
     private string _startHotkey = string.Empty;
     private string _stopHotkey = string.Empty;
@@ -77,6 +80,7 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
 
         UiLanguageOptions = [];
         ThemeOptions = [];
+        ScriptHumanizationOptions = [];
         RecentRuntimeLogs = [];
 
         OpenKeyBindingsWindowCommand = new RelayCommand(OpenKeyBindingsWindow);
@@ -104,6 +108,8 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
     public ObservableCollection<LanguageOption> UiLanguageOptions { get; }
 
     public ObservableCollection<ThemeOption> ThemeOptions { get; }
+
+    public ObservableCollection<ScriptExecutionHumanizationProfileItem> ScriptHumanizationOptions { get; }
 
     public ObservableCollection<RuntimeLogListItem> RecentRuntimeLogs { get; }
 
@@ -388,6 +394,21 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
 
     public string KeyboardMouseSimulationTitle => _localizationService.T("Settings.InputSimulation.Title");
     public string KeyboardMouseSimulationSubtitle => _localizationService.T("Settings.InputSimulation.Subtitle");
+
+    public string ScriptHumanizationTitle => _localizationService.T("Settings.Humanization.Title");
+    public string ScriptHumanizationSubtitle => _localizationService.T("Settings.Humanization.Subtitle");
+
+    public ScriptExecutionHumanizationProfileItem? SelectedScriptHumanizationOption
+    {
+        get => _selectedScriptHumanizationOption;
+        set
+        {
+            if (SetProperty(ref _selectedScriptHumanizationOption, value) && !_isRefreshingSelections && value is not null)
+            {
+                SaveCurrentConfiguration();
+            }
+        }
+    }
     public string StandardKeyboardMouseSimulationTitle => _localizationService.T("Settings.InputSimulation.Standard.Title");
     public string StandardKeyboardMouseSimulationDescription => _localizationService.T("Settings.InputSimulation.Standard.Description");
     public string HardwareKeyboardMouseSimulationTitle => _localizationService.T("Settings.InputSimulation.Hardware.Title");
@@ -493,6 +514,8 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
             GameStopHotkey = GameStopHotkey,
             ScriptExecutionIntervalStrategyName = current.ScriptExecutionIntervalStrategyName,
             ScriptExecutionCommonOperationIntervalMs = current.ScriptExecutionCommonOperationIntervalMs,
+            ScriptExecutionHumanizationProfileName =
+                (SelectedScriptHumanizationOption?.Profile ?? ScriptHumanizationPolicy.ParseProfile(current.ScriptExecutionHumanizationProfileName)).ToString(),
             AutoTaskMaxConsecutiveNavigationFailures = AutoTaskMaxConsecutiveNavigationFailures,
             AutoTaskStuckUiTimeoutSeconds = AutoTaskStuckUiTimeoutSeconds,
             AutoTaskPreScriptSettingsCheckEnabled = AutoTaskPreScriptSettingsCheckEnabled,
@@ -549,6 +572,8 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
     {
         var uiCode = SelectedUiLanguage?.Code ?? _configurationService.Current.LanguageCode;
         var themeCode = SelectedTheme?.Code ?? _configurationService.Current.ThemeMode;
+        var humanizationProfile = SelectedScriptHumanizationOption?.Profile ??
+            ScriptHumanizationPolicy.ParseProfile(_configurationService.Current.ScriptExecutionHumanizationProfileName);
 
         UiLanguageOptions.Clear();
         UiLanguageOptions.Add(new LanguageOption { Code = "zh-CN", DisplayName = _localizationService.T("Settings.LanguageZh") });
@@ -558,8 +583,27 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
         ThemeOptions.Add(new ThemeOption { Code = "Dark", DisplayName = _localizationService.T("Settings.ThemeDark") });
         ThemeOptions.Add(new ThemeOption { Code = "Light", DisplayName = _localizationService.T("Settings.ThemeLight") });
 
+        ScriptHumanizationOptions.Clear();
+        ScriptHumanizationOptions.Add(new ScriptExecutionHumanizationProfileItem
+        {
+            Profile = ScriptExecutionHumanizationProfile.Off,
+            DisplayName = _localizationService.T("Settings.Humanization.Off")
+        });
+        ScriptHumanizationOptions.Add(new ScriptExecutionHumanizationProfileItem
+        {
+            Profile = ScriptExecutionHumanizationProfile.Subtle,
+            DisplayName = _localizationService.T("Settings.Humanization.Subtle")
+        });
+        ScriptHumanizationOptions.Add(new ScriptExecutionHumanizationProfileItem
+        {
+            Profile = ScriptExecutionHumanizationProfile.Natural,
+            DisplayName = _localizationService.T("Settings.Humanization.Natural")
+        });
+
         SelectedUiLanguage = UiLanguageOptions.FirstOrDefault(x => x.Code == uiCode) ?? UiLanguageOptions.First();
         SelectedTheme = ThemeOptions.FirstOrDefault(x => x.Code == themeCode) ?? ThemeOptions.First();
+        SelectedScriptHumanizationOption = ScriptHumanizationOptions.FirstOrDefault(x => x.Profile == humanizationProfile) ??
+            ScriptHumanizationOptions.First();
     }
 
     private void RaiseLocalizedProperties()
@@ -593,6 +637,8 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ThemeSubtitle));
         OnPropertyChanged(nameof(KeyboardMouseSimulationTitle));
         OnPropertyChanged(nameof(KeyboardMouseSimulationSubtitle));
+        OnPropertyChanged(nameof(ScriptHumanizationTitle));
+        OnPropertyChanged(nameof(ScriptHumanizationSubtitle));
         OnPropertyChanged(nameof(StandardKeyboardMouseSimulationTitle));
         OnPropertyChanged(nameof(StandardKeyboardMouseSimulationDescription));
         OnPropertyChanged(nameof(HardwareKeyboardMouseSimulationTitle));

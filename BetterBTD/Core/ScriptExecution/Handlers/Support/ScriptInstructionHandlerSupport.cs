@@ -1,4 +1,5 @@
 using BetterBTD.Core.Config;
+using BetterBTD.Core.ScriptExecution.Humanization;
 using BetterBTD.Models.ScriptEditor;
 using BetterBTD.Models.ScriptExecution;
 using System.Windows.Input;
@@ -757,7 +758,8 @@ internal static class ScriptInstructionHandlerSupport
                         context,
                         effectiveModifierTransitionIntervalMilliseconds,
                         $"{checkpoint}ModifiersDownInterval",
-                        cancellationToken).ConfigureAwait(false);
+                        cancellationToken,
+                        ScriptDelayKind.SensitiveDelay).ConfigureAwait(false);
                 }
             }
 
@@ -789,7 +791,8 @@ internal static class ScriptInstructionHandlerSupport
                     context,
                     effectiveModifierTransitionIntervalMilliseconds,
                     $"{checkpoint}ModifiersUpInterval",
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken,
+                    ScriptDelayKind.SensitiveDelay).ConfigureAwait(false);
             }
 
             for (var index = modifierKeys.Count - 1; index >= 0; index--)

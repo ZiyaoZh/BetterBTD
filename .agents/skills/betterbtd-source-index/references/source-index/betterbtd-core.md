@@ -23,6 +23,7 @@ UI-independent execution, automatic tasks, simulation, control leases, and helpe
 | `BetterBTD/Core/ScriptExecution` | 10 |
 | `BetterBTD/Core/ScriptExecution/Handlers` | 18 |
 | `BetterBTD/Core/ScriptExecution/Handlers/Support` | 2 |
+| `BetterBTD/Core/ScriptExecution/Humanization` | 3 |
 | `BetterBTD/Core/ScriptExecution/Runtime` | 1 |
 | `BetterBTD/Core/Simulator` | 7 |
 | `BetterBTD/Core/Simulator/Extensions` | 4 |
@@ -132,6 +133,14 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | --- | --- |
 | [ScriptInstructionHandlerSupport.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/Support/ScriptInstructionHandlerSupport.cs) | Script instruction handlers and support code; primary symbols: ScriptInstructionHandlerSupport |
 | [UpgradePanelSide.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/Support/UpgradePanelSide.cs) | Script instruction handlers and support code; primary symbols: UpgradePanelSide |
+
+### `BetterBTD/Core/ScriptExecution/Humanization`
+
+| File | Description |
+| --- | --- |
+| [ScriptHumanizationContracts.cs](../../../../../BetterBTD/Core/ScriptExecution/Humanization/ScriptHumanizationContracts.cs) | UI-independent script execution, sessions, and scheduling; primary symbols: ScriptDelayKind, ScriptClickPrecision, struct, IScriptHumanizationPolicy |
+| [ScriptHumanizationPolicy.cs](../../../../../BetterBTD/Core/ScriptExecution/Humanization/ScriptHumanizationPolicy.cs) | UI-independent script execution, sessions, and scheduling; primary symbols: ScriptHumanizationPolicy, struct, ProfileParameters, DisabledScriptHumanizationPolicy |
+| [ScriptInputHumanizationScope.cs](../../../../../BetterBTD/Core/ScriptExecution/Humanization/ScriptInputHumanizationScope.cs) | UI-independent script execution, sessions, and scheduling; primary symbols: ScriptInputHumanizationScope, PopWhenDisposed |
 
 ### `BetterBTD/Core/ScriptExecution/Runtime`
 

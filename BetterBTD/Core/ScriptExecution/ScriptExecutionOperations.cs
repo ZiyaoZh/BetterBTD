@@ -1,4 +1,5 @@
 using BetterBTD.Core.Config;
+using BetterBTD.Core.ScriptExecution.Humanization;
 using BetterBTD.Models.ScriptExecution;
 using InputMouseButton = Fischless.WindowsInput.MouseButton;
 using WpfPoint = System.Windows.Point;
@@ -87,12 +88,14 @@ public static class ScriptExecutionOperations
         ScriptInstructionExecutionContext context,
         int milliseconds,
         string checkpoint,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ScriptDelayKind delayKind = ScriptDelayKind.OperationDelay)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentException.ThrowIfNullOrWhiteSpace(checkpoint);
 
-        return DelayCoreAsync(context, milliseconds, checkpoint, cancellationToken);
+        var effectiveMilliseconds = context.HumanizationPolicy.SampleDelayMilliseconds(milliseconds, delayKind);
+        return DelayCoreAsync(context, effectiveMilliseconds, checkpoint, cancellationToken);
     }
 
     public static void MoveMouseToScriptCoordinate(
@@ -115,16 +118,18 @@ public static class ScriptExecutionOperations
         CancellationToken cancellationToken,
         InputMouseButton button = InputMouseButton.LeftButton,
         int clickCount = 1,
-        int holdMilliseconds = 50)
+        int holdMilliseconds = 50,
+        ScriptClickPrecision precision = ScriptClickPrecision.Area)
     {
         ArgumentNullException.ThrowIfNull(context);
 
         cancellationToken.ThrowIfCancellationRequested();
+        var effectiveCoordinate = context.HumanizationPolicy.ApplyClickOffset(scriptCoordinate, precision);
         ScriptExecutionRuntimeDiagnostics.Info(
             ScriptExecutionRuntimeLogCategory.Action,
-            $"Click mouse at script coordinate {FormatPoint(scriptCoordinate)} | button={button} | clickCount={clickCount} | hold={holdMilliseconds} ms.");
+            $"Click mouse at script coordinate {FormatPoint(effectiveCoordinate)} | button={button} | clickCount={clickCount} | hold={holdMilliseconds} ms.");
         context.RuntimeServices.Input.ClickMouseAtScriptCoordinate(
-            scriptCoordinate,
+            effectiveCoordinate,
             button,
             clickCount,
             holdMilliseconds);
@@ -234,7 +239,10 @@ public static class ScriptExecutionOperations
 
                 if (delayBetweenAttemptsMilliseconds > 0)
                 {
-                    await context.ExecutionSession.DelayAsync(delayBetweenAttemptsMilliseconds, cancellationToken).ConfigureAwait(false);
+                    var retryDelayMs = context.HumanizationPolicy.SampleDelayMilliseconds(
+                        delayBetweenAttemptsMilliseconds,
+                        ScriptDelayKind.RetryDelay);
+                    await context.ExecutionSession.DelayAsync(retryDelayMs, cancellationToken).ConfigureAwait(false);
                 }
 
                 continue;
@@ -258,7 +266,10 @@ public static class ScriptExecutionOperations
 
             if (attempt < maxAttempts && delayBetweenAttemptsMilliseconds > 0)
             {
-                await context.ExecutionSession.DelayAsync(delayBetweenAttemptsMilliseconds, cancellationToken).ConfigureAwait(false);
+                var retryDelayMs = context.HumanizationPolicy.SampleDelayMilliseconds(
+                    delayBetweenAttemptsMilliseconds,
+                    ScriptDelayKind.RetryDelay);
+                await context.ExecutionSession.DelayAsync(retryDelayMs, cancellationToken).ConfigureAwait(false);
             }
         }
 
@@ -354,7 +365,10 @@ public static class ScriptExecutionOperations
                     messageArguments: [timeoutMilliseconds]);
             }
 
-            await context.ExecutionSession.DelayAsync(pollIntervalMilliseconds, cancellationToken).ConfigureAwait(false);
+            var effectivePollIntervalMilliseconds = context.HumanizationPolicy.SampleDelayMilliseconds(
+                pollIntervalMilliseconds,
+                ScriptDelayKind.PollInterval);
+            await context.ExecutionSession.DelayAsync(effectivePollIntervalMilliseconds, cancellationToken).ConfigureAwait(false);
         }
     }
 

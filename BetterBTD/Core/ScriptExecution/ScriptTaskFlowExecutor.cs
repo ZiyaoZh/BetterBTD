@@ -1,4 +1,5 @@
 using BetterBTD.Models.ScriptExecution;
+using BetterBTD.Core.ScriptExecution.Humanization;
 using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Services.Tasks.ScriptExecution;
 using BetterBTD.Core.ScriptExecution.Handlers;
@@ -150,7 +151,9 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
                 nameof(options));
         }
         var runtimeLoggingEnabled = _isRuntimeLoggingEnabled();
+        var humanizationPolicy = options.HumanizationPolicy ?? ScriptHumanizationPolicy.Create(options.HumanizationProfile);
         using var observation = ExecutionObservationScope.Begin(runtimeLoggingEnabled, isolated: true);
+        using var humanizationScope = ScriptInputHumanizationScope.Push(humanizationPolicy);
         var executionSession = new ScriptExecutionSession(taskFlow.SourceFilePath, enableFileLogging: runtimeLoggingEnabled);
 
         EnterRunningState(executionSession, linkedCancellationSource);
@@ -159,6 +162,12 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
             using var runtimeLogScope = ScriptExecutionRuntimeDiagnostics.PushLogger(executionSession.RuntimeLogger);
             ValidateRuntimePrerequisites(options, runtimeServices);
             executionSession.MarkStarted();
+            if (humanizationPolicy.IsEnabled)
+            {
+                ScriptExecutionRuntimeDiagnostics.Info(
+                    ScriptExecutionRuntimeLogCategory.Session,
+                    $"Script execution humanization enabled | profile={humanizationPolicy.Profile}.");
+            }
 
             var state = new ScriptExecutionState();
             state.SeedMonkeyStates(taskFlow.Document.MonkeyObjects);
@@ -202,7 +211,8 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
                     State = state,
                     Options = options,
                     RuntimeServices = runtimeServices,
-                    ExecutionSession = executionSession
+                    ExecutionSession = executionSession,
+                    HumanizationPolicy = humanizationPolicy
                 };
 
                 var handler = _handlerRegistry.GetRequiredHandler(step.CommandType);
@@ -213,7 +223,10 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
                 lastCompletedStepIndex = step.Index;
                 executionSession.MarkStepCompleted(executedStepCount, lastCompletedStepIndex);
 
-                var instructionIntervalMs = ResolveInstructionInterval(step, options);
+                var baseInstructionIntervalMs = ResolveInstructionInterval(step, options);
+                var instructionIntervalMs = humanizationPolicy.SampleDelayMilliseconds(
+                    baseInstructionIntervalMs,
+                    ScriptDelayKind.InstructionInterval);
                 if (instructionIntervalMs > 0)
                 {
                     await executionSession

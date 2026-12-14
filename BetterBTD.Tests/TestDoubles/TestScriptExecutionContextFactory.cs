@@ -1,4 +1,5 @@
 using BetterBTD.Core.ScriptExecution;
+using BetterBTD.Core.ScriptExecution.Humanization;
 using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Models.ScriptEditor;
 using BetterBTD.Models.ScriptExecution;
@@ -12,7 +13,8 @@ internal static class TestScriptExecutionContextFactory
         ScriptExecutionRuntimeServices runtimeServices,
         IReadOnlyList<ScriptMonkeyObjectDocument>? monkeyObjects = null,
         int stepIndex = 0,
-        string sourceFilePath = "[Test Script]")
+        string sourceFilePath = "[Test Script]",
+        IScriptHumanizationPolicy? humanizationPolicy = null)
     {
         ArgumentNullException.ThrowIfNull(instruction);
 
@@ -22,7 +24,8 @@ internal static class TestScriptExecutionContextFactory
             runtimeServices,
             monkeyObjects,
             startingStepIndex: stepIndex,
-            sourceFilePath);
+            sourceFilePath,
+            humanizationPolicy);
     }
 
     public static ScriptInstructionExecutionContext Create(
@@ -31,7 +34,8 @@ internal static class TestScriptExecutionContextFactory
         ScriptExecutionRuntimeServices runtimeServices,
         IReadOnlyList<ScriptMonkeyObjectDocument>? monkeyObjects = null,
         int startingStepIndex = 0,
-        string sourceFilePath = "[Test Script]")
+        string sourceFilePath = "[Test Script]",
+        IScriptHumanizationPolicy? humanizationPolicy = null)
     {
         ArgumentNullException.ThrowIfNull(instructions);
         ArgumentNullException.ThrowIfNull(runtimeServices);
@@ -87,6 +91,7 @@ internal static class TestScriptExecutionContextFactory
         session.MarkStarted();
         session.EnterStep(taskFlow.Steps[currentStepPosition].Index, taskFlow.Steps[currentStepPosition].CommandType.ToString());
 
+        var effectivePolicy = humanizationPolicy ?? ScriptHumanizationPolicy.Off;
         return new ScriptInstructionExecutionContext
         {
             TaskFlow = taskFlow,
@@ -96,10 +101,13 @@ internal static class TestScriptExecutionContextFactory
             {
                 RequireCaptureService = false,
                 RequireTargetWindow = false,
+                HumanizationProfile = effectivePolicy.Profile,
+                HumanizationPolicy = effectivePolicy,
                 RuntimeServices = runtimeServices
             },
             RuntimeServices = runtimeServices,
-            ExecutionSession = session
+            ExecutionSession = session,
+            HumanizationPolicy = effectivePolicy
         };
     }
 }

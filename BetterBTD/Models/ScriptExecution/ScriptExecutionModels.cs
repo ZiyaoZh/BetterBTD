@@ -1,5 +1,6 @@
 using System.Windows;
 using BetterBTD.Core.ScriptExecution;
+using BetterBTD.Core.ScriptExecution.Humanization;
 using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Models.ScriptEditor;
 
@@ -29,12 +30,22 @@ public enum ScriptExecutionOperationIntervalStrategy
     CommonOperationInterval
 }
 
+public enum ScriptExecutionHumanizationProfile
+{
+    Off,
+    Subtle,
+    Natural
+}
+
 public sealed class ScriptExecutionWindowSettings
 {
     public ScriptExecutionOperationIntervalStrategy IntervalStrategy { get; init; } =
         ScriptExecutionOperationIntervalStrategy.InstructionCustom;
 
     public int CommonOperationIntervalMs { get; init; } = 200;
+
+    public ScriptExecutionHumanizationProfile HumanizationProfile { get; init; } =
+        ScriptExecutionHumanizationProfile.Off;
 }
 
 public sealed class ScriptExecutionOptions
@@ -49,6 +60,11 @@ public sealed class ScriptExecutionOptions
         ScriptExecutionOperationIntervalStrategy.InstructionCustom;
 
     public int CommonOperationIntervalMs { get; init; } = 200;
+
+    public ScriptExecutionHumanizationProfile HumanizationProfile { get; init; } =
+        ScriptExecutionHumanizationProfile.Off;
+
+    public IScriptHumanizationPolicy? HumanizationPolicy { get; init; }
 
     public bool RequireCaptureService { get; init; } = true;
 
@@ -210,6 +226,8 @@ public sealed class ScriptInstructionExecutionContext
     public required ScriptExecutionRuntimeServices RuntimeServices { get; init; }
 
     public required ScriptExecutionSession ExecutionSession { get; init; }
+
+    public IScriptHumanizationPolicy HumanizationPolicy { get; init; } = ScriptHumanizationPolicy.Off;
 }
 
 public sealed class GameStageUpgradePanelState

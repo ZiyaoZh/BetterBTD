@@ -55,6 +55,7 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
     private ScriptExecutionStepItem? _focusedStep;
     private ScriptExecutionStepItem? _selectedStep;
     private ScriptExecutionOperationIntervalStrategyItem? _selectedIntervalStrategy;
+    private ScriptExecutionHumanizationProfileItem? _selectedHumanizationProfile;
     private int _commonOperationIntervalMs = 200;
     private int _activeStartStepIndex;
 
@@ -104,10 +105,26 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
             Strategy = ScriptExecutionOperationIntervalStrategy.CommonOperationInterval,
             DisplayName = _localizationService.T("Editor.Runtime.IntervalStrategy.CommonOperationInterval")
         });
+        HumanizationProfiles.Add(new ScriptExecutionHumanizationProfileItem
+        {
+            Profile = ScriptExecutionHumanizationProfile.Off,
+            DisplayName = _localizationService.T("Editor.Runtime.HumanizationProfile.Off")
+        });
+        HumanizationProfiles.Add(new ScriptExecutionHumanizationProfileItem
+        {
+            Profile = ScriptExecutionHumanizationProfile.Subtle,
+            DisplayName = _localizationService.T("Editor.Runtime.HumanizationProfile.Subtle")
+        });
+        HumanizationProfiles.Add(new ScriptExecutionHumanizationProfileItem
+        {
+            Profile = ScriptExecutionHumanizationProfile.Natural,
+            DisplayName = _localizationService.T("Editor.Runtime.HumanizationProfile.Natural")
+        });
 
         var settings = initialSettings ?? new ScriptExecutionWindowSettings();
         _commonOperationIntervalMs = ClampCommonOperationInterval(settings.CommonOperationIntervalMs);
         _selectedIntervalStrategy = ResolveIntervalStrategyItem(settings.IntervalStrategy);
+        _selectedHumanizationProfile = ResolveHumanizationProfileItem(settings.HumanizationProfile);
 
         StartCommand = new AsyncRelayCommand(StartExecutionAsync, CanStartExecution);
         StopCommand = new RelayCommand(StopExecution, CanStopExecution);
@@ -130,6 +147,8 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
     public ObservableCollection<string> LogLines { get; } = [];
 
     public ObservableCollection<ScriptExecutionOperationIntervalStrategyItem> IntervalStrategies { get; } = [];
+
+    public ObservableCollection<ScriptExecutionHumanizationProfileItem> HumanizationProfiles { get; } = [];
 
     public IAsyncRelayCommand StartCommand { get; }
 
@@ -217,6 +236,24 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
     public ScriptExecutionOperationIntervalStrategy SelectedIntervalStrategyValue =>
         SelectedIntervalStrategy?.Strategy ?? ScriptExecutionOperationIntervalStrategy.InstructionCustom;
 
+    public ScriptExecutionHumanizationProfileItem? SelectedHumanizationProfile
+    {
+        get => _selectedHumanizationProfile;
+        set
+        {
+            if (!SetProperty(ref _selectedHumanizationProfile, value))
+            {
+                return;
+            }
+
+            OnPropertyChanged(nameof(SelectedHumanizationProfileValue));
+            PersistIntervalSettings();
+        }
+    }
+
+    public ScriptExecutionHumanizationProfile SelectedHumanizationProfileValue =>
+        SelectedHumanizationProfile?.Profile ?? ScriptExecutionHumanizationProfile.Off;
+
     public int CommonOperationIntervalMs
     {
         get => _commonOperationIntervalMs;
@@ -243,6 +280,8 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
     public string CurrentInstructionLabel => _localizationService.T("Editor.Runtime.CurrentInstruction");
 
     public string IntervalStrategyLabel => _localizationService.T("Editor.Runtime.IntervalStrategy");
+
+    public string HumanizationProfileLabel => _localizationService.T("Editor.Runtime.HumanizationProfile");
 
     public IReadOnlyList<RuntimeHudField> HudFields => _hudFields;
 
@@ -433,7 +472,8 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
         _persistSettings?.Invoke(new ScriptExecutionWindowSettings
         {
             IntervalStrategy = SelectedIntervalStrategyValue,
-            CommonOperationIntervalMs = CommonOperationIntervalMs
+            CommonOperationIntervalMs = CommonOperationIntervalMs,
+            HumanizationProfile = SelectedHumanizationProfileValue
         });
     }
 
@@ -999,6 +1039,12 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
         return IntervalStrategies.FirstOrDefault(item => item.Strategy == strategy) ?? IntervalStrategies[0];
     }
 
+    private ScriptExecutionHumanizationProfileItem ResolveHumanizationProfileItem(
+        ScriptExecutionHumanizationProfile profile)
+    {
+        return HumanizationProfiles.FirstOrDefault(item => item.Profile == profile) ?? HumanizationProfiles[0];
+    }
+
     private int ResolveStartStepIndex()
     {
         return NormalizeStepIndex(SelectedStep?.Index ?? 0);
@@ -1122,6 +1168,13 @@ public sealed class ScriptExecutionStepItem : ObservableObject
 public sealed class ScriptExecutionOperationIntervalStrategyItem
 {
     public required ScriptExecutionOperationIntervalStrategy Strategy { get; init; }
+
+    public required string DisplayName { get; init; }
+}
+
+public sealed class ScriptExecutionHumanizationProfileItem
+{
+    public required ScriptExecutionHumanizationProfile Profile { get; init; }
 
     public required string DisplayName { get; init; }
 }
