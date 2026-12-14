@@ -26,6 +26,8 @@ internal sealed class VictoryStatsPage() : GamePage("victory_stats")
 
 internal sealed class VictoryRewardsPage() : GamePage("victory")
 {
+    protected override IReadOnlyList<GamePopup> DeclaredPopups => [GamePopups.RetryRace];
+
     public Button Home { get; } = new("home", "主页");
     protected override IReadOnlyList<GameControl> DefineControls() =>
         [Home, new Button("review", "浏览地图"), new Button("freeplay", "自由游戏"),

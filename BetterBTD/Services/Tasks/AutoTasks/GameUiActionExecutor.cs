@@ -164,7 +164,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
                 "freeplay_intro" => Click("dismiss"),
                 "golden_bloon_intro" or "deflation_intro" or "impoppable_intro" or "half_cash_intro" or "chimps_intro" or "sandbox_intro" => Click("dismiss"),
                 "apopalypse_intro" => Click("start"),
-                "race_retry_confirm" when isRace && raceAction == "confirm" && vision.PageId == "defeat" =>
+                "race_retry_confirm" when isRace && raceAction == "confirm" && vision.PageId is "defeat" or "victory" =>
                     EnterPaidRace("confirm"),
                 "map_locked_notice" when isRace || state.Request.Kind == AutoTaskKind.BlackBorder => Click("dismiss"),
                 "player_level_up" => Click("advance"),

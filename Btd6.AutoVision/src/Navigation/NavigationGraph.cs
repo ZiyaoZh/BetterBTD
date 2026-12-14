@@ -114,7 +114,7 @@ internal sealed class NavigationGraph
         Edge("victory", "home", "home");
         Opens(Edge("victory", "freeplay", "battle", EdgeUse.GoalAction), "freeplay_intro");
         Edge("victory", "review", "review", EdgeUse.GoalAction);
-        Edge("victory", "retryRace", "battle", EdgeUse.Manual);
+        Opens(Edge("victory", "retryRace", "battle", EdgeUse.Manual, "victory"), "race_retry_confirm");
         ViaLoading(Edge("defeat", "home", "home"));
         Edge("defeat", "review", "review", EdgeUse.GoalAction);
         Opens(Edge("defeat", "restart", "defeat", EdgeUse.Manual), "restart");

@@ -94,7 +94,7 @@ public sealed class RaceAutoTaskStrategy : IAutoTaskStrategy
         if (vision.PopupId == "monkey_money_insufficient")
             return AutoTaskDecision.Fail("Insufficient Monkey Money for another race.",
                 messageKey: "Error.AutoTask.Race.InsufficientFunds");
-        if (vision is { PageId: "defeat", PopupId: "race_retry_confirm" })
+        if (vision is { PageId: "defeat" or "victory", PopupId: "race_retry_confirm" })
             return Navigate("confirm");
         if (vision.PopupId == "race_intro")
             return Navigate("dismiss");

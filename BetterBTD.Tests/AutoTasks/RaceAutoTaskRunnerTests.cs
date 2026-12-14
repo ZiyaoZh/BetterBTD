@@ -30,6 +30,7 @@ public sealed partial class AutoTaskSkeletonTests
         await replay.ClickAsync(RacePage("defeat", "race_retry_confirm", "confirm"), "confirm");
         await replay.StartScriptAsync(battle, () => executor.ExecutedFilePaths.Count == 2);
         await replay.ClickAsync(RaceFixture("race-victory-paid.jpg"), "retryRace");
+        await replay.ClickAsync(RaceFixture("race-retry-confirm-victory.png"), "confirm");
         await replay.StartScriptAsync(battle, () => executor.ExecutedFilePaths.Count == 3);
         replay.Publish(RaceFixture("race-victory.jpg"));
 

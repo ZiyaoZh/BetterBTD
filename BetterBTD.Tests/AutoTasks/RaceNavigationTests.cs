@@ -69,19 +69,21 @@ public sealed class RaceNavigationTests
         Assert.False(state.TryGetProperty<bool>(RaceAutoTaskStateKeys.EntryPending, out _));
     }
 
-    [Fact]
-    public async Task PaidRetryAndConfirmation_AreSentOnceEvenAcrossSharedPopups()
+    [Theory]
+    [InlineData("defeat")]
+    [InlineData("victory")]
+    public async Task PaidRetryAndConfirmation_AreSentOnceEvenAcrossSharedPopups(string page)
     {
-        await Act("retryRace", "defeat", null, "retryRace", "racePass", "monkeyMoneyShop");
-        await Act("retryRace", "defeat", null, "retryRace");
-        await Act("confirm", "defeat", "race_retry_confirm", "confirm", "cancel");
+        await Act("retryRace", page, null, "retryRace", "racePass", "monkeyMoneyShop");
+        await Act("retryRace", page, null, "retryRace");
+        await Act("confirm", page, "race_retry_confirm", "confirm", "cancel");
         await Act("confirm", null, "race_results", "dismiss");
-        await Act("confirm", "defeat", "race_retry_confirm", "confirm");
-        await Act("retryRace", "defeat", null, "retryRace");
+        await Act("confirm", page, "race_retry_confirm", "confirm");
+        await Act("retryRace", page, null, "retryRace");
         Assert.Equal(["retryRace", "confirm", "dismiss"], _clicks);
 
         _state.RemoveProperty(RaceAutoTaskStateKeys.EntryPending);
-        await Act("retryRace", "defeat", null, "retryRace");
+        await Act("retryRace", page, null, "retryRace");
         Assert.Equal(["retryRace", "confirm", "dismiss", "retryRace"], _clicks);
     }
 
