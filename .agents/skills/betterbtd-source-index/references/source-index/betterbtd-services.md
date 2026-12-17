@@ -27,7 +27,7 @@ Capture, recognition, persistence, settings, editor, task adapters, and protocol
 | `BetterBTD/Services/Tasks/AutoTasks` | 8 |
 | `BetterBTD/Services/Tasks/CaptureAnalysis` | 3 |
 | `BetterBTD/Services/Tasks/Input` | 3 |
-| `BetterBTD/Services/Tasks/RobotControl` | 2 |
+| `BetterBTD/Services/Tasks/RobotControl` | 3 |
 | `BetterBTD/Services/Tasks/ScriptExecution` | 3 |
 | `BetterBTD/Services/Tasks/TestApi` | 4 |
 | `BetterBTD/Services/Tools` | 8 |
@@ -176,6 +176,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 
 | File | Description |
 | --- | --- |
+| [RobotAutoTaskAction.cs](../../../../../BetterBTD/Services/Tasks/RobotControl/RobotAutoTaskAction.cs) | Robot-control service adapters; primary symbols: RobotAutoTaskAction |
 | [RobotTaskHttpServer.cs](../../../../../BetterBTD/Services/Tasks/RobotControl/RobotTaskHttpServer.cs) | Robot-control service adapters; primary symbols: RobotTaskHttpServer, RobotActionHttpRequestPayload |
 | [RobotTaskRuntime.cs](../../../../../BetterBTD/Services/Tasks/RobotControl/RobotTaskRuntime.cs) | Robot-control service adapters; primary symbols: RobotTaskRuntime |
 

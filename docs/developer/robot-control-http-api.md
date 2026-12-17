@@ -1,18 +1,70 @@
 # 机器人控制 HTTP 消息协议
 
-本文档描述 BetterBTD 机器人控制任务的本地 HTTP 消息协议。机器人控制任务在“自动任务”页面中以独立卡片启动；只有任务启动后，HTTP 监听才会开启。
+在被控电脑打开 BTD6，在 BetterBTD 的“自动任务”中启动“机器人控制”。启动时会检查游戏捕获，监听期间独占游戏控制权。停止卡片会取消正在执行的动作，等待清理并关闭监听。只中断某次操作请使用下方 cancel 接口。
 
-当前版本只定义通用注册、派发、状态跟踪和结果反馈协议。具体游戏动作执行逻辑、具体 UI 自动处理逻辑会在后续补充。
+## 本机和局域网
+
+默认地址为 `http://127.0.0.1:18766/`。本机可不设令牌。跨设备请按以下步骤操作：
+
+1. 在被控电脑为 BetterBTD 进程设置环境变量 `BETTERBTD_ROBOT_TOKEN`，使用随机生成的至少 32 个可见 ASCII 字符，不含空格。重新启动程序，在卡片中填入被控机实际 IPv4 地址，如 `http://192.168.1.23:18766/`。只支持 HTTP 根地址。
+2. 若 Windows 提示拒绝访问，检查 HTTP.sys 对该 URL 和运行账号的 URL 保留权限。仅允许控制电脑的 IP 通过专用网络防火墙访问此端口。程序不会自动修改系统权限或防火墙。
+3. 通过可信渠道将同一令牌提供给控制端。设置后所有请求都要带 `Authorization: Bearer <token>`，包括本机请求。缺失或错误返回 401。接口面向非浏览器客户端，拒绝带 Origin 的请求。
 
 > [!WARNING]
-> 默认服务只应监听回环地址。该协议当前不提供身份认证、用户权限或公网暴露所需的安全边界。
+> HTTP 不加密。仅在隔离且可信的测试网络或加密隧道内使用，禁止公网暴露。令牌持有者可以操作游戏，包括触发消耗游戏货币的动作。请勿将令牌写进 URL、仓库或共享日志。
+
+## 外部控制流程
+
+以下路径均相对于 `/api/robot-task/`。动作参数放入 JSON 的 `parameters` 对象。先用 `GET actions` 查看元数据，只调用 `isImplemented: true` 的动作。旧的创建房间、加入房间等专用动作仍是占位项。
+
+| 请求 | 行为 |
+| --- | --- |
+| `GET game` | 读取最新观测，返回页面、弹窗和当前活动区域的 `controls`。未知画面返回空列表。 |
+| `POST actions/click_control/execute` | 参数为 `controlId`，重名时附上 `instanceId`。可指定 `pageId` 和 `popupId` 防止误点，空字符串表示无弹窗。只点击 `canClick` 为真的控件。 |
+| `GET tasks` | 返回 `tasks` 键列表。先在被控机配置好对应任务卡片。 |
+| `POST actions/run_auto_task/start` | 参数 `taskKey` 可取 `goldballoon`、`blackborder`、`loopstage`、`race`，超时 24 小时。竞速可能自动确认付费重试。 |
+| `GET scripts` | 返回本机托管脚本库的 `scripts`，含 ID、名称、地图、难度、模式和英雄。 |
+| `POST actions/run_script/start` | 参数 `scriptId` 来自上述列表，不接受文件路径。仅允许在无弹窗的 InLevel 对局中启动，超时 6 小时。调用方应检查脚本与对局匹配。 |
+| `GET operations/{operationId}` | 查询运行快照或终态结果。内存保留最近 32 个已结束操作，监听重启后清空，查不到返回 404。 |
+| `POST operations/{operationId}/cancel` | 请求取消该操作，返回 202。ID 过期或不匹配返回 409。 |
+
+点击会先重新核对目标，发送一次点击并等待更新的帧。Completed 只表示已取得点击后的观测。检查响应的 `state` 或再次查询 `game` 确认效果，超时也可能已经点击，避免盲目重试。控件包含 `id`、`instanceId`、`availability`、`canClick`、`bounds`（1920 × 1080 基准）和 `value`。
+
+所有动作都支持 `/start` 和原有的 `/execute`。前者通过预检后立即返回 202 和运行快照，后者等待最终结果。运行时轮询操作 ID，查看 `status`、`progressPercent`、`message` 和 `data`。自动任务上报阶段、活动、界面和完成关数，脚本上报步骤、指令和检查点。取消后 `cancellationRequested` 置为 true，底层执行器协作退出，清理期间仍拒绝其他动作。最终状态可为 Completed、Failed、TimedOut 或 Cancelled。客户端断开不会中断已启动的操作。
+
+### 控制端 PowerShell 示例
+
+在控制端进程提供相同的环境变量，并替换示例 IP。无令牌的本机调用可使用 `$headers = @{}`。
+
+```powershell
+$base = 'http://192.168.1.23:18766/api/robot-task'
+$headers = @{ Authorization = "Bearer $env:BETTERBTD_ROBOT_TOKEN" }
+$game = Invoke-RestMethod "$base/game" -Headers $headers
+$game | Select-Object pageId, popupId, uiState
+$game.controls | Where-Object canClick | Format-Table id, instanceId, availability
+(Invoke-RestMethod "$base/scripts" -Headers $headers).scripts
+(Invoke-RestMethod "$base/tasks" -Headers $headers).tasks
+
+function Start-RobotAction($action, $parameters) {
+    $body = @{ parameters = $parameters } | ConvertTo-Json
+    Invoke-RestMethod "$base/actions/$action/start" -Headers $headers -Method Post -ContentType 'application/json' -Body $body
+}
+# 选择一项，将占位值替换为上面查询到的 ID。
+# $op = Start-RobotAction click_control @{controlId='控件ID'; pageId=$game.pageId; popupId=[string]$game.popupId}
+# $op = Start-RobotAction run_script @{scriptId='脚本ID'}
+$op = Start-RobotAction run_auto_task @{taskKey='loopstage'}
+$url = "$base/operations/$($op.operationId)"
+Invoke-RestMethod $url -Headers $headers
+# 需要中断时执行以下命令，然后轮询 $url 确认终态。
+# Invoke-RestMethod "$url/cancel" -Headers $headers -Method Post
+```
 
 ## 基本规则
 
 - 默认监听地址：`http://127.0.0.1:18766/`
-- 默认只面向本机 HTTP 桥接调用。
+- 支持本机调用和显式配置的局域网调用。
 - 请求和响应均使用 JSON。
-- HTTP 层不处理群聊 ID、用户 ID、权限校验等机器人侧逻辑。
+- HTTP 层只校验访问令牌，不处理群聊 ID、用户 ID 等机器人侧权限。
 - 动作请求不排队。
 - 当前正在执行任意动作时，新动作会立即返回 `Busy`。
 - 当前 UI 有高优先级自动处理规则需要执行时，机器人派发动作会立即返回 `UiAutomationRequired`。
@@ -64,7 +116,7 @@ GET /api/robot-task/operations/last
 
 如果尚未执行过操作，返回 `null`。
 
-## 已注册动作
+## 兼容保留的占位动作
 
 ### 创建多人房间
 

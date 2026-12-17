@@ -76,6 +76,23 @@ internal sealed class GameControlLeaseCoordinator
         }
     }
 
+    internal bool TryJoinRobotTask(out GameControlLease lease)
+    {
+        lock (_syncRoot)
+        {
+            if (_isPoisoned || _ownerKind != GameControlOwnerKind.RobotTask ||
+                _ownerId is null || _ownerId != GameControlLeaseContext.CurrentOwnerId)
+            {
+                lease = GameControlLease.None;
+                return false;
+            }
+
+            _referenceCount++;
+            lease = new GameControlLease(this, GameControlOwnerKind.RobotTask, _ownerId);
+            return true;
+        }
+    }
+
     public GameControlExecutionScope AcquireOrJoinForScriptExecution()
     {
         var ambientOwnerId = GameControlLeaseContext.CurrentOwnerId;

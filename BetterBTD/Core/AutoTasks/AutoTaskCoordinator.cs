@@ -90,12 +90,26 @@ public sealed class AutoTaskCoordinator
         }
     }
 
-    public async Task<AutoTaskExecutionResult> ExecuteAsync(
+    public Task<AutoTaskExecutionResult> ExecuteAsync(
         AutoTaskRequest request,
         AutoTaskExecutionOptions? options = null,
         CancellationToken cancellationToken = default)
+        => ExecuteCoreAsync(request, options, false, cancellationToken);
+
+    internal Task<AutoTaskExecutionResult> ExecuteRobotTaskAsync(
+        AutoTaskRequest request,
+        AutoTaskExecutionOptions options,
+        CancellationToken cancellationToken)
+        => ExecuteCoreAsync(request, options, true, cancellationToken);
+
+    private async Task<AutoTaskExecutionResult> ExecuteCoreAsync(
+        AutoTaskRequest request,
+        AutoTaskExecutionOptions? options,
+        bool joinRobotTask,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
         ChildSessionRuntimeState.EnsurePrimaryCanControl();
 
         var leaseOwnerId = $"auto-task-{Guid.NewGuid():N}";
@@ -111,17 +125,17 @@ public sealed class AutoTaskCoordinator
         using var inputContext = GameInputArbiterContext.Push(
             new InputArbiterContextState(_gameInputArbiter, inputLease));
 
-        if (!_gameControlLeaseCoordinator.TryAcquire(
-                GameControlOwnerKind.AutoTask,
-                leaseOwnerId,
-                out var gameControlLease))
+        var acquired = joinRobotTask
+            ? _gameControlLeaseCoordinator.TryJoinRobotTask(out var gameControlLease)
+            : _gameControlLeaseCoordinator.TryAcquire(GameControlOwnerKind.AutoTask, leaseOwnerId, out gameControlLease);
+        if (!acquired)
         {
             throw new InvalidOperationException(
                 "Another BetterBTD game-control operation is already running or input control is unavailable.");
         }
 
         using var ownedGameControlLease = gameControlLease;
-        using var gameControlContext = GameControlLeaseContext.Push(leaseOwnerId);
+        using var gameControlContext = GameControlLeaseContext.Push(gameControlLease.OwnerId);
 
         CancellationTokenSource linkedCancellationSource;
         lock (_syncRoot)

@@ -25,6 +25,41 @@ public sealed class RobotTaskCoordinator
     private GameUiSnapshot? _lastUiSnapshot;
     private string _listeningUrl = string.Empty;
     private long _operationSequence;
+    private CancellationTokenSource? _operationCancellation;
+    private readonly Queue<RobotActionResponse> _history = new();
+    private Func<string, CancellationToken, Task<AutoTaskRequest>>? _buildAutoTask;
+
+    public async Task<RobotGameStateSnapshot> ObserveAsync(CancellationToken token)
+    {
+        return RobotGameStateSnapshot.From(await CaptureSnapshotAsync(token).ConfigureAwait(false));
+    }
+
+    public object? FindOperation(string id)
+    {
+        lock (_syncRoot)
+        {
+            if (_currentOperation?.OperationId == id)
+                return _currentOperation.Clone();
+
+            return _history.FirstOrDefault(item => item.OperationId == id);
+        }
+    }
+
+    public bool TryCancel(string id)
+    {
+        lock (_syncRoot)
+        {
+            if (_currentOperation?.OperationId != id || _operationCancellation is null)
+                return false;
+
+            _currentOperation.CancellationRequested = true;
+            _currentOperation.LastUpdatedAt = DateTimeOffset.UtcNow;
+            _ = _operationCancellation.CancelAsync();
+        }
+
+        PublishStatusChanged();
+        return true;
+    }
 
     public RobotTaskCoordinator()
         : this(
@@ -81,7 +116,7 @@ public sealed class RobotTaskCoordinator
         }
     }
 
-    public void Start(string listeningUrl)
+    public void Start(string listeningUrl, Func<string, CancellationToken, Task<AutoTaskRequest>>? buildAutoTask = null)
     {
         lock (_syncRoot)
         {
@@ -92,6 +127,9 @@ public sealed class RobotTaskCoordinator
             _listeningUrl = listeningUrl ?? string.Empty;
             _currentOperation = null;
             _lastUiSnapshot = null;
+            _lastResult = null;
+            _history.Clear();
+            _buildAutoTask = buildAutoTask;
         }
 
         PublishStatusChanged();
@@ -117,6 +155,7 @@ public sealed class RobotTaskCoordinator
         {
             _runtimeCancellationSource?.Dispose();
             _runtimeCancellationSource = null;
+            _buildAutoTask = null;
             _runState = RobotTaskRunState.Stopped;
             _listeningUrl = string.Empty;
         }
@@ -127,6 +166,14 @@ public sealed class RobotTaskCoordinator
     public async Task<bool> TryRunUiAutomationAsync(CancellationToken cancellationToken = default)
     {
         var runtimeToken = GetRequiredRuntimeTokenOrDefault(cancellationToken);
+        // Reading the shared observation does not require input ownership. Keep status fresh
+        // during long actions and avoid rejecting a command just because polling is in progress.
+        if (_uiAutomationRules.Count == 0 && IsRuntimeActive())
+        {
+            await CaptureSnapshotAsync(runtimeToken).ConfigureAwait(false);
+            return false;
+        }
+
         if (!await _operationGate.WaitAsync(0, runtimeToken).ConfigureAwait(false))
         {
             return false;
@@ -156,7 +203,7 @@ public sealed class RobotTaskCoordinator
             SetCurrentOperation(RobotTaskRunState.BusyWithUiAutomation, operation);
 
             var context = CreateActionContext(operationId, snapshot);
-            var progress = new Progress<RobotActionProgress>(UpdateProgress);
+            var progress = new OperationProgress(this);
             RobotActionResult result;
             try
             {
@@ -183,7 +230,8 @@ public sealed class RobotTaskCoordinator
     public async Task<RobotActionResponse> ExecuteActionAsync(
         string actionKey,
         RobotActionRequest request,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        Action<RobotOperationSnapshot>? onStarted = null)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -252,23 +300,26 @@ public sealed class RobotTaskCoordinator
                     precheck.Data);
             }
 
-            SetCurrentOperation(
-                RobotTaskRunState.BusyWithRobotAction,
-                CreateOperationSnapshot(operationId, action.Key, precheck.Message, snapshot));
+            using var operationCancellation = CancellationTokenSource.CreateLinkedTokenSource(runtimeToken, cancellationToken);
+            var operation = CreateOperationSnapshot(operationId, action.Key, precheck.Message, snapshot);
+            var initial = operation.Clone();
+            SetCurrentOperation(RobotTaskRunState.BusyWithRobotAction, operation, operationCancellation);
+            onStarted?.Invoke(initial);
 
             var timeoutMs = Math.Max(1000, action.Metadata.TimeoutMs);
-            using var timeoutCancellationSource = CancellationTokenSource.CreateLinkedTokenSource(runtimeToken);
+            using var timeoutCancellationSource = CancellationTokenSource.CreateLinkedTokenSource(operationCancellation.Token);
             timeoutCancellationSource.CancelAfter(timeoutMs);
 
-            var progress = new Progress<RobotActionProgress>(UpdateProgress);
+            var progress = new OperationProgress(this);
             RobotActionResult result;
             try
             {
                 result = await action
                     .ExecuteAsync(context, request, progress, timeoutCancellationSource.Token)
                     .ConfigureAwait(false);
+                timeoutCancellationSource.Token.ThrowIfCancellationRequested();
             }
-            catch (OperationCanceledException) when (!runtimeToken.IsCancellationRequested)
+            catch (OperationCanceledException) when (!operationCancellation.IsCancellationRequested && timeoutCancellationSource.IsCancellationRequested)
             {
                 result = new RobotActionResult
                 {
@@ -283,6 +334,7 @@ public sealed class RobotTaskCoordinator
                 {
                     Status = RobotActionExecutionStatus.Cancelled,
                     Code = RobotActionErrorCodes.Cancelled,
+                    Data = GetStatusSnapshot().CurrentOperation?.Data ?? new Dictionary<string, object?>(),
                     Message = $"Action '{action.Key}' was cancelled."
                 };
             }
@@ -291,7 +343,7 @@ public sealed class RobotTaskCoordinator
                 result = RobotActionResult.Failed(RobotActionErrorCodes.Failed, ex.Message);
             }
 
-            return CompleteCurrentOperation(action.Key, operationId, request.RequestId, accepted: true, result, snapshot);
+            return CompleteCurrentOperation(action.Key, operationId, request.RequestId, accepted: true, result, context.ObservedSnapshot ?? GetLastUiSnapshot() ?? snapshot);
         }
         finally
         {
@@ -305,6 +357,8 @@ public sealed class RobotTaskCoordinator
         lock (_syncRoot)
         {
             _lastUiSnapshot = snapshot;
+            if (_currentOperation is not null)
+                _currentOperation.GameState = RobotGameStateSnapshot.From(snapshot);
         }
 
         PublishStatusChanged();
@@ -325,6 +379,7 @@ public sealed class RobotTaskCoordinator
             GameUiState = _gameUiStateService,
             GameCapture = _gameCaptureService,
             InputSimulation = _inputSimulationService,
+            BuildAutoTask = _buildAutoTask,
             CoordinateTransform = _coordinateTransformService
         };
     }
@@ -364,15 +419,22 @@ public sealed class RobotTaskCoordinator
         }
     }
 
-    private void SetCurrentOperation(RobotTaskRunState runState, RobotOperationSnapshot operation)
+    private void SetCurrentOperation(RobotTaskRunState runState, RobotOperationSnapshot operation,
+        CancellationTokenSource? cancellation = null)
     {
         lock (_syncRoot)
         {
             _runState = runState;
             _currentOperation = operation;
+            _operationCancellation = cancellation;
         }
 
         PublishStatusChanged();
+    }
+
+    private sealed class OperationProgress(RobotTaskCoordinator coordinator) : IProgress<RobotActionProgress>
+    {
+        public void Report(RobotActionProgress value) => coordinator.UpdateProgress(value);
     }
 
     private void UpdateProgress(RobotActionProgress progress)
@@ -385,6 +447,7 @@ public sealed class RobotTaskCoordinator
                 return;
             }
 
+            _currentOperation.Data = progress.Data;
             _currentOperation.Status = progress.Status;
             _currentOperation.Message = progress.Message;
             _currentOperation.ProgressPercent = progress.ProgressPercent;
@@ -426,6 +489,13 @@ public sealed class RobotTaskCoordinator
                 _currentOperation.ProgressPercent ??= 100d;
                 _currentOperation.LastUpdatedAt = DateTimeOffset.UtcNow;
             }
+
+            _operationCancellation = null;
+            if (_lastUiSnapshot is null || snapshot.CapturedAt >= _lastUiSnapshot.CapturedAt)
+                _lastUiSnapshot = snapshot;
+            _history.Enqueue(response);
+            if (_history.Count > 32)
+                _history.Dequeue();
 
             _lastResult = response;
             _currentOperation = null;

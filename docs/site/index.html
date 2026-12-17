@@ -234,8 +234,8 @@
   <p>当前版本尚未开放奥德赛的自动导航。</p>
 </section>
 <section id="robot-control">
-  <h2>机器人控制：给本机桥接工具的高级入口</h2>
-  <p>这不是普通刷关配置。启动任务后才监听本地 HTTP 地址，默认为 <code>http://127.0.0.1:18766/</code>，供桥接程序查询状态、调用已注册动作。已有动作执行时返回忙碌，不会排队；部分动作仍会返回 <code>NotImplemented</code>。</p>
+  <h2>机器人控制与局域网测试</h2>
+  <p>启动任务后才监听 HTTP 地址，默认为 <code>http://127.0.0.1:18766/</code>，可查询游戏页面、点击控件、运行自动任务或对局脚本，并按操作 ID 查询进度或中断。局域网访问需在启动程序前设置 <code>BETTERBTD_ROBOT_TOKEN</code> 并填写被控电脑的 IPv4 地址。仅限可信网络。</p>
   <p>需要接入时阅读<a href="https://github.com/ZiyaoZh/BetterBTD/blob/main/docs/developer/robot-control-http-api.md">机器人控制 HTTP 协议</a>。普通玩家可跳过，不需要为运行脚本开启服务。</p>
 </section>
 <section id="tools">

@@ -416,12 +416,14 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         {
             var options = new RobotTaskRuntimeOptions
             {
+                BuildAutoTask = BuildRobotAutoTaskAsync,
                 ListenUrl = string.IsNullOrWhiteSpace(task.RobotControlListenUrl)
                     ? RobotTaskConstants.DefaultListenUrl
                     : task.RobotControlListenUrl.Trim(),
                 UiAutomationPollIntervalMs = Math.Max(100, task.OperationIntervalMs)
             };
 
+            EnsureCaptureServiceRunning();
             await _robotTaskRuntime.StartAsync(options).ConfigureAwait(false);
             RunOnUiThread(() => SetRunningTask(task.Key));
         }
@@ -430,6 +432,31 @@ public sealed class AutoTasksPageViewModel : ObservableObject
             ShowExceptionDialog("Tasks.Dialog.StartFailed.Title", ex, "Error.AutoTask.StartFailed.Message", "Error.AutoTask.StartFailed.Guidance", task);
             RunOnUiThread(ClearRunningTask);
         }
+    }
+
+    private async Task<AutoTaskRequest> BuildRobotAutoTaskAsync(string taskKey, CancellationToken cancellationToken)
+    {
+        var dispatcher = Application.Current?.Dispatcher
+            ?? throw new InvalidOperationException("The application dispatcher is unavailable.");
+        var request = await dispatcher.InvokeAsync(() =>
+        {
+            var task = Tasks.Single(item => item.Key == taskKey);
+            if (IsRobotControlTask(task) || IsVisionUnavailable(task.Key))
+            {
+                throw new InvalidOperationException("This task is unavailable for robot control.");
+            }
+
+            return BuildRequest(task);
+        }, System.Windows.Threading.DispatcherPriority.Normal, cancellationToken);
+        var issues = await _autoTaskDependencyPreflightService
+            .ValidateKeyBindingsAsync(request, _configurationService.Current.KeyBindings, cancellationToken)
+            .ConfigureAwait(false);
+        if (issues.Count > 0)
+        {
+            throw new InvalidOperationException($"Key binding preflight failed for '{taskKey}' ({issues.Count} issues).");
+        }
+
+        return request;
     }
 
     private async Task StopRobotTaskAsync()

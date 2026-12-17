@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -26,6 +27,8 @@ public sealed class RobotTaskHttpServer
     private HttpListener? _listener;
     private CancellationTokenSource? _cancellationSource;
     private Task? _listenTask;
+    private readonly string? _token;
+    private byte[]? _authorization;
     private string _listenUrl = string.Empty;
 
     public RobotTaskHttpServer()
@@ -34,7 +37,13 @@ public sealed class RobotTaskHttpServer
     }
 
     internal RobotTaskHttpServer(RobotTaskCoordinator coordinator)
+        : this(coordinator, Environment.GetEnvironmentVariable("BETTERBTD_ROBOT_TOKEN"))
     {
+    }
+
+    internal RobotTaskHttpServer(RobotTaskCoordinator coordinator, string? token)
+    {
+        _token = token;
         _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
     }
 
@@ -64,6 +73,7 @@ public sealed class RobotTaskHttpServer
     {
         cancellationToken.ThrowIfCancellationRequested();
         var normalizedListenUrl = NormalizeListenUrl(listenUrl);
+        var authorization = GetAuthorization(new Uri(normalizedListenUrl), _token);
 
         lock (_syncRoot)
         {
@@ -87,10 +97,11 @@ public sealed class RobotTaskHttpServer
                 throw;
             }
 
+            _authorization = authorization;
             _listener = listener;
             _listenUrl = normalizedListenUrl;
             _cancellationSource = cancellationSource;
-            _listenTask = Task.Run(() => ListenLoopAsync(listener, _cancellationSource.Token), CancellationToken.None);
+            _listenTask = Task.Run(() => ListenLoopAsync(listener, cancellationSource.Token), CancellationToken.None);
         }
 
         return Task.CompletedTask;
@@ -169,7 +180,7 @@ public sealed class RobotTaskHttpServer
                 break;
             }
 
-            var requestTask = HandleContextAsync(context, cancellationToken);
+            var requestTask = Task.Run(() => HandleContextAsync(context, cancellationToken), CancellationToken.None);
             lock (_syncRoot)
             {
                 _requestTasks.Add(requestTask);
@@ -211,6 +222,12 @@ public sealed class RobotTaskHttpServer
         {
             await DispatchAsync(context, cancellationToken).ConfigureAwait(false);
         }
+        catch (JsonException)
+        {
+            await WriteJsonAsync(context, HttpStatusCode.BadRequest,
+                new { code = RobotActionErrorCodes.InvalidParameter, message = "Invalid JSON payload." },
+                cancellationToken).ConfigureAwait(false);
+        }
         catch (Exception ex)
         {
             await WriteJsonAsync(
@@ -242,10 +259,53 @@ public sealed class RobotTaskHttpServer
     private async Task DispatchAsync(HttpListenerContext context, CancellationToken cancellationToken)
     {
         var request = context.Request;
+        context.Response.Headers["Cache-Control"] = "no-store";
+        if (request.Headers["Origin"] is not null ||
+            (_authorization is null
+                ? request.RemoteEndPoint is not { } remote || !IPAddress.IsLoopback(remote.Address)
+                : !CryptographicOperations.FixedTimeEquals(_authorization,
+                    Encoding.UTF8.GetBytes(request.Headers["Authorization"] ?? string.Empty))))
+        {
+            await WriteJsonAsync(context, HttpStatusCode.Unauthorized, new { code = "Unauthorized" }, cancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
+
         var pathSegments = request.Url?.AbsolutePath
             .Trim('/')
             .Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             ?? [];
+
+        if (request.HttpMethod == "GET" && IsPath(pathSegments, "api", "robot-task", "game"))
+        {
+            var state = await _coordinator.ObserveAsync(cancellationToken).ConfigureAwait(false);
+            await WriteJsonAsync(context, HttpStatusCode.OK, state, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (request.HttpMethod == "GET" && IsPath(pathSegments, "api", "robot-task", "scripts"))
+        {
+            await WriteJsonAsync(context, HttpStatusCode.OK,
+                new { scripts = RobotScriptAction.GetScripts() }, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (request.HttpMethod == "GET" && IsPath(pathSegments, "api", "robot-task", "tasks"))
+        {
+            await WriteJsonAsync(context, HttpStatusCode.OK,
+                new { tasks = RobotAutoTaskAction.GetTasks() }, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (request.HttpMethod == "POST" && pathSegments.Length == 5 &&
+            IsPathPrefix(pathSegments, "api", "robot-task", "operations") && pathSegments[4] == "cancel")
+        {
+            var cancelled = _coordinator.TryCancel(pathSegments[3]);
+            await WriteJsonAsync(context, cancelled ? HttpStatusCode.Accepted : HttpStatusCode.Conflict,
+                new { operationId = pathSegments[3], cancellationRequested = cancelled }, cancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
 
         if (request.HttpMethod.Equals("GET", StringComparison.OrdinalIgnoreCase) &&
             IsPath(pathSegments, "api", "robot-task", "status"))
@@ -294,14 +354,30 @@ public sealed class RobotTaskHttpServer
             return;
         }
 
+        if (request.HttpMethod == "GET" && pathSegments.Length == 4 &&
+            IsPathPrefix(pathSegments, "api", "robot-task", "operations"))
+        {
+            var operation = _coordinator.FindOperation(pathSegments[3]);
+            await WriteJsonAsync(context, operation is null ? HttpStatusCode.NotFound : HttpStatusCode.OK,
+                operation, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         if (request.HttpMethod.Equals("POST", StringComparison.OrdinalIgnoreCase) &&
             pathSegments.Length == 5 &&
             IsPathPrefix(pathSegments, "api", "robot-task", "actions") &&
-            string.Equals(pathSegments[4], "execute", StringComparison.OrdinalIgnoreCase))
+            (string.Equals(pathSegments[4], "execute", StringComparison.OrdinalIgnoreCase) ||
+             string.Equals(pathSegments[4], "start", StringComparison.OrdinalIgnoreCase)))
         {
             var actionKey = WebUtility.UrlDecode(pathSegments[3]);
             var actionRequest = await ReadActionRequestAsync(context, actionKey, cancellationToken)
                 .ConfigureAwait(false);
+            if (pathSegments[4].Equals("start", StringComparison.OrdinalIgnoreCase))
+            {
+                await StartActionAsync(context, actionRequest, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+
             var response = await _coordinator
                 .ExecuteActionAsync(actionKey, actionRequest, cancellationToken)
                 .ConfigureAwait(false);
@@ -321,6 +397,32 @@ public sealed class RobotTaskHttpServer
                 },
                 cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    private async Task StartActionAsync(HttpListenerContext context, RobotActionRequest request, CancellationToken token)
+    {
+        var started = new TaskCompletionSource<RobotOperationSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var execution = Task.Run(() => _coordinator.ExecuteActionAsync(request.Action, request, token,
+            operation => started.TrySetResult(operation)), CancellationToken.None);
+        await Task.WhenAny(started.Task, execution).ConfigureAwait(false);
+        if (!started.Task.IsCompletedSuccessfully)
+        {
+            var rejected = await execution.ConfigureAwait(false);
+            await WriteJsonAsync(context, ResolveStatusCode(rejected), rejected, token).ConfigureAwait(false);
+            return;
+        }
+
+        // Finish the HTTP response now, but keep the action in the shutdown drain even if the client disconnects.
+        try
+        {
+            await WriteJsonAsync(context, HttpStatusCode.Accepted, await started.Task.ConfigureAwait(false), token)
+                .ConfigureAwait(false);
+            context.Response.Close();
+        }
+        finally
+        {
+            await execution.ConfigureAwait(false);
+        }
     }
 
     private static async Task<RobotActionRequest> ReadActionRequestAsync(
@@ -414,6 +516,17 @@ public sealed class RobotTaskHttpServer
         return true;
     }
 
+    internal static byte[]? GetAuthorization(Uri address, string? token)
+    {
+        if (string.IsNullOrEmpty(token) && address.IsLoopback)
+            return null;
+
+        if (token is null || token.Length < 32 || token.Any(c => c < 33 || c > 126))
+            throw new InvalidOperationException("Set BETTERBTD_ROBOT_TOKEN to at least 32 printable ASCII characters without spaces.");
+
+        return Encoding.UTF8.GetBytes($"Bearer {token}");
+    }
+
     private static string NormalizeListenUrl(string listenUrl)
     {
         var normalized = string.IsNullOrWhiteSpace(listenUrl)
@@ -421,9 +534,11 @@ public sealed class RobotTaskHttpServer
             : listenUrl.Trim();
 
         if (!Uri.TryCreate(normalized, UriKind.Absolute, out var uri) ||
-            uri.Scheme != Uri.UriSchemeHttp)
+            uri.Scheme != Uri.UriSchemeHttp || uri.PathAndQuery != "/" ||
+            uri.Fragment.Length != 0 || uri.UserInfo.Length != 0 ||
+            (!uri.IsLoopback && uri.HostNameType != UriHostNameType.IPv4))
         {
-            throw new InvalidOperationException($"Robot task listen URL '{listenUrl}' is invalid. Use an HTTP URL.");
+            throw new InvalidOperationException($"Robot task listen URL '{listenUrl}' is invalid. Use an HTTP root URL with localhost or an IPv4 address.");
         }
 
         return normalized.EndsWith("/", StringComparison.Ordinal) ? normalized : $"{normalized}/";

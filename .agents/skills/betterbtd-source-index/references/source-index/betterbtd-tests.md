@@ -18,7 +18,7 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | `BetterBTD.Tests/AutoTasks` | 18 |
 | `BetterBTD.Tests/Core/Simulator` | 1 |
 | `BetterBTD.Tests/GameControl` | 2 |
-| `BetterBTD.Tests/RobotControl` | 2 |
+| `BetterBTD.Tests/RobotControl` | 5 |
 | `BetterBTD.Tests/ScriptExecution` | 10 |
 | `BetterBTD.Tests/ScriptExecution/Handlers` | 9 |
 | `BetterBTD.Tests/Services` | 26 |
@@ -81,6 +81,9 @@ Paths are relative to the repository root. Open the linked file and verify curre
 
 | File | Description |
 | --- | --- |
+| [RobotAutoTaskActionTests.cs](../../../../../BetterBTD.Tests/RobotControl/RobotAutoTaskActionTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RobotAutoTaskActionTests |
+| [RobotClickControlTests.cs](../../../../../BetterBTD.Tests/RobotControl/RobotClickControlTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RobotClickControlTests, Frames |
+| [RobotScriptActionTests.cs](../../../../../BetterBTD.Tests/RobotControl/RobotScriptActionTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RobotScriptActionTests, TemporaryLibrary |
 | [RobotTaskCoordinatorTests.cs](../../../../../BetterBTD.Tests/RobotControl/RobotTaskCoordinatorTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RobotTaskCoordinatorTests, StaticGameUiStateService, TestRobotAction, BlockingRobotAction, MatchingUiAutomationRule |
 | [RobotTaskRuntimeTests.cs](../../../../../BetterBTD.Tests/RobotControl/RobotTaskRuntimeTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RobotTaskRuntimeTests, StaticGameUiStateService, DelayedCancellationRobotAction |
 

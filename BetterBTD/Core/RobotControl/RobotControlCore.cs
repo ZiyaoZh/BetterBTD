@@ -14,6 +14,8 @@ public static class RobotTaskConstants
 
 public sealed class RobotTaskRuntimeOptions
 {
+    internal Func<string, CancellationToken, Task<AutoTaskRequest>>? BuildAutoTask { get; init; }
+
     public string ListenUrl { get; init; } = RobotTaskConstants.DefaultListenUrl;
 
     public int UiAutomationPollIntervalMs { get; init; } = 300;
@@ -21,9 +23,13 @@ public sealed class RobotTaskRuntimeOptions
 
 public sealed class RobotActionContext
 {
+    internal Func<string, CancellationToken, Task<AutoTaskRequest>>? BuildAutoTask { get; init; }
+
     public required string OperationId { get; init; }
 
     public required GameUiSnapshot CurrentSnapshot { get; init; }
+
+    public GameUiSnapshot? ObservedSnapshot { get; set; }
 
     public required IGameUiStateService GameUiState { get; init; }
 
@@ -129,6 +135,7 @@ public sealed class RobotUiAutomationRuleRegistry
 
 public static class RobotGameActionCatalog
 {
+    public const string ClickControl = "click_control";
     public const string CreateMultiplayerRoom = "create_multiplayer_room";
     public const string JoinMultiplayerRoom = "join_multiplayer_room";
     public const string SelectHero = "select_hero";
@@ -141,8 +148,12 @@ public static class RobotGameActionCatalog
     {
         return
         [
+            new RobotClickControlAction(),
+            new RobotScriptAction(),
+            new BetterBTD.Services.Tasks.RobotControl.RobotAutoTaskAction(),
             new PlaceholderRobotGameAction(new RobotActionMetadata
             {
+                IsImplemented = false,
                 Key = CreateMultiplayerRoom,
                 DisplayName = "Create multiplayer room",
                 Description = "Create a multiplayer room and return the room code.",
@@ -156,6 +167,7 @@ public static class RobotGameActionCatalog
             }),
             new PlaceholderRobotGameAction(new RobotActionMetadata
             {
+                IsImplemented = false,
                 Key = JoinMultiplayerRoom,
                 DisplayName = "Join multiplayer room",
                 Description = "Join an existing multiplayer room by room code.",
@@ -167,6 +179,7 @@ public static class RobotGameActionCatalog
             }),
             new PlaceholderRobotGameAction(new RobotActionMetadata
             {
+                IsImplemented = false,
                 Key = SelectHero,
                 DisplayName = "Select hero",
                 Description = "Select the specified hero.",
@@ -178,6 +191,7 @@ public static class RobotGameActionCatalog
             }),
             new PlaceholderRobotGameAction(new RobotActionMetadata
             {
+                IsImplemented = false,
                 Key = StartChallenge,
                 DisplayName = "Start challenge",
                 Description = "Start the current challenge.",
@@ -185,6 +199,7 @@ public static class RobotGameActionCatalog
             }),
             new PlaceholderRobotGameAction(new RobotActionMetadata
             {
+                IsImplemented = false,
                 Key = SendMoney,
                 DisplayName = "Send money",
                 Description = "Send money to the specified player.",
@@ -196,6 +211,7 @@ public static class RobotGameActionCatalog
             }),
             new PlaceholderRobotGameAction(new RobotActionMetadata
             {
+                IsImplemented = false,
                 Key = DisableAutoStart,
                 DisplayName = "Disable auto start",
                 Description = "Disable automatic round start.",
@@ -203,6 +219,7 @@ public static class RobotGameActionCatalog
             }),
             new PlaceholderRobotGameAction(new RobotActionMetadata
             {
+                IsImplemented = false,
                 Key = StartNextRound,
                 DisplayName = "Start next round",
                 Description = "Start the next round.",

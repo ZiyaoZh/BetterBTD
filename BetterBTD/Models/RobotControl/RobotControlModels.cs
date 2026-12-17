@@ -60,6 +60,8 @@ public sealed class RobotActionParameterDescriptor
 
 public sealed class RobotActionMetadata
 {
+    public bool IsImplemented { get; init; } = true;
+
     public required string Key { get; init; }
 
     public required string DisplayName { get; init; }
@@ -161,6 +163,8 @@ public sealed class RobotActionResult
 
 public sealed class RobotActionProgress
 {
+    public IReadOnlyDictionary<string, object?> Data { get; set; } = new Dictionary<string, object?>();
+
     public string OperationId { get; init; } = string.Empty;
 
     public string Action { get; init; } = string.Empty;
@@ -174,8 +178,26 @@ public sealed class RobotActionProgress
     public DateTimeOffset Timestamp { get; init; } = DateTimeOffset.UtcNow;
 }
 
+public sealed record RobotControlSnapshot(
+    string Id, string? InstanceId, System.Drawing.Rectangle Bounds,
+    string Availability, bool CanClick, System.Text.Json.JsonElement? Value)
+{
+    internal static RobotControlSnapshot From(Btd6.AutoVision.VisionControl control)
+    {
+        var bounds = control.Bounds;
+        var clickable = control.CanClick && control.Availability != "locked" &&
+            bounds.Width > 0 && bounds.Height > 0 &&
+            bounds.X + bounds.Width / 2d is >= 0 and < 1920 &&
+            bounds.Y + bounds.Height / 2d is >= 0 and < 1080;
+        return new(control.Id, control.InstanceId, bounds, control.Availability, clickable,
+            control.Value.ValueKind == System.Text.Json.JsonValueKind.Undefined ? null : control.Value);
+    }
+}
+
 public sealed class RobotGameStateSnapshot
 {
+    public IReadOnlyList<RobotControlSnapshot> Controls { get; init; } = [];
+
     public DateTimeOffset CapturedAt { get; init; } = DateTimeOffset.UtcNow;
 
     public long? SourceFrameSequence { get; init; }
@@ -211,6 +233,9 @@ public sealed class RobotGameStateSnapshot
             VisionStatus = snapshot.Vision?.Status,
             PageId = snapshot.Vision?.PageId,
             PopupId = snapshot.Vision?.PopupId,
+            Controls = snapshot.Vision is { Status: "recognized" } vision
+                ? vision.Controls.Select(RobotControlSnapshot.From).ToArray()
+                : [],
             UiState = snapshot.State,
             Confidence = snapshot.State == GameUiStateId.Unknown ? 0d : 1d,
             Summary = snapshot.Summary
@@ -220,6 +245,10 @@ public sealed class RobotGameStateSnapshot
 
 public sealed class RobotOperationSnapshot
 {
+    public IReadOnlyDictionary<string, object?> Data { get; set; } = new Dictionary<string, object?>();
+
+    public bool CancellationRequested { get; set; }
+
     public string OperationId { get; set; } = string.Empty;
 
     public string Action { get; set; } = string.Empty;
@@ -242,6 +271,8 @@ public sealed class RobotOperationSnapshot
     {
         return new RobotOperationSnapshot
         {
+            Data = Data,
+            CancellationRequested = CancellationRequested,
             OperationId = OperationId,
             Action = Action,
             Status = Status,

@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using System.Net.Sockets;
 using System.Text;
 using BetterBTD.Core.AutoTasks.Runtime;
@@ -14,6 +15,64 @@ namespace BetterBTD.Tests.RobotControl;
 
 public sealed class RobotTaskRuntimeTests
 {
+    [Theory]
+    [InlineData(null)]
+    [InlineData("short")]
+    public void LanRequiresToken(string? token)
+    {
+        Assert.Throws<InvalidOperationException>(() =>
+            RobotTaskHttpServer.GetAuthorization(new Uri("http://192.168.1.3:18766/"), token));
+    }
+
+    [Fact]
+    public async Task AuthenticatedStartAndCancel_TracksUntilCleanupWithoutStoppingListener()
+    {
+        var action = new DelayedCancellationRobotAction();
+        var coordinator = new RobotTaskCoordinator(new RobotActionRegistry([action]), [],
+            new StaticGameUiStateService(), GameCaptureService.Instance,
+            ScriptInputSimulationService.Instance, CoordinateTransformService.Instance);
+        var token = Guid.NewGuid().ToString("N");
+        var runtime = new RobotTaskRuntime(coordinator, new RobotTaskHttpServer(coordinator, token),
+            new GameControlLeaseCoordinator(), () => { });
+        var url = $"http://127.0.0.1:{ReservePort()}/";
+        await runtime.StartAsync(new RobotTaskRuntimeOptions { ListenUrl = url });
+        try
+        {
+            using var client = new HttpClient { BaseAddress = new Uri(url + "api/robot-task/"), Timeout = TimeSpan.FromSeconds(5) };
+            const string start = "actions/blocking-runtime/start";
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("status")).StatusCode);
+            client.DefaultRequestHeaders.Authorization = new("Bearer", new string('a', 32));
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync(start, null)).StatusCode);
+            client.DefaultRequestHeaders.Authorization = new("Bearer", token);
+            Assert.Contains("InLevel", await client.GetStringAsync("game"));
+            Assert.Contains("loopstage", await client.GetStringAsync("tasks"));
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(start, new StringContent("{"))).StatusCode);
+            using var response = await client.PostAsync(start, null);
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+            using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            var path = "operations/" + json.RootElement.GetProperty("operationId").GetString();
+            await action.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Contains("Running", await client.GetStringAsync(path));
+            Assert.True(action.HasRobotOwner);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync("operations/stale/cancel", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsync(path + "/cancel", null)).StatusCode);
+            await action.CancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.True(runtime.CurrentStatus.CurrentOperation?.CancellationRequested);
+            Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(start, null)).StatusCode);
+            action.AllowExit();
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+            while (runtime.CurrentStatus.CurrentOperation is not null)
+                await Task.Delay(10, deadline.Token);
+            Assert.Contains("Cancelled", await client.GetStringAsync(path));
+            Assert.Equal(RobotTaskRunState.Listening, runtime.CurrentStatus.RunState);
+        }
+        finally
+        {
+            action.AllowExit();
+            await runtime.StopAsync();
+        }
+    }
+
     [Fact]
     public async Task CallerCancellationAfterStart_DoesNotHalfStopRuntime()
     {
@@ -28,7 +87,7 @@ public sealed class RobotTaskRuntimeTests
         var listenUrl = $"http://127.0.0.1:{ReservePort()}/";
         var runtime = new RobotTaskRuntime(
             coordinator,
-            new RobotTaskHttpServer(coordinator),
+            new RobotTaskHttpServer(coordinator, null),
             leaseCoordinator,
             () => { });
         using var cancellationSource = new CancellationTokenSource();
@@ -76,7 +135,7 @@ public sealed class RobotTaskRuntimeTests
         var leaseCoordinator = new GameControlLeaseCoordinator();
         var runtime = new RobotTaskRuntime(
             coordinator,
-            new RobotTaskHttpServer(coordinator),
+            new RobotTaskHttpServer(coordinator, null),
             leaseCoordinator,
             () => { });
         using var cancellationSource = new CancellationTokenSource();
@@ -108,7 +167,7 @@ public sealed class RobotTaskRuntimeTests
         var leaseCoordinator = new GameControlLeaseCoordinator();
         var runtime = new RobotTaskRuntime(
             coordinator,
-            new RobotTaskHttpServer(coordinator),
+            new RobotTaskHttpServer(coordinator, null),
             leaseCoordinator,
             () => throw new InvalidOperationException("release failed"));
 
@@ -140,7 +199,7 @@ public sealed class RobotTaskRuntimeTests
         var releaseAllKeysCallCount = 0;
         var runtime = new RobotTaskRuntime(
             coordinator,
-            new RobotTaskHttpServer(coordinator),
+            new RobotTaskHttpServer(coordinator, null),
             leaseCoordinator,
             () => Interlocked.Increment(ref releaseAllKeysCallCount));
         var listenUrl = $"http://127.0.0.1:{ReservePort()}/";
@@ -243,6 +302,8 @@ public sealed class RobotTaskRuntimeTests
             TimeoutMs = 10000
         };
 
+        public bool HasRobotOwner { get; private set; }
+
         public TaskCompletionSource Started { get; } = new(
             TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -263,6 +324,7 @@ public sealed class RobotTaskRuntimeTests
             IProgress<RobotActionProgress> progress,
             CancellationToken cancellationToken = default)
         {
+            HasRobotOwner = GameControlLeaseContext.CurrentOwnerId is not null;
             Started.TrySetResult();
             try
             {
