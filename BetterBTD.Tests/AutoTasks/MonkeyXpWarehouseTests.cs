@@ -54,6 +54,45 @@ public sealed class MonkeyXpWarehouseTests
     }
 
     [Fact]
+    public async Task OfferDuringInventoryVisitClosesOnceAndRequiresFreshInventory()
+    {
+        using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Vision", "Fixtures", "dlc-offer-zh.jpg"));
+        var reader = new VisionReader();
+        reader.Observe(image, 0);
+        var offer = reader.Observe(image, 120);
+        Assert.Equal("dlc_offer", offer.PopupId);
+        Assert.Equal(UpgradeAction.Wait, Decide(offer));
+        var inventory = new VisionSnapshot("recognized", "monkey_inventory", null, []);
+        var clicks = new List<VisionControl>();
+        int frame = 0;
+        Task<GameUiSnapshot> Capture(CancellationToken token)
+        {
+            var vision = ++frame switch
+            {
+                1 => offer with { Status = "transitioning" },
+                2 => offer with { Controls = [] },
+                3 or 4 => offer,
+                _ => inventory
+            };
+            var at = frame is 4 or 5 ? DateTimeOffset.MinValue : DateTimeOffset.UtcNow;
+            return Task.FromResult(GameUiStateService.Observe(vision, frame, at));
+        }
+
+        var result = await ReadAsync(v => v.PageId == "monkey_inventory", Capture, (button, _) =>
+        {
+            Assert.Equal(3, frame);
+            clicks.Add(button);
+            return Task.CompletedTask;
+        }, CancellationToken.None);
+
+        Assert.Same(inventory, result);
+        Assert.Equal(6, frame);
+        var close = Assert.Single(clicks);
+        Assert.Equal("dismiss", close.Id);
+        Assert.True(close.Bounds.Contains(230, 176));
+    }
+
+    [Fact]
     public void MissingButtonDoesNotMeanComplete()
     {
         Assert.Equal(UpgradeAction.Wait, Decide(new("recognized", "monkey_upgrades", null, [])));

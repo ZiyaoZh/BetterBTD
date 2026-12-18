@@ -10,6 +10,7 @@ internal static class GamePopups
     public static GamePopup Overwrite { get; } = Confirmation("overwrite_save", "确认覆盖");
     public static GamePopup Restart { get; } = Confirmation("restart", "重新开始");
     public static GamePopup RetryRace { get; } = Confirmation("race_retry_confirm", "OK");
+    public static GamePopup DlcOffer { get; } = Notice("dlc_offer", "关闭特卖");
     public static GamePopup RaceResults { get; } = Notice("race_results", "OK");
     public static GamePopup BossRushResults { get; } = Notice("boss_rush_results", "宣称");
     public static GamePopup BossResults { get; } = Notice("boss_results", "宣称");

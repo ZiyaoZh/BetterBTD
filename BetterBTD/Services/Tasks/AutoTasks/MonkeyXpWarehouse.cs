@@ -14,8 +14,8 @@ internal static class MonkeyXpWarehouse
         for (int attempt = 0; attempt < 3; attempt++)
         {
             await ClickAsync(322, 954, cancellationToken);
-            var snapshot = await GameUiStateService.Instance.CaptureSnapshotAsync(cancellationToken);
-            if (snapshot.State != GameUiStateId.MainMenu || snapshot.Vision?.PopupId is not null) break;
+            var page = await ReadAsync(v => IsInventory(v) || IsHome(v), cancellationToken);
+            if (IsInventory(page)) break;
         }
         var locked = new List<string>();
         var ids = MonkeyXpCatalog.Ids.OrderByDescending(id => id == previousId);
@@ -126,17 +126,36 @@ internal static class MonkeyXpWarehouse
 
     private static InvalidOperationException Unknown() => new(LocalizationService.Instance.T("Tasks.MonkeyXp.Unknown"));
 
-    private static async Task<VisionSnapshot> ReadAsync(Func<VisionSnapshot, bool> expected, CancellationToken token)
+    private static Task<VisionSnapshot> ReadAsync(Func<VisionSnapshot, bool> expected, CancellationToken token) =>
+        ReadAsync(expected, GameUiStateService.Instance.CaptureSnapshotAsync, ClickAsync, token);
+
+    internal static async Task<VisionSnapshot> ReadAsync(Func<VisionSnapshot, bool> expected,
+        Func<CancellationToken, Task<GameUiSnapshot>> capture, Func<VisionControl, CancellationToken, Task> click,
+        CancellationToken token, string errorKey = "Tasks.MonkeyXp.Unknown")
     {
+        // The warehouse visit runs inside one strategy decision, outside the runner's popup loop.
         var after = DateTimeOffset.UtcNow;
+        int dismissals = 0;
         for (int attempt = 0; attempt < 32; attempt++)
         {
             await Task.Delay(120, token);
-            var snapshot = await GameUiStateService.Instance.CaptureSnapshotAsync(token);
-            if (snapshot.CapturedAt > after && snapshot.Vision is { Status: "recognized" } vision && expected(vision))
-                return vision;
+            var snapshot = await capture(token);
+            if (snapshot.CapturedAt <= after || snapshot.Vision is not { Status: "recognized" } vision)
+                continue;
+            if (vision.PopupId == "dlc_offer")
+            {
+                if (vision.Controls is [{ Id: "dismiss", CanClick: true, Bounds: { Width: > 0, Height: > 0 } } close])
+                {
+                    if (++dismissals > 3) throw Unknown();
+                    await click(close, token);
+                    after = DateTimeOffset.UtcNow;
+                    attempt = -1;
+                }
+                continue;
+            }
+            if (expected(vision)) return vision;
         }
-        throw Unknown();
+        throw new InvalidOperationException(LocalizationService.Instance.T(errorKey));
     }
 
     private static Task ClickAsync(VisionControl control, CancellationToken token) =>
@@ -173,14 +192,8 @@ internal static class MonkeyXpWarehouse
         await WaitHomeAsync(token);
     }
 
-    private static async Task WaitHomeAsync(CancellationToken token)
-    {
-        for (int i = 0; i < 30; i++)
-        {
-            var snapshot = await GameUiStateService.Instance.CaptureSnapshotAsync(token);
-            if (snapshot.State == GameUiStateId.MainMenu) return;
-            await Task.Delay(150, token);
-        }
-        throw new InvalidOperationException(LocalizationService.Instance.T("Tasks.MonkeyXp.ExpectedHome"));
-    }
+    private static bool IsHome(VisionSnapshot vision) => vision is { PageId: "home", PopupId: null };
+
+    private static Task WaitHomeAsync(CancellationToken token) =>
+        ReadAsync(IsHome, GameUiStateService.Instance.CaptureSnapshotAsync, ClickAsync, token, "Tasks.MonkeyXp.ExpectedHome");
 }

@@ -215,7 +215,7 @@ public sealed class AutoTaskNavigationController
         }
 
         var navigationPopup = _handlesSharedActivityResults &&
-            (GameUiActionExecutor.IsSharedActivityResult(observation.Snapshot) ||
+            (GameUiActionExecutor.IsSharedDismissiblePopup(observation.Snapshot) ||
              GameUiActionExecutor.IsBattleIntro(observation.Snapshot) ||
              GameUiActionExecutor.IsBattleLevelUp(observation.Snapshot));
         var raceHandoff = _raceUnknownTimeout.HasValue &&

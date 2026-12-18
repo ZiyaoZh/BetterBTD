@@ -27,6 +27,6 @@ internal abstract class GamePage(string id) : ControlContainer(id)
     public NavigationRole NavigationRole => FixedAction is null ? NavigationRole.GraphNode : NavigationRole.FixedAction;
     protected virtual IReadOnlyList<GamePopup> DeclaredPopups => [];
     public virtual IReadOnlyList<GamePopup> Popups =>
-        [GamePopups.RaceResults, GamePopups.BossRushResults, GamePopups.BossResults, .. DeclaredPopups];
+        [GamePopups.RaceResults, GamePopups.BossRushResults, GamePopups.BossResults, GamePopups.DlcOffer, .. DeclaredPopups];
     public virtual bool MatchesProfile(ProfileDefinition profile, byte[] frame, Bitmap bitmap) => true;
 }

@@ -32,8 +32,8 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
     internal static bool SupportsStageNavigation(AutoTaskKind kind) =>
         kind is AutoTaskKind.MonkeyXp or AutoTaskKind.LoopStage or AutoTaskKind.BlackBorder or AutoTaskKind.GoldBalloon;
 
-    internal static bool IsSharedActivityResult(GameUiSnapshot snapshot) =>
-        snapshot.Vision is { Status: "recognized", PopupId: "race_results" or "boss_rush_results" or "boss_results" };
+    internal static bool IsSharedDismissiblePopup(GameUiSnapshot snapshot) =>
+        snapshot.Vision is { Status: "recognized", PopupId: "race_results" or "boss_rush_results" or "boss_results" or "dlc_offer" };
 
     internal static bool IsBattleIntro(GameUiSnapshot snapshot) =>
         snapshot.State == GameUiStateId.StageHint &&
@@ -74,11 +74,11 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
             state.RemoveProperty(RacePaymentKey);
             if (last?.Target is "retryRace" or "confirm") last = null;
         }
-        var sharedActivityResult = IsSharedActivityResult(snapshot);
-        if (sharedActivityResult) screen = $"/{vision.PopupId}";
+        var sharedPopup = IsSharedDismissiblePopup(snapshot);
+        if (sharedPopup) screen = $"/{vision.PopupId}";
         var target = ResolveTarget(state);
         VisionControl? Find(string id) => vision.Controls.FirstOrDefault(c => c.Id == id);
-        var signature = sharedActivityResult ? screen : vision.PageId switch
+        var signature = sharedPopup ? screen : vision.PageId switch
         {
             "maps" => GoldBalloonFilterAttempt.CardSignature(vision) + "/" + snapshot.State,
             "heroes" => string.Join("|", vision.Controls.Select(c => $"{c.Id}.{c.InstanceId}.{c.Value}.{c.Bounds.Y}")),
@@ -121,7 +121,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
 
         GameUiActionExecutionResult Click(string id, Action? applied = null) => Apply(Find(id), id, applied);
 
-        if (sharedActivityResult) return Click("dismiss");
+        if (sharedPopup) return Click("dismiss");
 
         state.TryGetProperty<string>(RaceAutoTaskStateKeys.NavigationAction, out var raceAction);
         if (GameUiStateService.IsBattleMapConfirmation(vision))

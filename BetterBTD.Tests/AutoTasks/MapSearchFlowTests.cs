@@ -86,6 +86,8 @@ public sealed class MapSearchFlowTests
     [InlineData("race_results", "maps")]
     [InlineData("boss_rush_results", null)]
     [InlineData("boss_results", null)]
+    [InlineData("dlc_offer", null)]
+    [InlineData("dlc_offer", "monkey_inventory")]
     public async Task SharedActivityResult_UsesClickableDismissAndFreshFrames(string popupId, string? host)
     {
         var targets = new List<string>();

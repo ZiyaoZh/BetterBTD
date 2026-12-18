@@ -178,6 +178,8 @@ internal sealed class Recognizer
         if (Math.Abs((double)bitmap.Width / bitmap.Height / (16d / 9) - 1) > 0.02)
             return null;
         var frame = FrameFeatures.Read(bitmap);
+        if (ShowsDlcOffer(bitmap))
+            return new Detection(null, "可下载内容特卖", [new("关闭特卖", new(215, 161, 30, 30), null)], "dlc_offer");
         if (ReadHeroUnlock(frame, bitmap) is { } reveal)
             return reveal;
         if (ShowsPlayerLevelUp(frame))
@@ -251,6 +253,21 @@ internal sealed class Recognizer
     {
         int i = (y * FrameFeatures.Width + x) * 3;
         return Color.FromArgb(frame[i + 2], frame[i + 1], frame[i]);
+    }
+
+    private static bool ShowsDlcOffer(Bitmap image)
+    {
+        // Match the panel and both arms of the yellow X, independent of the
+        // rotating preview, price, language and background page.
+        Color Pixel(int x, int y) => image.GetPixel(x * image.Width / 1280, y * image.Height / 720);
+        bool Ribbon(int x) => Pixel(x, 100) is { R: > 125, G: < 55, B: < 55 };
+        bool Slate(int x, int y) => Pixel(x, y) is { R: >= 30 and < 85, G: >= 35 and < 90, B: >= 40 and < 100 };
+        bool Yellow(int x, int y) => Pixel(x, y) is { R: > 200, G: > 170, B: < 85 };
+
+        if (!Ribbon(425) || !Ribbon(850) || !Slate(200, 110) || !Slate(1000, 110) ||
+            !Slate(140, 220) || !Slate(1100, 560)) return false;
+        return Yellow(153, 117) && Yellow(146, 110) && Yellow(160, 110) &&
+            Yellow(146, 124) && Yellow(160, 124) && Slate(153, 108) && Slate(143, 117);
     }
 
     private static Detection? ReadHeroUnlock(byte[] frame, Bitmap bitmap)
