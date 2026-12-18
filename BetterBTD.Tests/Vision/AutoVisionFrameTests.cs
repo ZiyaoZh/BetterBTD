@@ -141,6 +141,7 @@ public sealed class AutoVisionFrameTests
 
     [Theory]
     [InlineData("hero-unlock-zh.jpg", "hero_unlock")]
+    [InlineData("hero-unlock-obyn-zh.jpg", "hero_unlock")]
     [InlineData("race-intro.png", "race_intro")]
     [InlineData("upgrade-intro-zh.jpg", "battle_tutorial")]
     [InlineData("auto-start-intro-zh.jpg", "battle_tutorial")]

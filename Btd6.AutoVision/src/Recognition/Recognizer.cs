@@ -178,11 +178,8 @@ internal sealed class Recognizer
         if (Math.Abs((double)bitmap.Width / bitmap.Height / (16d / 9) - 1) > 0.02)
             return null;
         var frame = FrameFeatures.Read(bitmap);
-        if (ShowsHeroUnlock(frame))
-            return new Detection("battle", "英雄解锁", [
-                new("弹窗正文", new(720, 894, 590, 74), null),
-                new("OK", new(1070, 878, 248, 96), null)
-            ], "hero_unlock");
+        if (ReadHeroUnlock(frame, bitmap) is { } reveal)
+            return reveal;
         if (ShowsPlayerLevelUp(frame))
             return new Detection("battle", playerLevelUp.Name, playerLevelUp.Definition.Controls, "player_level_up");
         var match = Match(frame, bitmap, profiles);
@@ -256,22 +253,39 @@ internal sealed class Recognizer
         return Color.FromArgb(frame[i + 2], frame[i + 1], frame[i]);
     }
 
-    private static bool ShowsHeroUnlock(byte[] frame)
+    private static Detection? ReadHeroUnlock(byte[] frame, Bitmap bitmap)
     {
-        // The hero art varies. Look for the letterbox bars, white title
-        // stripes and the blue speech panel at the bottom of the reveal.
+        // The letterbox and white stripes are shared across hero portraits.
+        // Sample inside the thin stripes to avoid blending with the hero's banner.
         for (int x = 4; x < 98; x += 13)
-        {
-            if (!Black(x, 1) || !Black(x, 54)) return false;
-        }
-        int blue = 0;
-        for (int x = 38; x <= 70; x++)
-            if (Panel(x, 45) && Panel(x, 50)) blue++;
-        return blue >= 23 && White(1, 5) && White(1, 13) && !Black(90, 25);
+            if (!Black(x, 1) || !Black(x, 55)) return null;
+        if (!WhiteStripe(67) || !WhiteStripe(178)) return null;
 
-        bool Black(int x, int y) => FeatureColor(frame, x, y) is { R: < 24, G: < 24, B: < 24 };
-        bool White(int x, int y) => FeatureColor(frame, x, y) is { R: > 190, G: > 145, B: > 125 };
-        bool Panel(int x, int y) => FeatureColor(frame, x, y) is { R: >= 45 and < 145, G: >= 100 and < 195, B: > 168 };
+        // The speech panel can sit lower (Obyn) than on Gwendolin's reveal.
+        // Match both edges together, leaving the localized text out of the test.
+        for (int row = 45; row <= 47; row++)
+        {
+            int blue = 0;
+            for (int x = 38; x <= 70; x++)
+                if (Panel(x, row) && Panel(x, row + 5)) blue++;
+            if (blue < 23) continue;
+            int center = (row + 3) * Area.ReferenceHeight / FrameFeatures.Height;
+            return new Detection("battle", "英雄解锁", [
+                new("弹窗正文", new(720, center - 37, 590, 74), null),
+                new("OK", new(1070, center - 48, 248, 96), null)
+            ], "hero_unlock");
+        }
+        return null;
+
+        bool WhiteStripe(int y) => bitmap.GetPixel(20 * bitmap.Width / 1280, y * bitmap.Height / 720)
+            is { R: > 190, G: > 190, B: > 190 };
+        bool Black(int x, int y) => Pixel(x, y) is { R: < 24, G: < 24, B: < 24 };
+        bool Panel(int x, int y) => Pixel(x, y) is { R: >= 45 and < 145, G: >= 100 and < 195, B: > 168 };
+        Color Pixel(int x, int y)
+        {
+            int i = (y * FrameFeatures.Width + x) * 3;
+            return Color.FromArgb(frame[i + 2], frame[i + 1], frame[i]);
+        }
     }
 
     private static bool ShowsBattleTutorial(byte[] frame)
