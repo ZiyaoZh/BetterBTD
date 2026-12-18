@@ -27,6 +27,8 @@ public sealed class MonkeyXpWarehouseTests
     [InlineData("monkey-paragon", "monkey_upgrades", "Unlock")]
     [InlineData("monkey-insufficient", "monkey_upgrades", "Dismiss")]
     [InlineData("monkey-learned", "monkey_upgrades", "Complete")]
+    [InlineData("monkey-paragon-learned", "monkey_upgrades", "Complete")]
+    [InlineData("monkey-paragon-learned", "monkey_upgrades", "Reopen", true)]
     [InlineData("dart-upgrades-zh", "monkey_upgrades", "Unlock")]
     [InlineData("dart-fifth-zh", "monkey_upgrades", "Unlock")]
     [InlineData("dart-affordable-zh", "monkey_upgrades", "Unlock")]
@@ -90,6 +92,34 @@ public sealed class MonkeyXpWarehouseTests
         var close = Assert.Single(clicks);
         Assert.Equal("dismiss", close.Id);
         Assert.True(close.Bounds.Contains(230, 176));
+    }
+
+    [Fact]
+    public async Task OpenTreeRetriesWhenInventoryStaysVisible()
+    {
+        using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Vision", "Fixtures", "monkey-inventory.jpg"));
+        var inventory = new VisionReader().Read(image);
+        var upgrades = new VisionSnapshot("recognized", "monkey_upgrades", null, []);
+        var card = Assert.Single(inventory.Controls, c => c.Id == "tower" && c.InstanceId == "0");
+        var clicks = new List<VisionControl>();
+        int frame = 0;
+
+        await OpenTreeAsync("0", "0", card, _ =>
+        {
+            var vision = clicks.Count < 2 ? inventory : upgrades;
+            return Task.FromResult(GameUiStateService.Observe(vision, ++frame, DateTimeOffset.UtcNow));
+        }, (button, _) =>
+        {
+            clicks.Add(button);
+            return Task.CompletedTask;
+        }, CancellationToken.None);
+
+        Assert.Equal(2, clicks.Count);
+        Assert.All(clicks, clicked =>
+        {
+            Assert.Equal("tower", clicked.Id);
+            Assert.Equal("0", clicked.InstanceId);
+        });
     }
 
     [Fact]

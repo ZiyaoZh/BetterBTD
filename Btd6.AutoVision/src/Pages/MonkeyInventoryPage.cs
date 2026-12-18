@@ -57,7 +57,8 @@ internal sealed class MonkeyInventoryPage() : BasicPage("monkey_inventory", new 
                 Count(332, 490, 8, White) > 6)
                 controls.Add(new("解锁升级", button, "paragon"));
             else if (Count(228, 490, 15, White) > 12 &&
-                Count(228, 490, 15, c => c.G > c.R + 25 && c.G > c.B + 20 && c.B < 95) > 25)
+                (Count(228, 490, 15, c => c.G > c.R + 25 && c.G > c.B + 20 && c.B < 95) > 25 ||
+                 Count(228, 490, 15, c => c.R > c.G + 20 && c.B > c.G + 35 && c.G < 55) > 25))
                 controls.Add(new("已解锁", button, "true"));
             return new("monkey_upgrades", "猴子升级", controls.ToArray());
         }

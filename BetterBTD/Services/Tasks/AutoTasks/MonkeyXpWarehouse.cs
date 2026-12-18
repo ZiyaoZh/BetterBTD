@@ -35,7 +35,7 @@ internal static class MonkeyXpWarehouse
             }
 
             if (towerCard?.CanClick != true) throw Unknown();
-            await ClickAsync(towerCard, cancellationToken);
+            await OpenTreeAsync(tab, card, towerCard, cancellationToken);
             var complete = await UpgradeAsync(state, message, tab, card, cancellationToken);
             await LeaveTreeAsync(cancellationToken);
             if (!complete)
@@ -61,19 +61,45 @@ internal static class MonkeyXpWarehouse
 
     private static bool IsInventory(VisionSnapshot vision) => vision is { PageId: "monkey_inventory", PopupId: null };
 
-    private static async Task<VisionControl?> FindCardAsync(string tab, string card, CancellationToken token)
+    private static Task<VisionControl?> FindCardAsync(string tab, string card, CancellationToken token) =>
+        FindCardAsync(tab, card, GameUiStateService.Instance.CaptureSnapshotAsync, ClickAsync, token);
+
+    private static async Task<VisionControl?> FindCardAsync(string tab, string card,
+        Func<CancellationToken, Task<GameUiSnapshot>> capture, Func<VisionControl, CancellationToken, Task> click,
+        CancellationToken token)
     {
-        var inventory = await ReadAsync(IsInventory, token);
+        var inventory = await ReadAsync(IsInventory, capture, click, token);
         var category = inventory.Controls.SingleOrDefault(c => c.Id == "category" && c.InstanceId == tab);
         if (category?.CanClick != true) throw Unknown();
         if (category.Value.GetString() != "true")
         {
-            await ClickAsync(category, token);
+            await click(category, token);
             inventory = await ReadAsync(v => IsInventory(v) && v.Controls.Any(c =>
-                c.Id == "category" && c.InstanceId == tab && c.Value.GetString() == "true"), token);
+                c.Id == "category" && c.InstanceId == tab && c.Value.GetString() == "true"), capture, click, token);
         }
 
         return inventory.Controls.SingleOrDefault(c => c.Id == "tower" && c.InstanceId == card);
+    }
+
+    // An inventory entry animation can swallow the first card click. Retry only
+    // while the inventory is still visible, never on an unknown destination.
+    private static Task OpenTreeAsync(string tab, string card, VisionControl initialCard, CancellationToken token) =>
+        OpenTreeAsync(tab, card, initialCard, GameUiStateService.Instance.CaptureSnapshotAsync, ClickAsync, token);
+
+    internal static async Task OpenTreeAsync(string tab, string card, VisionControl initialCard,
+        Func<CancellationToken, Task<GameUiSnapshot>> capture, Func<VisionControl, CancellationToken, Task> click,
+        CancellationToken token)
+    {
+        var target = initialCard;
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            if (!target.CanClick) throw Unknown();
+            await click(target, token);
+            var page = await ReadAsync(v => IsInventory(v) || v is { PageId: "monkey_upgrades" }, capture, click, token);
+            if (page.PageId == "monkey_upgrades") return;
+            target = await FindCardAsync(tab, card, capture, click, token) ?? throw Unknown();
+        }
+        await ReadAsync(v => v is { PageId: "monkey_upgrades" }, capture, click, token);
     }
 
     internal enum UpgradeAction { Wait, Unlock, Dismiss, Reopen, Complete }
@@ -108,7 +134,7 @@ internal static class MonkeyXpWarehouse
                     await LeaveTreeAsync(token);
                     var target = await FindCardAsync(tab, card, token);
                     if (target?.CanClick != true) throw Unknown();
-                    await ClickAsync(target, token);
+                    await OpenTreeAsync(tab, card, target, token);
                     afterUnlock = false;
                     break;
                 case UpgradeAction.Dismiss:
