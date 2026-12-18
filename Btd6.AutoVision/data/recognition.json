@@ -4849,6 +4849,18 @@
     "limit": 14
   },
   {
+    "key": "home_heroes_label",
+    "screen": "home",
+    "controlOnly": true,
+    "anchors": [
+      { "x": 489, "y": 1024, "w": 85, "h": 40 }
+    ],
+    "controls": [
+      { "label": "英雄", "bounds": { "x": 443, "y": 864, "w": 184, "h": 198 } }
+    ],
+    "limit": 21
+  },
+  {
     "key": "home_58_1",
     "screen": "home",
     "anchors": [
@@ -5035,6 +5047,31 @@
     "limit": 15,
     "bias": -3,
     "name": "主菜单"
+  },
+  {
+    "key": "maps_change_hero_label",
+    "screen": "maps",
+    "controlOnly": true,
+    "anchors": [
+      { "x": 59, "y": 1042, "w": 96, "h": 20 }
+    ],
+    "controls": [
+      { "label": "更换英雄", "bounds": { "x": 36, "y": 923, "w": 142, "h": 140 } }
+    ],
+    "limit": 12
+  },
+  {
+    "key": "maps_community",
+    "screen": "maps",
+    "controlOnly": true,
+    "anchors": [
+      { "x": 1753, "y": 996, "w": 72, "h": 43 },
+      { "x": 1740, "y": 941, "w": 96, "h": 50 }
+    ],
+    "controls": [
+      { "label": "社区内容", "bounds": { "x": 1715, "y": 878, "w": 145, "h": 170 } }
+    ],
+    "limit": 16
   },
   {
     "key": "maps_58_1",

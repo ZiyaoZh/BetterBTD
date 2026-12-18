@@ -161,7 +161,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
             }
             return popup switch
             {
-                "freeplay_intro" => Click("dismiss"),
+                "freeplay_intro" or "insufficient_xp" => Click("dismiss"),
                 "hero_unlock" or "battle_tutorial" => Click("dismiss"),
                 "golden_bloon_intro" or "deflation_intro" or "impoppable_intro" or "half_cash_intro" or "chimps_intro" or "sandbox_intro" => Click("dismiss"),
                 "apopalypse_intro" => Click("start"),
@@ -181,7 +181,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         if (vision.PageId == "reward") return Click(Find("ok")?.CanClick == true ? "ok" : Find("skip_all")?.CanClick == true ? "skip_all" : "dismiss");
         if (vision.PageId is "victory_stats" or "freeplay_stats") return Click("next");
         if (vision.PageId == "welcome") return Click("start");
-        if (vision.PageId == "mail") return Click("back");
+        if (vision.PageId is "mail" or "monkey_inventory" or "monkey_upgrades") return Click("back");
         if (vision.PageId == "bloons_tube") return Click("close");
         if (vision.PageId == "review") return Click("returnToResult");
         if (snapshot.State == GameUiStateId.StageSettings &&

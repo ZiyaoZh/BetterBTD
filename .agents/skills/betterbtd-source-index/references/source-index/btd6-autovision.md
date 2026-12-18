@@ -17,8 +17,8 @@ In-process frame recognition, controls, navigation, and versioned model data.
 | `Btd6.AutoVision` | 4 |
 | `Btd6.AutoVision/data` | 3 |
 | `Btd6.AutoVision/src/Navigation` | 2 |
-| `Btd6.AutoVision/src/Pages` | 10 |
-| `Btd6.AutoVision/src/Recognition` | 12 |
+| `Btd6.AutoVision/src/Pages` | 11 |
+| `Btd6.AutoVision/src/Recognition` | 11 |
 
 ## File Inventory
 
@@ -61,6 +61,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [GamePages.cs](../../../../../Btd6.AutoVision/src/Pages/GamePages.cs) | Page, popup, and observable control definitions; primary symbols: GamePages |
 | [GamePopup.cs](../../../../../Btd6.AutoVision/src/Pages/GamePopup.cs) | Page, popup, and observable control definitions; primary symbols: GamePopup, GamePopups |
 | [HeroesPage.cs](../../../../../Btd6.AutoVision/src/Pages/HeroesPage.cs) | Page, popup, and observable control definitions; primary symbols: HeroesPage, HeroInfo, HeroCardState, HeroCard, SelectHeroButton |
+| [MonkeyInventoryPage.cs](../../../../../Btd6.AutoVision/src/Pages/MonkeyInventoryPage.cs) | Page, popup, and observable control definitions; primary symbols: MonkeyUpgradesPage, MonkeySlot, MonkeyInventoryPage |
 | [SelectionPages.cs](../../../../../Btd6.AutoVision/src/Pages/SelectionPages.cs) | Page, popup, and observable control definitions; primary symbols: MapTier, SelectionPage, MapsPage, Difficulty, DifficultyPage |
 
 ### `Btd6.AutoVision/src/Recognition`
@@ -78,4 +79,3 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [RaceTimes.cs](../../../../../Btd6.AutoVision/src/Recognition/RaceTimes.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: RaceTimes |
 | [RecognitionState.cs](../../../../../Btd6.AutoVision/src/Recognition/RecognitionState.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: RecognitionState |
 | [Recognizer.cs](../../../../../Btd6.AutoVision/src/Recognition/Recognizer.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: Area, VisualControl, ProfileDefinition, Detection, FrameFeatures |
-| [UpgradeNumbers.cs](../../../../../Btd6.AutoVision/src/Recognition/UpgradeNumbers.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: BattleNumbers |

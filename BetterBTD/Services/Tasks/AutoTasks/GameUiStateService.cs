@@ -92,7 +92,7 @@ public sealed class GameUiStateService : IGameUiStateService
             "victory" => GameUiStateId.Victory,
             "freeplay_stats" or "defeat" => GameUiStateId.Defeat,
             "reward" => GameUiStateId.Reward,
-            "welcome" or "review" or "mail" or "bloons_tube" => GameUiStateId.Returnable,
+            "monkey_inventory" or "monkey_upgrades" or "welcome" or "review" or "mail" or "bloons_tube" => GameUiStateId.Returnable,
             "loading" => GameUiStateId.Loading,
             _ => GameUiStateId.Unknown
         };

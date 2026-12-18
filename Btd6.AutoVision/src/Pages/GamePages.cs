@@ -21,7 +21,7 @@ internal static class GamePages
             new BasicPage("event_race", new Button("back", "返回"), new Button("start", "竞速！"),
                 new Button("leaderboard", "积分榜"), new Button("racePass", "赛事通行证"),
                 new TextLabel("entryStatus", "竞速入场状态")),
-            new BasicPage("bloons_tube", new Button("close", "关闭")), Home, new HeroesPage(), Maps, DifficultyPicker, .. Modes, Battle, Pause,
+            new BasicPage("bloons_tube", new Button("close", "关闭")), Home, new MonkeyInventoryPage(), new MonkeyUpgradesPage(), new HeroesPage(), Maps, DifficultyPicker, .. Modes, Battle, Pause,
             new VictoryStatsPage(), new VictoryRewardsPage(), new GameOverStatsPage(), new DefeatPage(),
             new MapReviewPage(), new RewardPage()];
     public static IReadOnlyList<GamePage> GraphNodes { get; } =

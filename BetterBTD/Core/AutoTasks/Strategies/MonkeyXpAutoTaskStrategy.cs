@@ -41,10 +41,7 @@ public sealed class MonkeyXpAutoTaskStrategy : IAutoTaskStrategy
             return await _stage.DecideNextAsync(state, snapshot, cancellationToken).ConfigureAwait(false);
 
         if (!configured && snapshot.State == GameUiStateId.Unknown && snapshot.SourceFrameSequence > 0)
-        {
-            await MonkeyXpWarehouse.RecoverAsync(cancellationToken).ConfigureAwait(false);
             return AutoTaskDecision.Wait(Text("Home"), 250);
-        }
         if (!home || snapshot.Vision?.PopupId is not null)
             return AutoTaskDecision.Navigate(Text("Home"), AutoTaskPhase.PreparingStage);
         if (!GameUiActionExecutor.IsFrameAfterLastInput(state, snapshot))

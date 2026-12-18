@@ -154,7 +154,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [GameUiActionExecutor.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/GameUiActionExecutor.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: GameUiActionExecutor, LastInput, StageEntry, BattleRoute, Target |
 | [GameUiStateService.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/GameUiStateService.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: GameUiStateService |
 | [GoldBalloonFilterAttempt.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/GoldBalloonFilterAttempt.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: GoldBalloonFilterAttempt |
-| [MonkeyXpWarehouse.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/MonkeyXpWarehouse.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: MonkeyXpWarehouse, struct, NodeState, Page |
+| [MonkeyXpWarehouse.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/MonkeyXpWarehouse.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: MonkeyXpWarehouse, UpgradeAction |
 | [NavigationObservationService.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/NavigationObservationService.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: NavigationObservationService |
 
 ### `BetterBTD/Services/Tasks/CaptureAnalysis`

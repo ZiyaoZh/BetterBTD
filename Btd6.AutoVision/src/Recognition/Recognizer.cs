@@ -196,6 +196,8 @@ internal sealed class Recognizer
                 new("弹窗正文", new(515, 510, 890, 145), null),
                 new("OK", new(840, 714, 236, 88), null)
             ], "battle_tutorial");
+        if (MonkeyInventoryPage.Read(bitmap) is { } monkeys)
+            return monkeys;
         // Portraits and scroll position can change all the large legacy anchors.
         // Confirm both the back button and the roster geometry in that case.
         foreach (var profile in heroProfiles.OrderByDescending(p => p == match?.Profile))
@@ -429,6 +431,9 @@ internal sealed class Recognizer
                 if (Match(frame, bitmap, variants) is not { } match)
                     continue;
                 var control = match.Profile.Controls.Single().Definition;
+                // Optional templates can supplement buttons already present on the page.
+                if (best.Id is "maps" or "home" && visible.Any(c => c.Label == control.Label))
+                    continue;
                 // Free race retries occupy the normal four-button menu's restart slot.
                 if (best.Id == "pause" && control.Label == "再比一次")
                     visible.RemoveAll(c => c.Label == "重新开始");

@@ -40,6 +40,12 @@ internal sealed class NavigationGraph
     private void DefineEntry()
     {
         ViaLoading(Edge("welcome", "start", "home"));
+        Edge("home", "monkeys", "monkey_inventory", EdgeUse.GoalAction);
+        Edge("monkey_inventory", "back", "home");
+        Edge("monkey_inventory", "category", "monkey_inventory", EdgeUse.GoalAction);
+        Edge("monkey_inventory", "tower", "monkey_upgrades", EdgeUse.GoalAction);
+        Edge("monkey_upgrades", "back", "monkey_inventory");
+        Opens(Edge("monkey_upgrades", "unlockUpgrade", "monkey_upgrades", EdgeUse.Manual), "insufficient_xp");
         Edge("home", "play", "maps");
         Edge("home", "messages", "mail", EdgeUse.GoalAction);
         Edge("mail", "back", "home");
