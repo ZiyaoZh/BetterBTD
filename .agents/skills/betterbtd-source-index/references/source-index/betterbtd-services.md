@@ -24,7 +24,7 @@ Capture, recognition, persistence, settings, editor, task adapters, and protocol
 | `BetterBTD/Services/Shell/Localization` | 17 |
 | `BetterBTD/Services/Start` | 1 |
 | `BetterBTD/Services/Start/Capture` | 4 |
-| `BetterBTD/Services/Tasks/AutoTasks` | 8 |
+| `BetterBTD/Services/Tasks/AutoTasks` | 9 |
 | `BetterBTD/Services/Tasks/CaptureAnalysis` | 3 |
 | `BetterBTD/Services/Tasks/Input` | 3 |
 | `BetterBTD/Services/Tasks/RobotControl` | 3 |
@@ -154,6 +154,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [GameUiActionExecutor.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/GameUiActionExecutor.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: GameUiActionExecutor, LastInput, StageEntry, BattleRoute, Target |
 | [GameUiStateService.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/GameUiStateService.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: GameUiStateService |
 | [GoldBalloonFilterAttempt.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/GoldBalloonFilterAttempt.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: GoldBalloonFilterAttempt |
+| [MonkeyXpWarehouse.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/MonkeyXpWarehouse.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: MonkeyXpWarehouse, struct, NodeState, Page |
 | [NavigationObservationService.cs](../../../../../BetterBTD/Services/Tasks/AutoTasks/NavigationObservationService.cs) | Automatic-task UI state, navigation, actions, and adapters; primary symbols: NavigationObservationService |
 
 ### `BetterBTD/Services/Tasks/CaptureAnalysis`

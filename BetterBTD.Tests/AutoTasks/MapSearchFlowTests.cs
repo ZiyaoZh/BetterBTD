@@ -187,6 +187,25 @@ public sealed class MapSearchFlowTests
         return (executor, state, dispatcher);
     }
 
+    [Theory]
+    [InlineData("battle", "battle_tutorial")]
+    [InlineData("battle", "hero_unlock")]
+    [InlineData("maps", "map_locked_notice")]
+    public async Task MonkeyXp_DismissesStarterAccountNoticesOnce(string page, string popup)
+    {
+        var targets = new List<string>();
+        var (executor, state, _) = CreateNavigation(AutoTaskKind.MonkeyXp,
+            (_, target) => targets.Add(target.Id));
+        var dismiss = new VisionControl("dismiss", null, new Rectangle(840, 714, 236, 88), "available", true, default);
+        var snapshot = GameUiStateService.Observe(new VisionSnapshot("recognized", page, popup, [dismiss]),
+            1, DateTimeOffset.UtcNow);
+        Assert.Equal(popup == "battle_tutorial", GameUiActionExecutor.IsBattleIntro(snapshot));
+        Assert.Equal(popup == "hero_unlock", GameUiActionExecutor.IsBattleLevelUp(snapshot));
+        await executor.ExecuteAsync(state, snapshot);
+        await executor.ExecuteAsync(state, snapshot);
+        Assert.Equal("dismiss", Assert.Single(targets));
+    }
+
     [Fact]
     public void PopupTakesPriorityOverUnderlyingBattle()
     {

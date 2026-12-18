@@ -130,6 +130,8 @@ public sealed class AutoTaskRunner
             request.Kind);
         var state = new AutoTaskRuntimeState(request)
         {
+            NavigationCheckpoint = (message, token) => session.ReachCheckpointAsync(
+                "Navigate", AutoTaskActivityKind.Navigating, message, null, token),
             NavigationTargetSelected = (source, target) => session.UpdateUiSnapshot(source, navigationTarget: target)
         };
         var navigationObservation = runtimeServices.NavigationObservation;
@@ -549,7 +551,8 @@ public sealed class AutoTaskRunner
                                                 .ConfigureAwait(false);
                                             state.RecordUiSnapshot(restoredSnapshot);
                                             session.UpdateUiSnapshot(restoredSnapshot, $"Waiting for battle UI after pre-script settings check ('{restoredSnapshot.State}').");
-                                            if (restoredSnapshot.State == GameUiStateId.InLevel)
+                                            if (restoredSnapshot.State == GameUiStateId.InLevel ||
+                                                GameUiActionExecutor.IsBattleIntro(restoredSnapshot))
                                             {
                                                 break;
                                             }
@@ -881,6 +884,7 @@ public sealed class AutoTaskRunner
         return kind is AutoTaskKind.Collection
             or AutoTaskKind.GoldBalloon
             or AutoTaskKind.BlackBorder
+            or AutoTaskKind.MonkeyXp
             or AutoTaskKind.LoopStage
             or AutoTaskKind.Race;
     }

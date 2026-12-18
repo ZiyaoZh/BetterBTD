@@ -15,7 +15,7 @@ Configuration, game elements, scripts, task contracts, and runtime DTOs.
 | Directory | Files |
 | --- | ---: |
 | `BetterBTD/Models` | 14 |
-| `BetterBTD/Models/AutoTasks` | 7 |
+| `BetterBTD/Models/AutoTasks` | 8 |
 | `BetterBTD/Models/ChildSession` | 1 |
 | `BetterBTD/Models/GameElements` | 7 |
 | `BetterBTD/Models/MyScripts` | 5 |
@@ -57,6 +57,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [BlackBorderAutoTaskModels.cs](../../../../../BetterBTD/Models/AutoTasks/BlackBorderAutoTaskModels.cs) | Automatic-task configuration and runtime models; primary symbols: BlackBorderAutoTaskScriptRunState, BlackBorderScan, BlackBorderAutoTaskScriptContext, BlackBorderAutoTaskStateKeys |
 | [GoldBalloonAutoTaskModels.cs](../../../../../BetterBTD/Models/AutoTasks/GoldBalloonAutoTaskModels.cs) | Automatic-task configuration and runtime models; primary symbols: GoldBalloonAutoTaskScriptRunState, GoldBalloonAutoTaskScriptContext, GoldBalloonAutoTaskStateKeys |
 | [LoopStageAutoTaskModels.cs](../../../../../BetterBTD/Models/AutoTasks/LoopStageAutoTaskModels.cs) | Automatic-task configuration and runtime models; primary symbols: LoopStageScriptRunState, LoopStageAutoTaskScriptContext, LoopStageAutoTaskStateKeys, LoopStageRoundProgressTracker |
+| [MonkeyXpCatalog.cs](../../../../../BetterBTD/Models/AutoTasks/MonkeyXpCatalog.cs) | Automatic-task configuration and runtime models; primary symbols: MonkeyXpCatalog |
 | [NavigationCoordinationModels.cs](../../../../../BetterBTD/Models/AutoTasks/NavigationCoordinationModels.cs) | Automatic-task configuration and runtime models; primary symbols: StageChallengeState, NavigationObservation, NavigationObservationDiagnostics, StageChallengeStateTransition |
 | [OdysseyAutoTaskModels.cs](../../../../../BetterBTD/Models/AutoTasks/OdysseyAutoTaskModels.cs) | Automatic-task configuration and runtime models; primary symbols: OdysseyAutoTaskScriptRunState, OdysseyAutoTaskStateKeys |
 | [RaceAutoTaskModels.cs](../../../../../BetterBTD/Models/AutoTasks/RaceAutoTaskModels.cs) | Automatic-task configuration and runtime models; primary symbols: RaceRunStats, RaceAutoTaskStateKeys |

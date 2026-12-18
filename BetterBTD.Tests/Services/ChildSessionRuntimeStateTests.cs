@@ -1,4 +1,5 @@
 using BetterBTD.Services.ChildSession;
+using BetterBTD.Models.AutoTasks;
 
 namespace BetterBTD.Tests.Services;
 
@@ -49,6 +50,24 @@ public sealed class ChildSessionRuntimeStateTests
             Assert.False(ChildSessionRuntimeState.CanPersistSharedData);
             Assert.Throws<InvalidOperationException>(ChildSessionRuntimeState.EnsurePrimaryCanControl);
             Assert.Throws<InvalidOperationException>(ChildSessionRuntimeState.EnsureSharedDataWritable);
+        }
+        finally
+        {
+            ResetRuntimeState();
+        }
+    }
+
+    [Fact]
+    public void ChildSessionGeneratesXpScriptOutsideSharedUserData()
+    {
+        try
+        {
+            ChildSessionRuntimeState.Initialize(new InstanceLaunchOptions(BetterBtdInstanceRole.ChildSession, 42, "pipe"));
+            var path = MonkeyXpCatalog.ScriptPath("MonkeySub");
+            Assert.StartsWith(Path.GetTempPath(), path, StringComparison.OrdinalIgnoreCase);
+            var script = BetterBTD.Services.MyScripts.ScriptDocumentService.Instance.Load(path);
+            Assert.Equal("SpaPits", script.Metadata.Map);
+            Assert.False(ChildSessionRuntimeState.CanPersistSharedData);
         }
         finally
         {

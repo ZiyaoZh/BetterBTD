@@ -16,7 +16,7 @@ UI-independent execution, automatic tasks, simulation, control leases, and helpe
 | --- | ---: |
 | `BetterBTD/Core/AutoTasks` | 8 |
 | `BetterBTD/Core/AutoTasks/Runtime` | 1 |
-| `BetterBTD/Core/AutoTasks/Strategies` | 7 |
+| `BetterBTD/Core/AutoTasks/Strategies` | 8 |
 | `BetterBTD/Core/Config` | 2 |
 | `BetterBTD/Core/GameControl` | 2 |
 | `BetterBTD/Core/RobotControl` | 4 |
@@ -64,6 +64,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [CustomAutoTaskStrategy.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/CustomAutoTaskStrategy.cs) | Concrete automatic-task strategy; primary symbols: CustomAutoTaskStrategy |
 | [GoldBalloonAutoTaskStrategy.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/GoldBalloonAutoTaskStrategy.cs) | Concrete automatic-task strategy; primary symbols: GoldBalloonAutoTaskStrategy |
 | [LoopStageAutoTaskStrategy.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/LoopStageAutoTaskStrategy.cs) | Concrete automatic-task strategy; primary symbols: LoopStageAutoTaskStrategy |
+| [MonkeyXpAutoTaskStrategy.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/MonkeyXpAutoTaskStrategy.cs) | Concrete automatic-task strategy; primary symbols: MonkeyXpAutoTaskStrategy |
 | [OdysseyAutoTaskStrategy.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/OdysseyAutoTaskStrategy.cs) | Concrete automatic-task strategy; primary symbols: OdysseyAutoTaskStrategy |
 | [RaceAutoTaskStrategy.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/RaceAutoTaskStrategy.cs) | Concrete automatic-task strategy; primary symbols: RaceAutoTaskStrategy, RaceRun |
 | [StageNavigationAutoTaskStrategyBase.cs](../../../../../BetterBTD/Core/AutoTasks/Strategies/StageNavigationAutoTaskStrategyBase.cs) | Concrete automatic-task strategy; primary symbols: StageNavigationAutoTaskStrategyBase |

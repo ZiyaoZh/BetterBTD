@@ -13,7 +13,10 @@ namespace BetterBTD.ViewModels;
 
 public sealed partial class GoldBalloonScriptBindingWindowViewModel : ObservableObject, IDisposable
 {
-    private const string GoldBalloonTag = "gold-balloon";
+    private readonly AutoTaskKind _taskKind;
+    private bool IsMonkeyXp => _taskKind == AutoTaskKind.MonkeyXp;
+    private string BindingText(string key) => _localizationService.T(
+        IsMonkeyXp ? $"Tasks.MonkeyXpBinding.{key}" : $"Tasks.GoldBalloonBinding.{key}");
 
     private readonly LocalizationService _localizationService;
     private readonly AppDialogService _appDialogService;
@@ -48,8 +51,10 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
         LocalizationService localizationService,
         AppDialogService appDialogService,
         ManagedScriptLibraryService managedScriptLibraryService,
-        Action closeWindow)
+        Action closeWindow,
+        AutoTaskKind taskKind = AutoTaskKind.GoldBalloon)
     {
+        _taskKind = taskKind;
         _localizationService = localizationService ?? throw new ArgumentNullException(nameof(localizationService));
         _appDialogService = appDialogService ?? throw new ArgumentNullException(nameof(appDialogService));
         _managedScriptLibraryService = managedScriptLibraryService ?? throw new ArgumentNullException(nameof(managedScriptLibraryService));
@@ -77,19 +82,19 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
 
     public bool IsEditable => CanEdit && !IsRefreshing;
 
-    public string WindowTitle => _localizationService.T("Tasks.GoldBalloonBinding.WindowTitle");
+    public string WindowTitle => BindingText("WindowTitle");
 
-    public string PageDescription => _localizationService.T("Tasks.GoldBalloonBinding.Description");
+    public string PageDescription => BindingText("Description");
 
-    public string MapHeader => _localizationService.T("Tasks.CollectionBinding.Map");
+    public string MapHeader => IsMonkeyXp ? BindingText("Monkey") : _localizationService.T("Tasks.CollectionBinding.Map");
 
     public string ScriptHeader => _localizationService.T("Tasks.CollectionBinding.Script");
 
-    public string SearchPlaceholder => _localizationService.T("Tasks.Binding.SearchMapPlaceholder");
+    public string SearchPlaceholder => IsMonkeyXp ? BindingText("Search") : _localizationService.T("Tasks.Binding.SearchMapPlaceholder");
 
     public string RefreshText => _localizationService.T("Tasks.Binding.Refresh");
 
-    public string ClearAllText => _localizationService.T("Tasks.GoldBalloonBinding.ClearAll");
+    public string ClearAllText => BindingText("ClearAll");
 
     public string CancelText => _localizationService.T("Tasks.Dialog.Cancel");
 
@@ -135,8 +140,8 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
 
         var result = _appDialogService.Show(new AppDialogRequest
         {
-            Title = _localizationService.T("Tasks.GoldBalloonBinding.Unsaved.Title"),
-            Message = _localizationService.T("Tasks.GoldBalloonBinding.Unsaved.Message"),
+            Title = BindingText("Unsaved.Title"),
+            Message = BindingText("Unsaved.Message"),
             PrimaryButtonText = SaveText,
             SecondaryButtonText = _localizationService.T("Tasks.CollectionBinding.Discard"),
             CloseButtonText = CancelText
@@ -164,7 +169,7 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
     private void LoadInitial()
     {
         var snapshot = _managedScriptLibraryService.GetTaskBindingSnapshot(
-            AutoTaskKind.GoldBalloon,
+            _taskKind,
             refreshMetadata: false);
         ApplySnapshot(snapshot, preserveDirtyDrafts: false);
         IsDirty = false;
@@ -186,7 +191,7 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
         {
             var snapshot = await Task.Run(() =>
                 _managedScriptLibraryService.GetTaskBindingSnapshot(
-                    AutoTaskKind.GoldBalloon,
+                    _taskKind,
                     refreshMetadata: true));
             if (_isDisposed)
             {
@@ -227,15 +232,19 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
             row => row.SelectedScript?.ScriptId ?? string.Empty,
             StringComparer.OrdinalIgnoreCase);
 
-        _scripts = snapshot.Scripts;
+        _scripts = IsMonkeyXp
+            ? snapshot.Scripts.Where(script => script.Difficulty == StageDifficulty.Easy &&
+                                              script.Mode == StageMode.Standard &&
+                                              script.Hero == HeroType.Quincy).ToList()
+            : snapshot.Scripts;
         _scriptsByMap = TaskScriptBindingHelper.IndexScriptsByMap(_scripts);
 
-        var goldBalloonSlots = snapshot.Slots
-            .Where(slot => slot.Definition.TaskKind == AutoTaskKind.GoldBalloon)
+        var taskSlots = snapshot.Slots
+            .Where(slot => slot.Definition.TaskKind == _taskKind)
             .ToList();
 
         _savedBindings.Clear();
-        foreach (var slot in goldBalloonSlots)
+        foreach (var slot in taskSlots)
         {
             _savedBindings[slot.Definition.SlotId] = slot.BoundScriptId;
         }
@@ -249,13 +258,13 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
         _isSynchronizingRows = true;
         try
         {
-            var orderedSlots = goldBalloonSlots
+            var orderedSlots = taskSlots
                 .Select(slot =>
                 {
                     var hasMap = TryGetSlotMap(slot.Definition, out var parsedMap);
-                    var mapDisplayName = hasMap
-                        ? GameElementCatalog.GetMapDisplayName(parsedMap)
-                        : slot.Definition.DisplayName;
+                    var mapDisplayName = IsMonkeyXp
+                        ? GetMonkeyName(slot.Definition.SlotId)
+                        : hasMap ? GameElementCatalog.GetMapDisplayName(parsedMap) : slot.Definition.DisplayName;
                     return (Slot: slot, Map: hasMap ? parsedMap : (GameMapType?)null, DisplayName: mapDisplayName);
                 })
                 .OrderBy(item => item.DisplayName, StringComparer.CurrentCultureIgnoreCase)
@@ -280,10 +289,11 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
                 var choices = TaskScriptBindingHelper.BuildMapScriptChoices(
                     _scriptsByMap,
                     item.Map,
-                    GoldBalloonTag,
+                    IsMonkeyXp ? "monkey-xp" : "gold-balloon",
                     effectiveScriptId,
                     isBroken,
                     _localizationService);
+                SetDefaultLabel(choices, item.Map);
                 var selectedChoice = TaskScriptBindingHelper.SelectChoice(choices, effectiveScriptId);
                 var row = new GoldBalloonScriptBindingRowViewModel(
                     slotId,
@@ -305,6 +315,23 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
         ClearAllCommand.NotifyCanExecuteChanged();
     }
 
+    private static string GetMonkeyName(string slotId)
+    {
+        var id = slotId[(slotId.LastIndexOf('/') + 1)..];
+        return GameElementCatalog.GetMonkeyTowerDisplayName(Enum.Parse<MonkeyTowerType>(id));
+    }
+
+    private void SetDefaultLabel(ObservableCollection<TaskScriptChoiceViewModel> choices, GameMapType? map)
+    {
+        if (IsMonkeyXp && map.HasValue)
+        {
+            choices[0] = choices[0] with
+            {
+                DisplayText = $"{BindingText("BuiltIn")} ({GameElementCatalog.GetMapDisplayName(map.Value)})"
+            };
+        }
+    }
+
     private void RebuildVisibleRows()
     {
         var query = MapSearchText?.Trim() ?? string.Empty;
@@ -313,7 +340,10 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
         {
             if (query.Length == 0 ||
                 row.MapDisplayName.Contains(query, StringComparison.CurrentCultureIgnoreCase) ||
-                (row.Map is not null && row.Map.Value.ToString().Contains(query, StringComparison.OrdinalIgnoreCase)))
+                (IsMonkeyXp && row.SlotId.Contains(query, StringComparison.OrdinalIgnoreCase)) ||
+                (row.Map is not null &&
+                 (row.Map.Value.ToString().Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                  GameElementCatalog.GetMapDisplayName(row.Map.Value).Contains(query, StringComparison.CurrentCultureIgnoreCase))))
             {
                 Rows.Add(row);
             }
@@ -330,7 +360,7 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
                 row => row.SlotId,
                 row => (string?)row.SelectedScript?.ScriptId,
                 StringComparer.OrdinalIgnoreCase);
-            _managedScriptLibraryService.SetTaskBindings(AutoTaskKind.GoldBalloon, bindings);
+            _managedScriptLibraryService.SetTaskBindings(_taskKind, bindings);
 
             _savedBindings.Clear();
             foreach (var binding in bindings)
@@ -339,14 +369,14 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
             }
 
             IsDirty = false;
-            StatusText = _localizationService.T("Tasks.GoldBalloonBinding.Saved");
+            StatusText = BindingText("Saved");
         }
         catch (Exception ex)
         {
             var error = UserFacingErrorService.Instance.TranslateException(ex);
             _appDialogService.Show(
                 UserFacingErrorService.Instance.BuildDialogRequest(
-                    _localizationService.T("Tasks.GoldBalloonBinding.SaveFailed"),
+                    BindingText("SaveFailed"),
                     error,
                     primaryButtonText: _localizationService.T("Tasks.Dialog.Ok")));
         }
@@ -363,8 +393,8 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
     {
         var result = _appDialogService.Show(new AppDialogRequest
         {
-            Title = _localizationService.T("Tasks.GoldBalloonBinding.ClearConfirm.Title"),
-            Message = _localizationService.T("Tasks.GoldBalloonBinding.ClearConfirm.Message"),
+            Title = BindingText("ClearConfirm.Title"),
+            Message = BindingText("ClearConfirm.Message"),
             PrimaryButtonText = ClearAllText,
             SecondaryButtonText = CancelText
         });
@@ -418,7 +448,7 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
     {
         var configuredCount = _allRows.Count(row => !string.IsNullOrWhiteSpace(row.SelectedScript?.ScriptId));
         ConfiguredCountText = string.Format(
-            _localizationService.T("Tasks.CollectionBinding.ConfiguredCount"),
+            IsMonkeyXp ? BindingText("Overrides") : _localizationService.T("Tasks.CollectionBinding.ConfiguredCount"),
             configuredCount,
             _allRows.Count);
     }
@@ -438,7 +468,11 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
             foreach (var row in _allRows)
             {
                 var selectedScriptId = row.SelectedScript?.ScriptId ?? string.Empty;
-                if (row.Map is not null)
+                if (IsMonkeyXp)
+                {
+                    row.MapDisplayName = GetMonkeyName(row.SlotId);
+                }
+                else if (row.Map is not null)
                 {
                     row.MapDisplayName = GameElementCatalog.GetMapDisplayName(row.Map.Value);
                 }
@@ -448,10 +482,11 @@ public sealed partial class GoldBalloonScriptBindingWindowViewModel : Observable
                 var choices = TaskScriptBindingHelper.BuildMapScriptChoices(
                     _scriptsByMap,
                     row.Map,
-                    GoldBalloonTag,
+                    IsMonkeyXp ? "monkey-xp" : "gold-balloon",
                     selectedScriptId,
                     isBroken,
                     _localizationService);
+                SetDefaultLabel(choices, row.Map);
                 row.ScriptChoices.Clear();
                 foreach (var choice in choices)
                 {

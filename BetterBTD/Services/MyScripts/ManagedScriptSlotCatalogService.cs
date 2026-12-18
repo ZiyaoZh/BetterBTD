@@ -57,6 +57,18 @@ public sealed class ManagedScriptSlotCatalogService
         slots.AddRange(BuildCustomSlots());
         slots.AddRange(BuildCollectionSlots());
         slots.AddRange(BuildGoldBalloonSlots());
+        slots.AddRange(MonkeyXpCatalog.Ids.Select(id => new ManagedScriptSlotDefinition
+        {
+            SlotId = ManagedScriptSlotIdFactory.CreateMonkeyXpSlotId(id),
+            TaskKind = AutoTaskKind.MonkeyXp,
+            GroupName = "Monkey XP",
+            DisplayName = GameElementCatalog.GetMonkeyTowerDisplayName(Enum.Parse<MonkeyTowerType>(id)),
+            Qualifiers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["monkey"] = id,
+                ["map"] = MonkeyXpCatalog.MapId(id)
+            }
+        }));
         slots.AddRange(BuildBlackBorderSlots());
         slots.AddRange(BuildRaceSlots());
         return slots;

@@ -23,6 +23,15 @@ public sealed class VisionReader
         return (new Point(px, py), frame.GetPixel(px, py));
     }
 
+    /// <summary>Reads the XP balance and the selected upgrade price on a normalized inventory frame.</summary>
+    public static (int Balance, int Cost)? ReadUpgradeXp(Bitmap image)
+    {
+        if (image.Size != new Size(1280, 720)) return null;
+        if (BattleNumbers.ReadXp(image, true) is not int balance ||
+            BattleNumbers.ReadXp(image, false) is not int cost || cost <= 0) return null;
+        return (balance, cost);
+    }
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }

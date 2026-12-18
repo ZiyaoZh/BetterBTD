@@ -61,19 +61,24 @@ public sealed class ScriptDocumentService
         ArgumentNullException.ThrowIfNull(document);
         ChildSessionRuntimeState.EnsureSharedDataWritable();
 
-        var optimizedDocument = ScriptInstructionOptimizationService.Instance.OptimizeDocument(document);
-
-        NormalizeDocument(optimizedDocument);
-        ValidateDocument(optimizedDocument);
-
+        var json = Serialize(document);
         var directory = Path.GetDirectoryName(filePath);
         if (!string.IsNullOrWhiteSpace(directory))
         {
             Directory.CreateDirectory(directory);
         }
 
-        var json = JsonSerializer.Serialize(optimizedDocument, JsonOptions);
         File.WriteAllText(filePath, json);
+    }
+
+    internal static string Serialize(ScriptDocument document)
+    {
+        var optimizedDocument = ScriptInstructionOptimizationService.Instance.OptimizeDocument(document);
+
+        NormalizeDocument(optimizedDocument);
+        ValidateDocument(optimizedDocument);
+
+        return JsonSerializer.Serialize(optimizedDocument, JsonOptions);
     }
 
     public ScriptDocument Load(string filePath)

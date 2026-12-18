@@ -178,6 +178,11 @@ internal sealed class Recognizer
         if (Math.Abs((double)bitmap.Width / bitmap.Height / (16d / 9) - 1) > 0.02)
             return null;
         var frame = FrameFeatures.Read(bitmap);
+        if (ShowsHeroUnlock(frame))
+            return new Detection("battle", "英雄解锁", [
+                new("弹窗正文", new(720, 894, 590, 74), null),
+                new("OK", new(1070, 878, 248, 96), null)
+            ], "hero_unlock");
         if (ShowsPlayerLevelUp(frame))
             return new Detection("battle", playerLevelUp.Name, playerLevelUp.Definition.Controls, "player_level_up");
         var match = Match(frame, bitmap, profiles);
@@ -186,6 +191,11 @@ internal sealed class Recognizer
             return mapConfirmation;
         if (popup is not null)
             return popup;
+        if (ShowsBattleTutorial(frame))
+            return new Detection("battle", "对局教学", [
+                new("弹窗正文", new(515, 510, 890, 145), null),
+                new("OK", new(840, 714, 236, 88), null)
+            ], "battle_tutorial");
         // Portraits and scroll position can change all the large legacy anchors.
         // Confirm both the back button and the roster geometry in that case.
         foreach (var profile in heroProfiles.OrderByDescending(p => p == match?.Profile))
@@ -238,6 +248,44 @@ internal sealed class Recognizer
         };
     }
 
+    private static Color FeatureColor(byte[] frame, int x, int y)
+    {
+        int i = (y * FrameFeatures.Width + x) * 3;
+        return Color.FromArgb(frame[i + 2], frame[i + 1], frame[i]);
+    }
+
+    private static bool ShowsHeroUnlock(byte[] frame)
+    {
+        // The hero art varies. Look for the letterbox bars, white title
+        // stripes and the blue speech panel at the bottom of the reveal.
+        for (int x = 4; x < 98; x += 13)
+        {
+            if (!Black(x, 1) || !Black(x, 54)) return false;
+        }
+        int blue = 0;
+        for (int x = 38; x <= 70; x++)
+            if (Panel(x, 45) && Panel(x, 50)) blue++;
+        return blue >= 23 && White(1, 5) && White(1, 13) && !Black(90, 25);
+
+        bool Black(int x, int y) => FeatureColor(frame, x, y) is { R: < 24, G: < 24, B: < 24 };
+        bool White(int x, int y) => FeatureColor(frame, x, y) is { R: > 190, G: > 145, B: > 125 };
+        bool Panel(int x, int y) => FeatureColor(frame, x, y) is { R: >= 45 and < 145, G: >= 100 and < 195, B: > 168 };
+    }
+
+    private static bool ShowsBattleTutorial(byte[] frame)
+    {
+        // Language-independent features shared by the Auto Start, tower upgrade
+        // and bloon notices. Check the battle HUD and single centered OK button.
+        return (Cyan(82, 2) || Cyan(83, 1) || Cyan(84, 2))
+            && Ribbon(38, 20) && Ribbon(61, 20)
+            && Panel(26, 37) && Panel(73, 37) && Panel(41, 39) && Panel(58, 39)
+            && Green(46, 39) && Green(53, 39);
+
+        bool Cyan(int x, int y) => FeatureColor(frame, x, y) is { R: < 160, G: > 160, B: > 170 };
+        bool Ribbon(int x, int y) => FeatureColor(frame, x, y) is { R: > 185, G: < 120, B: < 70 };
+        bool Panel(int x, int y) => FeatureColor(frame, x, y) is { R: >= 55 and < 125, G: >= 105 and < 180, B: > 180 };
+        bool Green(int x, int y) => FeatureColor(frame, x, y) is { R: < 150, G: > 165, B: < 65 };
+    }
 
     private static bool ShowsPlayerLevelUp(byte[] frame)
     {

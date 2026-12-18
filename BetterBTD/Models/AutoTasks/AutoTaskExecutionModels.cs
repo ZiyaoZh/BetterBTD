@@ -13,7 +13,8 @@ public enum AutoTaskKind
     BlackBorder,
     LoopStage,
     Odyssey,
-    Race
+    Race,
+    MonkeyXp
 }
 
 public enum LoopStageRunMode
@@ -459,6 +460,8 @@ public sealed class AutoTaskExecutionResult
 
 public sealed class AutoTaskRuntimeState
 {
+    internal Func<string, CancellationToken, Task>? NavigationCheckpoint { get; init; }
+
     internal Action<GameUiSnapshot, Btd6.AutoVision.VisionControl>? NavigationTargetSelected { get; init; }
 
     private readonly Dictionary<string, object?> _properties = new(StringComparer.OrdinalIgnoreCase);
@@ -624,6 +627,7 @@ public static class AutoTaskKindExtensions
             AutoTaskKind.LoopStage => "loopstage",
             AutoTaskKind.Odyssey => "odyssey",
             AutoTaskKind.Race => "race",
+            AutoTaskKind.MonkeyXp => "monkeyxp",
             _ => kind.ToString().ToLowerInvariant()
         };
     }

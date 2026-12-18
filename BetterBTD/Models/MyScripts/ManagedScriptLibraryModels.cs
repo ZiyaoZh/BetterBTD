@@ -336,6 +336,11 @@ public static class ManagedScriptSlotIdFactory
         return $"collection/{ManagedScriptCollectionModeCatalog.NormalizeKey(modeKey)}/{map}";
     }
 
+    public static string CreateMonkeyXpSlotId(string id)
+    {
+        return $"monkeyxp/{id}";
+    }
+
     public static string CreateGoldBalloonSlotId(GameMapType map)
     {
         return $"goldballoon/{map}";

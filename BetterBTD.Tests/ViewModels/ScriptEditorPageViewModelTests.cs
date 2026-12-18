@@ -310,8 +310,12 @@ public sealed class ScriptEditorPageViewModelTests
     public void PersistentCoordinateSelection_StaysActiveAcrossInstructionSwitchesAndWritesToCurrentInstruction()
     {
         var viewModel = new ScriptEditorPageViewModel(LocalizationService.Instance);
+        // This test supplies coordinates directly. Do not open an overlay on a live game.
+        var config = BetterBTD.Services.Settings.ConfigurationService.Instance.Current;
+        var originalTitle = config.MaskWindowTargetTitle;
         try
         {
+            config.MaskWindowTargetTitle = $"BetterBTD.Tests.{Guid.NewGuid():N}";
             var placeTemplate = viewModel.InstructionLibrary.Single(x => x.Type == ScriptCommandType.PlaceMonkey);
             var upgradeTemplate = viewModel.InstructionLibrary.Single(x => x.Type == ScriptCommandType.UpgradeMonkey);
             var abilityTemplate = viewModel.InstructionLibrary.Single(x => x.Type == ScriptCommandType.ActivateAbility);
@@ -376,6 +380,7 @@ public sealed class ScriptEditorPageViewModelTests
         }
         finally
         {
+            config.MaskWindowTargetTitle = originalTitle;
             viewModel.CancelCoordinateSelection();
         }
     }

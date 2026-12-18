@@ -12,6 +12,7 @@ public sealed class RobotAutoTaskActionTests
     [InlineData("collection", null)]
     [InlineData("odyssey", null)]
     [InlineData("custom", null)]
+    [InlineData("MonkeyXp", "monkeyxp")]
     [InlineData("LoopStage", "loopstage")]
     [InlineData("race", "race")]
     [InlineData("goldballoon", "goldballoon")]

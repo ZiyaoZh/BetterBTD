@@ -1365,7 +1365,7 @@ public sealed class ManagedScriptLibraryServiceTests
         var collectionCount = ManagedScriptCollectionModeCatalog.Modes.Count *
                               GameElementCatalog.Maps.Count(map => map.Tier == MapDifficultyTier.Expert);
         var goldBalloonCount = GameElementCatalog.Maps.Count(map => map.Tier == MapDifficultyTier.Beginner);
-        var expectedCount = blackBorderCount + collectionCount + goldBalloonCount + 2;
+        var expectedCount = blackBorderCount + collectionCount + goldBalloonCount + MonkeyXpCatalog.Ids.Count + 2;
 
         Assert.Equal(expectedCount, slots.Count);
         Assert.Contains(slots, x => x.SlotId == ManagedScriptSlotIdFactory.CreateCustomDefaultSlotId());

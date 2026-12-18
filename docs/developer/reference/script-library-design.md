@@ -13,6 +13,7 @@ MyScripts\
 └─ Bindings\
    ├─ collection.json
    ├─ goldballoon.json
+   ├─ monkeyxp.json
    └─ blackborder.json
 ```
 
@@ -67,7 +68,9 @@ MyScripts\
 
 绑定保存 `SlotId → ScriptId`，因此一个脚本可被多个槽位复用。删除脚本时需要同步清理或标记失效绑定。
 
-收集、金气球和黑框使用专用绑定文件；循环刷关、竞速和奥德赛在任务请求中携带一个或多个脚本 ID。专用文件属于内部持久化格式：收集、金气球和黑框分别由对应的绑定窗口 ViewModel 读取脚本库快照，并通过 `ManagedScriptLibraryService.SetTaskBindings` 整批校验和保存，界面不直接编辑 JSON。其中金气球与黑框首次打开采用 `GetTaskBindingSnapshot(..., refreshMetadata: false)` 读取缓存元数据以降低加载压力，黑框窗口进一步按地图难度分类与单图分页懒加载当前页槽位，并支持手动刷新重扫脚本元数据。
+收集、金气球、刷猴子经验和黑框使用专用绑定文件；循环刷关、竞速和奥德赛在任务请求中携带一个或多个脚本 ID。专用文件属于内部持久化格式：收集、金气球、刷猴子经验和黑框分别由对应的绑定窗口 ViewModel 读取脚本库快照，并通过 `ManagedScriptLibraryService.SetTaskBindings` 整批校验和保存，界面不直接编辑 JSON。其中金气球与黑框首次打开采用 `GetTaskBindingSnapshot(..., refreshMetadata: false)` 读取缓存元数据以降低加载压力，黑框窗口进一步按地图难度分类与单图分页懒加载当前页槽位，并支持手动刷新重扫脚本元数据。
+
+刷猴子经验使用 `monkeyxp/<MonkeyTowerType 枚举名>` 作为槽位键，例如 `monkeyxp/MonkeySub`。未绑定时按需生成 `User\MonkeyXp\BuiltIn\<枚举名>.btd`。桌面分身会改用会话临时目录，避免写入共享数据。这些文件会重新生成，自定义脚本请导入脚本库并绑定。海盗猴和潜水艇猴使用水疗温泉，其余使用猴子草甸，均为简单标准、昆西。任务在每次选定目标后检查该脚本的快捷键。
 
 ## 订阅包
 

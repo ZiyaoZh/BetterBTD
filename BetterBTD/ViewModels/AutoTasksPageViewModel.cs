@@ -30,7 +30,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         Mode = StageMode.CHIMPS
     };
 
-    private static readonly StageEntryTarget GoldBalloonPlaceholderStageTarget = new()
+    private static readonly StageEntryTarget EasyStandardPlaceholderStageTarget = new()
     {
         Map = GameMapType.MonkeyMeadow,
         Difficulty = StageDifficulty.Easy,
@@ -75,7 +75,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
     private readonly Dictionary<string, TaskRuntimeWindowViewModel> _runtimeViewModelsByTaskKey = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, TextFileEditorWindow> _textEditorWindowsByKey = new(StringComparer.OrdinalIgnoreCase);
     private CollectionScriptBindingWindow? _collectionScriptBindingWindow;
-    private GoldBalloonScriptBindingWindow? _goldBalloonScriptBindingWindow;
+    private readonly Dictionary<AutoTaskKind, GoldBalloonScriptBindingWindow> _mapScriptBindingWindows = [];
     private BlackBorderScriptBindingWindow? _blackBorderScriptBindingWindow;
     private bool _isImportingAssets;
 
@@ -130,6 +130,12 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         [
             CreateCollectionTask(),
             CreateGoldBalloonTask(),
+            new AutoTaskConfig
+            {
+                Key = AutoTaskKind.MonkeyXp.ToKey(),
+                ShowStageTargetConfiguration = false,
+                ShowScriptConfiguration = true
+            },
             CreateBlackBorderTask(),
             CreateLoopStageTask(),
             CreateRaceTask(),
@@ -497,6 +503,13 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         {
             AutoTaskKind.Collection => BuildCollectionRequest(task),
             AutoTaskKind.GoldBalloon => BuildGoldBalloonRequest(task),
+            AutoTaskKind.MonkeyXp => new AutoTaskRequest
+            {
+                Kind = AutoTaskKind.MonkeyXp,
+                StageTarget = EasyStandardPlaceholderStageTarget,
+                OperationIntervalMs = Math.Max(20, task.OperationIntervalMs),
+                Key = task.Key
+            },
             AutoTaskKind.BlackBorder => BuildBlackBorderRequest(task),
             AutoTaskKind.LoopStage => BuildLoopStageRequest(task),
             AutoTaskKind.Race => BuildRaceRequest(task),
@@ -527,7 +540,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         return new AutoTaskRequest
         {
             Kind = AutoTaskKind.GoldBalloon,
-            StageTarget = GoldBalloonPlaceholderStageTarget,
+            StageTarget = EasyStandardPlaceholderStageTarget,
             RequiredScriptSlotIds = GameElementCatalog.Maps
                 .Where(map => map.Tier == MapDifficultyTier.Beginner)
                 .Select(map => ManagedScriptSlotIdFactory.CreateGoldBalloonSlotId(map.Type))
@@ -1111,9 +1124,9 @@ public sealed class AutoTasksPageViewModel : ObservableObject
             return;
         }
 
-        if (taskKind == AutoTaskKind.GoldBalloon)
+        if (taskKind is AutoTaskKind.GoldBalloon or AutoTaskKind.MonkeyXp)
         {
-            OpenGoldBalloonScriptConfig();
+            OpenMapScriptConfig(taskKind);
             return;
         }
 
@@ -1556,18 +1569,18 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         }
     }
 
-    private void OpenGoldBalloonScriptConfig()
+    private void OpenMapScriptConfig(AutoTaskKind taskKind)
     {
-        if (_goldBalloonScriptBindingWindow is not null)
+        if (_mapScriptBindingWindows.TryGetValue(taskKind, out var existing))
         {
             RunOnUiThread(() =>
             {
-                if (!_goldBalloonScriptBindingWindow.IsVisible)
+                if (!existing.IsVisible)
                 {
-                    _goldBalloonScriptBindingWindow.Show();
+                    existing.Show();
                 }
 
-                _goldBalloonScriptBindingWindow.Activate();
+                existing.Activate();
             });
             return;
         }
@@ -1578,7 +1591,8 @@ public sealed class AutoTasksPageViewModel : ObservableObject
                 _localizationService,
                 _appDialogService,
                 _managedScriptLibraryService,
-                () => _goldBalloonScriptBindingWindow?.Close());
+                () => _mapScriptBindingWindows.GetValueOrDefault(taskKind)?.Close(),
+                taskKind);
             var window = new GoldBalloonScriptBindingWindow(viewModel);
             var owner = Application.Current?.Windows
                 .OfType<Window>()
@@ -1589,8 +1603,8 @@ public sealed class AutoTasksPageViewModel : ObservableObject
                 window.Owner = owner;
             }
 
-            window.Closed += OnGoldBalloonScriptBindingWindowClosed;
-            _goldBalloonScriptBindingWindow = window;
+            window.Closed += (_, _) => _mapScriptBindingWindows.Remove(taskKind);
+            _mapScriptBindingWindows[taskKind] = window;
 
             RunOnUiThread(() =>
             {
@@ -1912,20 +1926,6 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         }
     }
 
-    private void OnGoldBalloonScriptBindingWindowClosed(object? sender, EventArgs e)
-    {
-        if (sender is not GoldBalloonScriptBindingWindow window)
-        {
-            return;
-        }
-
-        window.Closed -= OnGoldBalloonScriptBindingWindowClosed;
-        if (ReferenceEquals(_goldBalloonScriptBindingWindow, window))
-        {
-            _goldBalloonScriptBindingWindow = null;
-        }
-    }
-
     private void OnBlackBorderScriptBindingWindowClosed(object? sender, EventArgs e)
     {
         if (sender is not BlackBorderScriptBindingWindow window)
@@ -1946,6 +1946,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         {
             "collection" => AutoTaskKind.Collection,
             "goldballoon" => AutoTaskKind.GoldBalloon,
+            "monkeyxp" => AutoTaskKind.MonkeyXp,
             "blackborder" => AutoTaskKind.BlackBorder,
             "loopstage" => AutoTaskKind.LoopStage,
             "odyssey" => AutoTaskKind.Odyssey,

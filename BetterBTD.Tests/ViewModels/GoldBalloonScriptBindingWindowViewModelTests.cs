@@ -1,3 +1,4 @@
+using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.GameElements;
 using BetterBTD.Models.MyScripts;
 using BetterBTD.Models.ScriptEditor;
@@ -8,6 +9,42 @@ namespace BetterBTD.Tests.ViewModels;
 
 public sealed class GoldBalloonScriptBindingWindowViewModelTests
 {
+    [Fact]
+    public void MonkeyXp_OverridesOnlySelectedTowerAndRestoresDefault()
+    {
+        var rootDirectory = CreateRootDirectory();
+        try
+        {
+            var service = CreateLibraryService(rootDirectory);
+            var imported = ImportGoldBalloonScript(service, rootDirectory, GameMapType.MonkeyMeadow, []);
+            using var viewModel = new GoldBalloonScriptBindingWindowViewModel(
+                LocalizationService.Instance, AppDialogService.Instance, service, static () => { }, AutoTaskKind.MonkeyXp);
+
+            Assert.Equal(GameElementCatalog.MonkeyTowers.Count, viewModel.Rows.Count);
+            Assert.All(viewModel.Rows, row => Assert.Equal(string.Empty, row.SelectedScript?.ScriptId));
+            var dart = Assert.Single(viewModel.Rows, row => row.SlotId == "monkeyxp/DartMonkey");
+            var sub = Assert.Single(viewModel.Rows, row => row.SlotId == "monkeyxp/MonkeySub");
+            Assert.Equal(GameMapType.SpaPits, sub.Map);
+            Assert.DoesNotContain(sub.ScriptChoices, choice => choice.ScriptId == imported.ScriptId);
+
+            dart.SelectedScript = Assert.Single(dart.ScriptChoices, choice => choice.ScriptId == imported.ScriptId);
+            viewModel.SaveCommand.Execute(null);
+            var reloaded = CreateLibraryService(rootDirectory);
+            Assert.True(reloaded.TryResolveSlotBinding(dart.SlotId, out var id, out _));
+            Assert.Equal(imported.ScriptId, id);
+            Assert.False(reloaded.TryResolveSlotBinding("monkeyxp/BombShooter", out _, out _));
+            Assert.False(reloaded.TryResolveSlotBinding("goldballoon/MonkeyMeadow", out _, out _));
+
+            dart.SelectedScript = dart.ScriptChoices[0];
+            viewModel.SaveCommand.Execute(null);
+            Assert.False(reloaded.TryResolveSlotBinding(dart.SlotId, out _, out _));
+        }
+        finally
+        {
+            Directory.Delete(rootDirectory, recursive: true);
+        }
+    }
+
     [Fact]
     public void Constructor_LoadsBeginnerMapSlotsCleanly()
     {

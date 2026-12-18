@@ -361,7 +361,7 @@ public sealed class LoopStageAutoTaskStrategy : IAutoTaskStrategy
         return AutoTaskDecision.StartScript(
             new AutoTaskScriptQuery
             {
-                Kind = AutoTaskKind.LoopStage,
+                Kind = state.Request.Kind,
                 StageTarget = context.Target,
                 PreferredFilePath = context.FilePath,
                 StartStepIndex = startStepIndex,

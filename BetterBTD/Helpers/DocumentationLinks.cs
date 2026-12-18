@@ -10,6 +10,7 @@ public static class DocumentationLinks
         {
             "collection" => "collection",
             "goldballoon" => "golden-bloon",
+            "monkeyxp" => "monkey-xp",
             "blackborder" => "black-border",
             "loopstage" => "farming",
             "race" => "race",

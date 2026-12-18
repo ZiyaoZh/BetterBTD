@@ -30,7 +30,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
     public static GameUiActionExecutor Instance { get; } = new(ScriptInputSimulationService.Instance);
 
     internal static bool SupportsStageNavigation(AutoTaskKind kind) =>
-        kind is AutoTaskKind.LoopStage or AutoTaskKind.BlackBorder or AutoTaskKind.GoldBalloon;
+        kind is AutoTaskKind.MonkeyXp or AutoTaskKind.LoopStage or AutoTaskKind.BlackBorder or AutoTaskKind.GoldBalloon;
 
     internal static bool IsSharedActivityResult(GameUiSnapshot snapshot) =>
         snapshot.Vision is { Status: "recognized", PopupId: "race_results" or "boss_rush_results" or "boss_results" };
@@ -40,7 +40,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         snapshot.Vision is { Status: "recognized", PageId: "battle" };
 
     internal static bool IsBattleLevelUp(GameUiSnapshot snapshot) =>
-        snapshot.Vision is { Status: "recognized", PageId: "battle", PopupId: "player_level_up" or "monkey_unlock" };
+        snapshot.Vision is { Status: "recognized", PageId: "battle", PopupId: "player_level_up" or "monkey_unlock" or "hero_unlock" };
 
     internal static bool IsFrameAfterLastInput(AutoTaskRuntimeState state, GameUiSnapshot snapshot) =>
         !state.TryGetProperty<LastInput>(LastInputKey, out var last) ||
@@ -162,11 +162,12 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
             return popup switch
             {
                 "freeplay_intro" => Click("dismiss"),
+                "hero_unlock" or "battle_tutorial" => Click("dismiss"),
                 "golden_bloon_intro" or "deflation_intro" or "impoppable_intro" or "half_cash_intro" or "chimps_intro" or "sandbox_intro" => Click("dismiss"),
                 "apopalypse_intro" => Click("start"),
                 "race_retry_confirm" when isRace && raceAction == "confirm" && vision.PageId is "defeat" or "victory" =>
                     EnterPaidRace("confirm"),
-                "map_locked_notice" when isRace || state.Request.Kind == AutoTaskKind.BlackBorder => Click("dismiss"),
+                "map_locked_notice" when isRace || state.Request.Kind is AutoTaskKind.BlackBorder or AutoTaskKind.MonkeyXp => Click("dismiss"),
                 "player_level_up" => Click("advance"),
                 "monkey_unlock" => Click("unlock"),
                 "exit_game_confirm" => Click("cancel"),
@@ -264,6 +265,9 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
                 return Click("back");
         }
 
+        if (target is null && state.Request.Kind == AutoTaskKind.MonkeyXp)
+            return Click(Find("closeSearch")?.CanClick == true ? "closeSearch" : "back");
+
         if (target is null) return Fail("The active task has no resolved stage metadata.");
         bool correctMap = state.TryGetProperty<GameMapType>("Vision.SelectedMap", out var selectedMap) && selectedMap == target.Map;
         if ((vision.PageId is "difficulty" or "easy" or "medium" or "hard") && !correctMap)
@@ -339,6 +343,9 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
                 var decision = route.Planner.Next(vision, Environment.TickCount64);
                 if (decision.Target is not { } control)
                     return decision.WaitForPlayer ? Fail(decision.Waiting ?? "Player input required.") : Wait(decision.Waiting ?? "Waiting for map selection.");
+                // New accounts cannot switch to Intermediate to reset the Beginner list.
+                if (control.Id == "intermediate" && state.Request.Kind == AutoTaskKind.MonkeyXp)
+                    return Click("nextPage");
                 if (control.Id == "map" && (!VisionGameElements.TryGetMap(control.InstanceId, out var map) || map != target.Map))
                     return Fail($"The observed map card does not match the requested map {target.Map}.");
                 if (control.Id == "map" && state.Request.Kind == AutoTaskKind.BlackBorder)

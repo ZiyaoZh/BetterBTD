@@ -17,6 +17,7 @@ public sealed class AutoTaskStrategyRegistry : IAutoTaskStrategyRegistry
                 new GoldBalloonAutoTaskStrategy(),
                 new BlackBorderAutoTaskStrategy(),
                 new LoopStageAutoTaskStrategy(),
+                new MonkeyXpAutoTaskStrategy(),
                 new RaceAutoTaskStrategy(),
             ])
     {

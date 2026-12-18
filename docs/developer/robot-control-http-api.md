@@ -22,7 +22,7 @@
 | `GET game` | 读取最新观测，返回页面、弹窗和当前活动区域的 `controls`。未知画面返回空列表。 |
 | `POST actions/click_control/execute` | 参数为 `controlId`，重名时附上 `instanceId`。可指定 `pageId` 和 `popupId` 防止误点，空字符串表示无弹窗。只点击 `canClick` 为真的控件。 |
 | `GET tasks` | 返回 `tasks` 键列表。先在被控机配置好对应任务卡片。 |
-| `POST actions/run_auto_task/start` | 参数 `taskKey` 可取 `goldballoon`、`blackborder`、`loopstage`、`race`，超时 24 小时。竞速可能自动确认付费重试。 |
+| `POST actions/run_auto_task/start` | 参数 `taskKey` 可取 `goldballoon`、`blackborder`、`loopstage`、`monkeyxp`、`race`，超时 24 小时。竞速可能自动确认付费重试。 |
 | `GET scripts` | 返回本机托管脚本库的 `scripts`，含 ID、名称、地图、难度、模式和英雄。 |
 | `POST actions/run_script/start` | 参数 `scriptId` 来自上述列表，不接受文件路径。仅允许在无弹窗的 InLevel 对局中启动，超时 6 小时。调用方应检查脚本与对局匹配。 |
 | `GET operations/{operationId}` | 查询运行快照或终态结果。内存保留最近 32 个已结束操作，监听重启后清空，查不到返回 404。 |

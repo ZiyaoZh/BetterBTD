@@ -67,6 +67,23 @@ public sealed class AutoVisionFrameTests
     }
 
     [Fact]
+    public void ReadsStarterHeroGridWithOnlyQuincyUnlocked()
+    {
+        using var bgr = OpenFixture("heroes-starter-zh.jpg");
+        var snapshot = AutoVisionFrames.Read(bgr);
+        Assert.Equal("heroes", snapshot.PageId);
+        Assert.Null(snapshot.PopupId);
+        Assert.Contains(snapshot.Controls, control => control.Id == "back" && control.CanClick);
+        Assert.Equal("quincy", Assert.Single(snapshot.Controls, c => c.Id == "previewHero").Value.GetString());
+        Assert.Equal("selected", Assert.Single(snapshot.Controls, c => c.Id == "selectHero").Value.GetString());
+        var cards = snapshot.Controls.Where(c => c.Id == "heroCard").ToList();
+        Assert.Equal(15, cards.Count);
+        Assert.Equal("quincy", Assert.Single(cards, c => c.Value.GetProperty("previewed").GetBoolean()).InstanceId);
+        Assert.All(cards.Where(c => c.InstanceId != "quincy"), card =>
+            Assert.True(card.Value.GetProperty("locked").GetBoolean()));
+    }
+
+    [Fact]
     public void ReadsTwoActionVictoryControls()
     {
         using var bgr = OpenFixture("victory-two-actions-zh.png");
@@ -122,16 +139,22 @@ public sealed class AutoVisionFrameTests
         Assert.Equal(status, retry.Value.GetString());
     }
 
-    [Fact]
-    public void RaceIntroExposesOnlyDismissBeforeBattle()
+    [Theory]
+    [InlineData("hero-unlock-zh.jpg", "hero_unlock")]
+    [InlineData("race-intro.png", "race_intro")]
+    [InlineData("upgrade-intro-zh.jpg", "battle_tutorial")]
+    [InlineData("auto-start-intro-zh.jpg", "battle_tutorial")]
+    [InlineData("black-bloon-intro-zh.jpg", "battle_tutorial")]
+    [InlineData("camo-intro-zh.jpg", "battle_tutorial")]
+    public void IntroExposesOnlyDismissBeforeBattle(string fixture, string popupId)
     {
-        using var bgr = OpenFixture("race-intro.png");
+        using var bgr = OpenFixture(fixture);
         var reader = new Btd6.AutoVision.VisionReader();
         AutoVisionFrames.WithBitmap(bgr, bitmap => reader.Observe(bitmap, 0));
         var snapshot = AutoVisionFrames.WithBitmap(bgr, bitmap => reader.Observe(bitmap, 120));
         Assert.Equal("recognized", snapshot.Status);
         Assert.Equal("battle", snapshot.PageId);
-        Assert.Equal("race_intro", snapshot.PopupId);
+        Assert.Equal(popupId, snapshot.PopupId);
         Assert.Contains(snapshot.Controls, control => control.Id == "message" && !control.CanClick);
         Assert.Equal("dismiss", Assert.Single(snapshot.Controls, control => control.CanClick).Id);
         var navigator = Btd6.AutoVision.VisionNavigator.ToPage("battle");

@@ -35,6 +35,7 @@ public sealed class ManagedScriptLibraryService
     private readonly string _blackBorderBindingsFilePath;
     private readonly string _collectionBindingsFilePath;
     private readonly string _goldBalloonBindingsFilePath;
+    private readonly string _monkeyXpBindingsFilePath;
     private readonly ScriptDocumentService _scriptDocumentService;
     private readonly ManagedScriptSlotCatalogService _slotCatalogService;
     private readonly object _syncRoot = new();
@@ -59,6 +60,7 @@ public sealed class ManagedScriptLibraryService
         _blackBorderBindingsFilePath = Path.Combine(_bindingsDirectory, "blackborder.json");
         _collectionBindingsFilePath = Path.Combine(_bindingsDirectory, "collection.json");
         _goldBalloonBindingsFilePath = Path.Combine(_bindingsDirectory, "goldballoon.json");
+        _monkeyXpBindingsFilePath = Path.Combine(_bindingsDirectory, "monkeyxp.json");
         _scriptDocumentService = scriptDocumentService ?? throw new ArgumentNullException(nameof(scriptDocumentService));
         _slotCatalogService = slotCatalogService ?? throw new ArgumentNullException(nameof(slotCatalogService));
     }
@@ -854,6 +856,14 @@ public sealed class ManagedScriptLibraryService
         }
     }
 
+    internal string ResolveMonkeyXpScript(string id)
+    {
+        var slot = ManagedScriptSlotIdFactory.CreateMonkeyXpSlotId(id);
+        if (TryResolveSlotBinding(slot, out var scriptId, out var path))
+            return path;
+        return string.IsNullOrEmpty(scriptId) ? MonkeyXpCatalog.ScriptPath(id) : string.Empty;
+    }
+
     public bool TryResolveSlotBinding(string slotId, out string scriptId, out string filePath)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(slotId);
@@ -1345,6 +1355,7 @@ public sealed class ManagedScriptLibraryService
         RewriteDedicatedBindingFile(_blackBorderBindingsFilePath, oldScriptId, trimmedScriptId);
         RewriteDedicatedBindingFile(_collectionBindingsFilePath, oldScriptId, trimmedScriptId);
         RewriteDedicatedBindingFile(_goldBalloonBindingsFilePath, oldScriptId, trimmedScriptId);
+        RewriteDedicatedBindingFile(_monkeyXpBindingsFilePath, oldScriptId, trimmedScriptId);
 
         if (File.Exists(oldFilePath) && !string.Equals(oldFilePath, newFilePath, StringComparison.OrdinalIgnoreCase))
         {
@@ -1397,6 +1408,7 @@ public sealed class ManagedScriptLibraryService
         bindings.AddRange(LoadDedicatedBindingRecords(_blackBorderBindingsFilePath));
         bindings.AddRange(LoadDedicatedBindingRecords(_collectionBindingsFilePath));
         bindings.AddRange(LoadDedicatedBindingRecords(_goldBalloonBindingsFilePath));
+        bindings.AddRange(LoadDedicatedBindingRecords(_monkeyXpBindingsFilePath));
         return bindings;
     }
 
@@ -1420,6 +1432,7 @@ public sealed class ManagedScriptLibraryService
         var blackBorderBindings = LoadTaskBindingDocument(_blackBorderBindingsFilePath);
         var collectionBindings = LoadTaskBindingDocument(_collectionBindingsFilePath);
         var goldBalloonBindings = LoadTaskBindingDocument(_goldBalloonBindingsFilePath);
+        var monkeyXpBindings = LoadTaskBindingDocument(_monkeyXpBindingsFilePath);
         var manifestBindingsToRemove = new List<ManagedScriptSlotBindingRecord>();
 
         foreach (var binding in document.Bindings)
@@ -1434,7 +1447,8 @@ public sealed class ManagedScriptLibraryService
                 filePath,
                 blackBorderBindings,
                 collectionBindings,
-                goldBalloonBindings);
+                goldBalloonBindings,
+                monkeyXpBindings);
 
             if (!targetDocument.Bindings.ContainsKey(binding.SlotId))
             {
@@ -1453,6 +1467,7 @@ public sealed class ManagedScriptLibraryService
         SaveTaskBindingDocument(_blackBorderBindingsFilePath, blackBorderBindings);
         SaveTaskBindingDocument(_collectionBindingsFilePath, collectionBindings);
         SaveTaskBindingDocument(_goldBalloonBindingsFilePath, goldBalloonBindings);
+        SaveTaskBindingDocument(_monkeyXpBindingsFilePath, monkeyXpBindings);
         SaveManifest(document);
     }
 
@@ -1461,6 +1476,7 @@ public sealed class ManagedScriptLibraryService
         RemoveScriptBindingsFromDedicatedFile(_blackBorderBindingsFilePath, scriptIds);
         RemoveScriptBindingsFromDedicatedFile(_collectionBindingsFilePath, scriptIds);
         RemoveScriptBindingsFromDedicatedFile(_goldBalloonBindingsFilePath, scriptIds);
+        RemoveScriptBindingsFromDedicatedFile(_monkeyXpBindingsFilePath, scriptIds);
     }
 
     private void RemoveScriptBindingsFromDedicatedFile(string filePath, IReadOnlySet<string> scriptIds)
@@ -1506,7 +1522,8 @@ public sealed class ManagedScriptLibraryService
         string filePath,
         ManagedScriptTaskBindingDocument blackBorderBindings,
         ManagedScriptTaskBindingDocument collectionBindings,
-        ManagedScriptTaskBindingDocument goldBalloonBindings)
+        ManagedScriptTaskBindingDocument goldBalloonBindings,
+        ManagedScriptTaskBindingDocument monkeyXpBindings)
     {
         if (string.Equals(filePath, _blackBorderBindingsFilePath, StringComparison.OrdinalIgnoreCase))
         {
@@ -1521,6 +1538,11 @@ public sealed class ManagedScriptLibraryService
         if (string.Equals(filePath, _goldBalloonBindingsFilePath, StringComparison.OrdinalIgnoreCase))
         {
             return goldBalloonBindings;
+        }
+
+        if (string.Equals(filePath, _monkeyXpBindingsFilePath, StringComparison.OrdinalIgnoreCase))
+        {
+            return monkeyXpBindings;
         }
 
         throw new InvalidOperationException($"Unsupported dedicated binding file '{filePath}'.");
@@ -1678,6 +1700,9 @@ public sealed class ManagedScriptLibraryService
             case AutoTaskKind.GoldBalloon:
                 filePath = _goldBalloonBindingsFilePath;
                 return true;
+            case AutoTaskKind.MonkeyXp:
+                filePath = _monkeyXpBindingsFilePath;
+                return true;
             default:
                 filePath = string.Empty;
                 return false;
@@ -1712,6 +1737,15 @@ public sealed class ManagedScriptLibraryService
                 StringComparison.OrdinalIgnoreCase))
         {
             taskKind = AutoTaskKind.GoldBalloon;
+            return true;
+        }
+
+        if (string.Equals(
+                Path.GetFullPath(filePath),
+                Path.GetFullPath(_monkeyXpBindingsFilePath),
+                StringComparison.OrdinalIgnoreCase))
+        {
+            taskKind = AutoTaskKind.MonkeyXp;
             return true;
         }
 

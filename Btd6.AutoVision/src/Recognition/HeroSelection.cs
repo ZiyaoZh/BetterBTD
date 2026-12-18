@@ -117,9 +117,13 @@ internal static class HeroSelection
                 if (pixels.NearX(x - 4, sample, White))
                     glow++;
             }
-            bool lockVisible = currentLayout && y >= GridTop && y + 48 < GridBottom;
+            bool hasRim = count > 0 && border * 2 >= count;
+            // Starter accounts also use the left-aligned grid. Its locked cards
+            // have a dim rim, but the gold padlock remains visible. Do not infer
+            // lock state from ordinary portrait art on bright legacy cards.
+            bool lockVisible = (currentLayout || !hasRim) && y >= GridTop && y + 48 < GridBottom;
             bool locked = lockVisible && HasHeroLock(pixels, x + 22, y + 35);
-            if (!locked && (count == 0 || border * 2 < count))
+            if (!locked && !hasRim)
                 continue;
             cards.Add(new VisualControl(HeroCard.Roster[index].Label, new Area(x, top, 134, bottom - top),
                 (locked, count > 0 && glow * 2 >= count) switch

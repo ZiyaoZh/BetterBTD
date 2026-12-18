@@ -84,8 +84,8 @@ internal sealed class NavigationGraph
                     "apopalypse" => "apopalypse_intro", "impoppable" => "impoppable_intro",
                     "halfCash" => "half_cash_intro", _ => null
                 };
-                ViaLoading(entry with { Interruptions = intro is null ? ["overwrite_save", "golden_bloon_intro"] :
-                    ["overwrite_save", intro, "golden_bloon_intro"] });
+                ViaLoading(entry with { Interruptions = intro is null ? ["overwrite_save", "golden_bloon_intro", "battle_tutorial"] :
+                    ["overwrite_save", intro, "golden_bloon_intro", "battle_tutorial"] });
             }
         }
     }
@@ -144,13 +144,15 @@ internal sealed class NavigationGraph
             popupActions.Add(new(page.Id, control, target, use, [])
             {
                 PopupId = popup.Id,
-                Interruptions = popup.Id == "player_level_up" ? ["monkey_unlock"] : []
+                Interruptions = popup.Id == "player_level_up" ? ["monkey_unlock", "hero_unlock"] : []
             });
         }
     }
 
     private void DefineEvents()
     {
+        PopupEvents.Add(("battle", "英雄解锁", "hero_unlock"));
+        PopupEvents.Add(("battle", "对局教学", "battle_tutorial"));
         PopupEvents.Add(("battle", "经验达到升级条件", "player_level_up"));
         PopupEvents.Add(("battle", "达到猴子解锁等级", "monkey_unlock"));
         Event("battle", "生命耗尽", "defeat");

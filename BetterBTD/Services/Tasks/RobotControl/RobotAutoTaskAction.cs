@@ -13,6 +13,7 @@ internal sealed class RobotAutoTaskAction : IRobotGameAction
         AutoTaskKind.GoldBalloon.ToKey(),
         AutoTaskKind.BlackBorder.ToKey(),
         AutoTaskKind.LoopStage.ToKey(),
+        AutoTaskKind.MonkeyXp.ToKey(),
         AutoTaskKind.Race.ToKey()
     ];
 
