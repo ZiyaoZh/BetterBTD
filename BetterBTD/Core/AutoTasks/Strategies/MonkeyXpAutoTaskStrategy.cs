@@ -84,9 +84,10 @@ public sealed class MonkeyXpAutoTaskStrategy : IAutoTaskStrategy
         });
         state.SetProperty(LoopStageAutoTaskStateKeys.HeroSelected, false);
         state.SetProperty(LoopStageAutoTaskStateKeys.ScriptRunState, LoopStageScriptRunState.NotStarted);
-        // The warehouse visit consumed multiple frames. Navigate only on a new observation.
+        // The runner sees home on both sides of the warehouse visit. Mark navigation
+        // now so its first fresh frame starts a new timeout before we click Play.
         var name = GameElementCatalog.GetMonkeyTowerDisplayName(Enum.Parse<MonkeyTowerType>(id));
-        return AutoTaskDecision.Wait(string.Format(Text("Ready"), name), 300, AutoTaskPhase.PreparingStage);
+        return AutoTaskDecision.Wait(string.Format(Text("Ready"), name), 300, AutoTaskPhase.NavigatingToStage);
     }
 
     private static string Text(string key) => LocalizationService.Instance.T("Tasks.MonkeyXp." + key);

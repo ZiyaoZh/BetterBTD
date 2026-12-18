@@ -1,6 +1,7 @@
 using System.Text.Json;
 using BetterBTD.Core.AutoTasks;
 using BetterBTD.Core.AutoTasks.Runtime;
+using BetterBTD.Core.AutoTasks.Strategies;
 using BetterBTD.Models;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.GameElements;
@@ -85,6 +86,52 @@ public sealed class AutoTaskStuckRecoveryTests
         Assert.False(tracker.Observe(CreateSnapshot(GameUiStateId.Unknown, startedAt), AutoTaskPhase.PreparingStage, 0));
         Assert.False(tracker.Observe(CreateSnapshot(GameUiStateId.InLevel, startedAt.AddSeconds(20)), AutoTaskPhase.ExecutingScript, 0));
         Assert.False(tracker.Observe(CreateSnapshot(GameUiStateId.Unknown, startedAt.AddSeconds(30)), AutoTaskPhase.PreparingStage, 0));
+    }
+
+    [Fact]
+    public async Task MonkeyXp_WarehouseVisitRestartsHomeTimeoutOnlyOnce()
+    {
+        var start = DateTimeOffset.UtcNow;
+        var ui = new QueueUiStateService(
+        [
+            CreateSnapshot(GameUiStateId.MainMenu, start),
+            CreateSnapshot(GameUiStateId.MainMenu, start.AddSeconds(22)),
+            CreateSnapshot(GameUiStateId.MainMenu, start.AddSeconds(32))
+        ]);
+        var navigation = new WaitingActionExecutor();
+        var services = new AutoTaskRuntimeServices
+        {
+            GameUiState = ui,
+            UiActionExecutor = navigation,
+            ScriptResolver = new UnusedScriptResolver(),
+            ScriptExecutor = new UnusedScriptExecutor()
+        };
+        var strategy = new MonkeyXpAutoTaskStrategy(
+            (_, _, _) => Task.FromResult<string?>("DartMonkey"), MonkeyXpCatalog.ScriptPath);
+        var runner = new AutoTaskRunner(new SingleStrategyRegistry(strategy), services,
+            AutoTaskRuntimeScriptPreviewService.Instance, () => false);
+
+        var result = await runner.ExecuteAsync(new AutoTaskRequest
+        {
+            Kind = AutoTaskKind.MonkeyXp,
+            StageTarget = CreateRequest().StageTarget
+        }, CreateOptions(services));
+
+        Assert.Equal("StuckUiTimeout", result.Failure?.Checkpoint);
+        Assert.Equal(1, navigation.Attempts);
+        Assert.Equal(3, ui.CaptureCount);
+    }
+
+    private sealed class WaitingActionExecutor : IGameUiActionExecutor
+    {
+        public int Attempts { get; private set; }
+
+        public Task<GameUiActionExecutionResult> ExecuteAsync(AutoTaskRuntimeState state,
+            GameUiSnapshot snapshot, CancellationToken cancellationToken = default)
+        {
+            Attempts++;
+            return Task.FromResult(new GameUiActionExecutionResult { Succeeded = true, RecommendedDelayMs = 1 });
+        }
     }
 
     [Theory]
