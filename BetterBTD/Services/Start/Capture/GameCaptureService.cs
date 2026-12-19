@@ -5,7 +5,8 @@ using OpenCvSharp;
 
 namespace BetterBTD.Services.Start.Capture;
 
-internal readonly record struct CaptureFrameInfo(long Session, long Sequence, DateTimeOffset CapturedAt, DateTimeOffset PublishedAt);
+internal readonly record struct CaptureFrameInfo(long Session, long Sequence, DateTimeOffset CapturedAt,
+    DateTimeOffset PublishedAt, DateTimeOffset? ValidUntil = null);
 
 public sealed class GameCaptureService
 {
@@ -320,7 +321,8 @@ public sealed class GameCaptureService
                 return false;
             }
 
-            info = new(_session, _latestFrameSequence, _latestFrameCapturedAt, _latestFramePublishedAt);
+            info = new(_session, _latestFrameSequence, _latestFrameCapturedAt, _latestFramePublishedAt,
+                _latestFrameCapturedAt + ResolveFreshFrameMaxAge(_currentOptions));
             width = latestFrame!.Width;
             height = latestFrame.Height;
             fingerprint = _latestFrameFingerprint;

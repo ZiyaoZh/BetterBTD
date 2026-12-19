@@ -198,7 +198,14 @@ internal sealed class CoopRecognition(string path)
         bool expanded = Dropdowns(f, controls);
         if (!expanded && Distance(f, "copy") < 42)
             controls.Add(Control("复制代码", 661, 262, 46, 45));
-        foreach (var (label, x) in new[] { ("公开", 436), ("准备", 663) })
+        // Once public, a single ready button spans the former gap between the two buttons.
+        bool centered = Enumerable.Range(0, 9).Count(i =>
+        {
+            var c = Pixel(f, 615 + i * 5, 654);
+            return c.G > 95 && c.G > c.R + 50 && c.B < 95;
+        }) >= 6;
+        (string Label, int X)[] buttons = centered ? [("准备", 551)] : [("公开", 436), ("准备", 663)];
+        foreach (var (label, x) in buttons)
         {
             // Read both margins, away from the caption and pointer.
             int green = 0, bright = 0;

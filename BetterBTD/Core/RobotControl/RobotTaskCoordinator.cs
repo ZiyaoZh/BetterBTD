@@ -29,6 +29,8 @@ public sealed class RobotTaskCoordinator
     private readonly Queue<RobotActionResponse> _history = new();
     internal RobotTaskConfiguration? Configuration { get; private set; }
 
+    internal GameCaptureService Capture => _gameCaptureService;
+
     public async Task<RobotGameStateSnapshot> ObserveAsync(CancellationToken token)
     {
         return RobotGameStateSnapshot.From(await CaptureSnapshotAsync(token).ConfigureAwait(false));

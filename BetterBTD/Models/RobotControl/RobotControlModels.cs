@@ -195,8 +195,38 @@ public sealed record RobotControlSnapshot(
     }
 }
 
+public sealed record RobotLobbySnapshot(string? Map, string? Difficulty, string? Mode, string? Partition,
+    IReadOnlyDictionary<string, string?> Slots, int? Joined, int? Capacity, bool? ReadyAvailable,
+    bool? Loading, IReadOnlyList<string> HostEvidence)
+{
+    internal static RobotLobbySnapshot From(IReadOnlyList<RobotControlSnapshot> controls)
+    {
+        RobotControlSnapshot? Find(string id) => controls.FirstOrDefault(c => c.Id == id);
+        string? Value(string id) => Find(id)?.Value is { ValueKind: System.Text.Json.JsonValueKind.String } value
+            ? value.GetString() : null;
+
+        var slots = Enumerable.Range(1, 4).ToDictionary(i => $"slot{i}", i => Value($"slot{i}"));
+        var complete = slots.Values.All(v => v is "waiting" or "occupied" or "closed");
+        var host = controls.Where(c => c.CanClick && c.Id is "changeMap" or "public" or
+            "closeSlot3" or "closeSlot4" or "enableSlot3" or "enableSlot4").Select(c => c.Id).ToArray();
+        return new(Value("currentMap"), Value("difficulty"), Value("mode"), Value("partition"), slots,
+            complete ? slots.Values.Count(v => v == "occupied") : null,
+            complete ? slots.Values.Count(v => v != "closed") : null, Find("ready")?.CanClick,
+            controls.Count == 0 ? true : complete ? false : null, host);
+    }
+}
+
 public sealed class RobotGameStateSnapshot
 {
+    public DateTimeOffset? ValidUntil { get; init; }
+    public bool IsFresh => ValidUntil > DateTimeOffset.UtcNow;
+    public int? Gold { get; init; }
+    public int? Round { get; init; }
+    public bool? IsPlacingMonkey { get; init; }
+    public bool? IsPaused { get; init; }
+    public bool? IsCoop { get; init; }
+    public RobotLobbySnapshot? Lobby { get; init; }
+
     public IReadOnlyList<RobotControlSnapshot> Controls { get; init; } = [];
 
     public DateTimeOffset CapturedAt { get; init; } = DateTimeOffset.UtcNow;
@@ -227,16 +257,29 @@ public sealed class RobotGameStateSnapshot
             };
         }
 
+        var vision = snapshot.Vision is { Status: "recognized" } recognized ? recognized : null;
+        var page = vision?.PageId;
+        var controls = vision is not null
+            ? vision.Controls.Select(RobotControlSnapshot.From).ToArray() : [];
+        var battle = page == "battle" && snapshot.Vision?.PopupId is null;
+        var stage = battle && snapshot.StageState?.CapturedAt == snapshot.CapturedAt ? snapshot.StageState : null;
         return new RobotGameStateSnapshot
         {
+            ValidUntil = snapshot.ValidUntil,
+            Gold = stage?.Gold,
+            Round = stage?.Round,
+            IsPlacingMonkey = stage?.IsPlacingMonkey,
+            IsPaused = page == "pause" ? true : battle ? false : null,
+            IsCoop = page is "coop_lobby" or "coop_maps" || vision?.PopupId is "coop_intro" or "coop_exit_confirm" ||
+                controls.Any(c => c.Id is "coopPanel" or "closeCoopPanel" or "giveCash" or "playerDisconnected")
+                ? true : null,
+            Lobby = page == "coop_lobby" && snapshot.Vision?.PopupId is null ? RobotLobbySnapshot.From(controls) : null,
             CapturedAt = snapshot.CapturedAt,
             SourceFrameSequence = snapshot.SourceFrameSequence > 0 ? snapshot.SourceFrameSequence : null,
             VisionStatus = snapshot.Vision?.Status,
             PageId = snapshot.Vision?.PageId,
             PopupId = snapshot.Vision?.PopupId,
-            Controls = snapshot.Vision is { Status: "recognized" } vision
-                ? vision.Controls.Select(RobotControlSnapshot.From).ToArray()
-                : [],
+            Controls = controls,
             UiState = snapshot.State,
             Confidence = snapshot.State == GameUiStateId.Unknown ? 0d : 1d,
             Summary = snapshot.Summary

@@ -24,6 +24,87 @@ public sealed class RobotTaskRuntimeTests
 {
     private const string TestAccessToken = "BTBTD-TEST01";
 
+    private static Btd6.AutoVision.VisionControl Control(string id, object? value = null, bool clickable = false) =>
+        new(id, null, new(10, 10, 20, 20), clickable ? "available" : "disabled", clickable,
+            JsonSerializer.SerializeToElement(value));
+
+    private static RobotGameStateSnapshot Observe(string page, params Btd6.AutoVision.VisionControl[] controls)
+    {
+        var now = DateTimeOffset.UtcNow;
+        return RobotGameStateSnapshot.From(GameUiStateService.Observe(
+            new("recognized", page, null, controls), 42, now, validUntil: now.AddSeconds(5)));
+    }
+
+    [Fact]
+    public void LobbyRequiresCompleteSlotEvidence()
+    {
+        var loading = Assert.IsType<RobotLobbySnapshot>(Observe("coop_lobby").Lobby);
+        Assert.True(loading.Loading);
+        Assert.Null(loading.Joined);
+        Assert.Null(loading.Capacity);
+        Assert.Null(loading.ReadyAvailable);
+        Assert.Empty(loading.HostEvidence);
+
+        var partial = Assert.IsType<RobotLobbySnapshot>(Observe("coop_lobby", Control("slot1", "occupied")).Lobby);
+        Assert.Null(partial.Loading);
+        Assert.Null(partial.Joined);
+        Assert.Null(partial.Capacity);
+
+        var game = Observe("coop_lobby", Control("slot1", "occupied"), Control("slot2", "occupied"),
+            Control("slot3", "waiting"), Control("slot4", "closed"), Control("ready"),
+            Control("changeMap", clickable: true), Control("currentMap", "Hedge"), Control("partition", "none"),
+            Control("difficulty", "hard"), Control("mode", "standard"));
+        Assert.True(game.IsCoop);
+        var lobby = Assert.IsType<RobotLobbySnapshot>(game.Lobby);
+        Assert.False(lobby.Loading);
+        Assert.Equal(2, lobby.Joined);
+        Assert.Equal(3, lobby.Capacity);
+        Assert.False(lobby.ReadyAvailable);
+        Assert.Equal("changeMap", Assert.Single(lobby.HostEvidence));
+        Assert.Equal(("Hedge", "hard", "standard", "none"), (lobby.Map, lobby.Difficulty, lobby.Mode, lobby.Partition));
+        Assert.Equal(10, game.Controls.Count);
+    }
+
+    [Fact]
+    public void BattleUsesOnlyMatchingStageAndCurrentEvidence()
+    {
+        var battle = Observe("battle", Control("cash", 0), Control("round", new { current = 3, total = 80 }),
+            Control("cancelPlacement"), Control("coopPanel"));
+        Assert.True(battle.IsFresh);
+        Assert.Equal(0, battle.Gold);
+        Assert.Equal(3, battle.Round);
+        Assert.True(battle.IsPlacingMonkey);
+        Assert.True(battle.IsCoop);
+        Assert.False(battle.IsPaused);
+        Assert.True(Observe("pause").IsPaused);
+        Assert.Null(Observe("battle").IsCoop);
+        var now = DateTimeOffset.UtcNow;
+        var stale = RobotGameStateSnapshot.From(GameUiStateService.Observe(new("recognized", "battle", null, []),
+            43, now, new() { CapturedAt = now.AddSeconds(-1), Gold = 900, Round = 80 }, now.AddSeconds(-1)));
+        Assert.False(stale.IsFresh);
+        Assert.Null(stale.Gold);
+        Assert.Null(stale.Round);
+    }
+
+    [Fact]
+    public void ScreenshotEncodesOpaquePixelsAndMatchingFrameMetadata()
+    {
+        using var frame = new OpenCvSharp.Mat(720, 1280, OpenCvSharp.MatType.CV_8UC4, new OpenCvSharp.Scalar(12, 34, 56, 0));
+        var now = DateTimeOffset.UtcNow;
+        var shot = JsonSerializer.SerializeToElement(RobotTaskHttpServer.EncodeScreenshot(frame,
+            new(1, 21, now, now, now.AddSeconds(5))), JsonSerializerOptions.Web);
+        Assert.Equal(21, shot.GetProperty("sourceFrameSequence").GetInt64());
+        Assert.Equal(21, shot.GetProperty("game").GetProperty("sourceFrameSequence").GetInt64());
+        Assert.Equal(now, shot.GetProperty("game").GetProperty("capturedAt").GetDateTimeOffset());
+        Assert.Equal(1920, shot.GetProperty("referenceWidth").GetInt32());
+        Assert.Equal(1080, shot.GetProperty("referenceHeight").GetInt32());
+        using var image = OpenCvSharp.Cv2.ImDecode(shot.GetProperty("imageBase64").GetBytesFromBase64(),
+            OpenCvSharp.ImreadModes.Unchanged);
+        Assert.Equal(3, image.Channels());
+        Assert.Equal(shot.GetProperty("gameArea").GetProperty("width").GetInt32(), image.Width);
+        Assert.Equal(720, image.Height);
+        Assert.Equal(new OpenCvSharp.Vec3b(12, 34, 56), image.At<OpenCvSharp.Vec3b>(0, 0));
+    }
     [Theory]
     [InlineData(null)]
     [InlineData("")]
@@ -222,10 +303,18 @@ public sealed class RobotTaskRuntimeTests
             using var client = new HttpClient { BaseAddress = new Uri(url + "api/robot-task/"), Timeout = TimeSpan.FromSeconds(5) };
             const string start = "actions/blocking-runtime/start";
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("status")).StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("screenshot")).StatusCode);
             client.DefaultRequestHeaders.Authorization = new("Bearer", "BTBTD-WRONG1");
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync(start, null)).StatusCode);
             client.DefaultRequestHeaders.Authorization = new("Bearer", token);
-            Assert.Contains("InLevel", await client.GetStringAsync("game"));
+            using var game = JsonDocument.Parse(await client.GetStringAsync("game"));
+            Assert.Equal("InLevel", game.RootElement.GetProperty("uiState").GetString());
+            Assert.Equal(JsonValueKind.Array, game.RootElement.GetProperty("controls").ValueKind);
+            Assert.False(game.RootElement.GetProperty("isFresh").GetBoolean());
+            using var missing = await client.GetAsync("screenshot");
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, missing.StatusCode);
+            Assert.True(missing.Headers.CacheControl?.NoStore);
+            Assert.Contains("NoFreshFrame", await missing.Content.ReadAsStringAsync());
             Assert.Contains("loopstage", await client.GetStringAsync("tasks"));
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync(start, new StringContent("{"))).StatusCode);
             using var response = await client.PostAsync(start, null);

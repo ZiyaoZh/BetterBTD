@@ -20,6 +20,7 @@
 | 请求 | 行为 |
 | --- | --- |
 | `GET game` | 读取最新观测，返回页面、弹窗和当前活动区域的 `controls`。未知画面返回空列表。 |
+| `GET screenshot` | 读取游戏客户区 PNG 和同一帧的单帧识别结果。使用相同的 Bearer 鉴权，禁止缓存。 |
 | `POST actions/click_control/execute` | 参数为 `controlId`，重名时附上 `instanceId`。可指定 `pageId` 和 `popupId` 防止误点，空字符串表示无弹窗。只点击 `canClick` 为真的控件。 |
 | `POST actions/input_text/execute` | 必填 `pageId`、`controlId`、`text`。替换已识别的房间代码或地图搜索文本，不提交。 |
 | `GET tasks` | 返回 `tasks` 键列表。可读取卡片配置或本次直接传参。 |
@@ -31,6 +32,20 @@
 
 点击会先重新核对目标，发送一次点击并等待更新的帧。Completed 只表示已取得点击后的观测。检查响应的 `state` 或再次查询 `game` 确认效果，超时也可能已经点击，避免盲目重试。控件包含 `id`、`instanceId`、`availability`、`canClick`、`bounds`（1920 × 1080 基准）和 `value`。
 
+### 观测时间与截图
+
+`GET game` 保留原字段和控件，使用 AutoVision 的连续帧稳定结果。帧号 `sourceFrameSequence` 在捕获会话内使用，时间为带时区的 ISO 8601。仅在 `isFresh=true` 且未到 `validUntil` 时使用观测。有效期从 `capturedAt` 起按捕获周期的五倍计算，限制在 1.5 至 5 秒。无帧时帧号和截止时间为 `null`，`isFresh=false`，忽略占位时间。历史操作中的状态可能已经过期。新鲜度只说明捕获时间，识别是否成功请看 `visionStatus`。
+
+`GET screenshot` 返回 JSON，含 `capturedAt`、`validUntil`、`sourceFrameSequence`、`width`、`height`、`gameArea`、`referenceWidth=1920`、`referenceHeight=1080`、`mimeType=image/png`、`imageBase64` 和 `game`。解码 Base64 即可读图。无有效帧或编码完成时已过期返回 HTTP 503 和 `{"code":"NoFreshFrame"}`。截图可能含玩家信息，避免写入公共日志。
+
+- 捕获层已裁到游戏客户区，`gameArea` 为整张图的像素矩形，原点在左上。基准点 (x, y) 映射到像素 (gameArea.x + x × gameArea.width / 1920, gameArea.y + y × gameArea.height / 1080)，四舍六入五取偶后限制在图内。识别支持 16:9 窗口。
+- 截图内的 `game` 与图片共用一份像素，使用独立单帧识别，不推进稳定状态。单帧可能抖动，尤其是回合与金币。单独轮询的 `GET game` 可能已是下一帧，稳定器也可能短暂保留已确认的 HUD 数值。需要逐像素核对时使用截图内的 `game`。执行动作前重新确认稳定状态。
+
+### 对局与多人大厅
+
+- `gold`、`round`、`isPlacingMonkey` 来自本次战场快照，零金币有效。暂停菜单 `isPaused=true`，无弹窗战场为 false，回合间等待可查 `roundControl.value`。`isCoop` 在多人大厅、多人选图、合作提示、合作退局确认或看到队友控件时为 true。缺少证据时返回 `null`，例如升级面板遮住队友入口时。所有未知数值或开关均用 `null`。
+- 识别到无弹窗的 `coop_lobby` 时返回 `lobby`，其他页面为 `null`。字段有 `map`（如 Hedge）、`difficulty`、`mode`、`partition`、`slots`（slot1 至 slot4）、`joined`、`capacity`、`readyAvailable`、`loading` 和 `hostEvidence`。四栏状态齐全时统计 occupied 为已加入，occupied 加 waiting 为容量，closed 不计。空控件表示加载，人数和容量未知。部分栏位缺失时加载状态和两项统计均未知。
+- `hostEvidence` 列出可点击的更换地图、公开和栏位管理控件 ID，空数组无法判定身份。公开后准备按钮居中，按最新的 `ready` 控件判断可用性。发车前连续确认人数和准备状态，不要用单帧推断玩家持续在线。脚本运行时只读观测。
 多人房间加载地图时仍返回 `coop_lobby`，占位画面没有可操作控件。开局合作说明返回 `battle` 和 `coop_intro`，点击 `dismiss` 后重新观测，部分模式还会显示规则提示。多人暂停沿用 `pause`，底部为 `store`、`home`、`resume`。点击 `home` 后的 `coop_exit_confirm` 提供 `cancel`（返回暂停）和 `confirm`（离开对局）。导航不会自动确认退局。
 
 网络不可用提示 `network_error` 是独立共享弹窗，页面 ID 始终为 `null`，即使刚刚识别到背景页面也不会继承。只提供只读的 `message` 区域和可点击的 `dismiss`，关闭后应重新读帧。支持共享弹窗处理的自动任务可关闭该提示，关闭不代表网络已经恢复。

@@ -36,19 +36,20 @@ public sealed class GameUiStateService : IGameUiStateService
             }
 
             if (_latest?.SourceFrameSequence != info.Sequence || !ReferenceEquals(_latest.Vision, vision))
-                _latest = Observe(vision, info.Sequence, info.CapturedAt);
+                _latest = Observe(vision, info.Sequence, info.CapturedAt, validUntil: info.ValidUntil);
             ExecutionObservationScope.Current?.Describe(_latest.Summary);
             return Task.FromResult(_latest);
         }
     }
 
     internal static GameUiSnapshot Observe(VisionSnapshot vision, long sequence, DateTimeOffset capturedAt,
-        GameStageStateSnapshot? stageState = null)
+        GameStageStateSnapshot? stageState = null, DateTimeOffset? validUntil = null)
     {
         var state = Classify(vision);
         return new GameUiSnapshot
         {
             Vision = vision,
+            ValidUntil = validUntil,
             SourceFrameSequence = sequence,
             CapturedAt = capturedAt,
             State = state,

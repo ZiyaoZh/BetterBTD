@@ -170,6 +170,8 @@ public sealed class GameUiSnapshot
 {
     public long SourceFrameSequence { get; init; }
 
+    public DateTimeOffset? ValidUntil { get; init; }
+
     public Btd6.AutoVision.VisionSnapshot? Vision { get; init; }
 
     public DateTimeOffset CapturedAt { get; init; } = DateTimeOffset.UtcNow;

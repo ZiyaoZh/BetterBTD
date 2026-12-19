@@ -25,6 +25,7 @@ public sealed class RobotTaskHttpServer
     private readonly ManagedScriptLibraryService? _library;
     private readonly object _syncRoot = new();
     private readonly HashSet<Task> _requestTasks = [];
+    private readonly SemaphoreSlim _screenshotGate = new(1, 1);
 
     private HttpListener? _listener;
     private CancellationTokenSource? _cancellationSource;
@@ -290,6 +291,19 @@ public sealed class RobotTaskHttpServer
             .Trim('/')
             .Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             ?? [];
+
+        if (request.HttpMethod == "GET" && IsPath(pathSegments, "api", "robot-task", "screenshot"))
+        {
+            var screenshot = await CaptureScreenshotAsync(cancellationToken).ConfigureAwait(false);
+            if (screenshot is not null)
+            {
+                await WriteJsonAsync(context, HttpStatusCode.OK, screenshot, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            await WriteJsonAsync(context, HttpStatusCode.ServiceUnavailable, new { code = "NoFreshFrame" },
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
 
         if (request.HttpMethod == "GET" && IsPath(pathSegments, "api", "robot-task", "game"))
         {
@@ -636,5 +650,47 @@ public sealed class RobotTaskHttpServer
         public string? RequestId { get; set; }
 
         public Dictionary<string, object?>? Parameters { get; set; }
+    }
+
+    private async Task<object?> CaptureScreenshotAsync(CancellationToken token)
+    {
+        // Queue before cloning so overlapping requests cannot retain a backlog of stale frames.
+        await _screenshotGate.WaitAsync(token).ConfigureAwait(false);
+        try
+        {
+            if (!_coordinator.Capture.TryReadFrame(null, out var frame, out var info) || frame is null)
+                return null;
+
+            using (frame)
+            {
+                var screenshot = EncodeScreenshot(frame, info);
+                return info.ValidUntil > DateTimeOffset.UtcNow ? screenshot : null;
+            }
+        }
+        finally
+        {
+            _screenshotGate.Release();
+        }
+    }
+
+    internal static object EncodeScreenshot(OpenCvSharp.Mat frame, CaptureFrameInfo info)
+    {
+        var vision = CaptureAnalysis.AutoVisionFrames.Read(frame);
+        var state = AutoTasks.GameUiStateService.Observe(vision, info.Sequence, info.CapturedAt, validUntil: info.ValidUntil);
+        // Capture alpha is not guaranteed to be opaque.
+        using var bgr = new OpenCvSharp.Mat();
+        if (frame.Channels() == 4)
+            OpenCvSharp.Cv2.CvtColor(frame, bgr, OpenCvSharp.ColorConversionCodes.BGRA2BGR);
+        OpenCvSharp.Cv2.ImEncode(".png", bgr.Empty() ? frame : bgr, out var png);
+        return new
+        {
+            info.CapturedAt, info.ValidUntil, sourceFrameSequence = info.Sequence,
+            frame.Width, frame.Height,
+            gameArea = new { x = 0, y = 0, frame.Width, frame.Height },
+            referenceWidth = 1920, referenceHeight = 1080,
+            game = RobotGameStateSnapshot.From(state),
+            mimeType = "image/png",
+            imageBase64 = png
+        };
     }
 }
