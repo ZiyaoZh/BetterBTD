@@ -1,9 +1,9 @@
 internal sealed class BattlePage() : GamePage("battle")
 {
-    private sealed class TeammateControl(string id, string label, bool clickable)
+    private sealed class TeammateControl(string id, string label, bool clickable, string kind = "button")
         : GameControl(id, label, clickable)
     {
-        public override string Kind => "button";
+        public override string Kind => kind;
         public override bool Repeated => true;
         protected override string? InstanceId(VisualControl visual) => visual.State;
         protected override object? ReadValue(VisualControl visual) => null;
@@ -19,6 +19,7 @@ internal sealed class BattlePage() : GamePage("battle")
         [Pause, ReturnToTowers, CancelPlacement, RoundControl,
             new Button("coopPanel", "队友面板"), new Button("closeCoopPanel", "关闭队友面板"),
             new TeammateControl("giveCash", "给队友打钱", true),
+            new TeammateControl("playerDisconnected", "已断开连接", false, "label"),
             new TeammateControl("removePlayer", "移除断线队友", false),
             new Button("instaPanel", "瞬发猴面板入口"), new Button("instaCard", "瞬发猴卡"),
             new Button("towerCard", "猴子卡"), new Button("placedTower", "已放置的猴子"),

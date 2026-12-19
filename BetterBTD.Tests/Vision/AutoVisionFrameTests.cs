@@ -20,8 +20,10 @@ public sealed class AutoVisionFrameTests
     [Theory]
     [InlineData("coop-panel-zh.jpg", false, 1280)]
     [InlineData("coop-panel-zh.jpg", false, 1920)]
+    [InlineData("coop-panel-zh.jpg", false, 2560)]
     [InlineData("coop-disconnected-zh.jpg", true, 1280)]
     [InlineData("coop-disconnected-zh.jpg", true, 1920)]
+    [InlineData("coop-disconnected-zh.jpg", true, 2560)]
     public void DistinguishesDonationFromRemovalByPlayer(string fixture, bool disconnected, int width)
     {
         using var source = OpenFixture(fixture);
@@ -30,11 +32,25 @@ public sealed class AutoVisionFrameTests
         Assert.Equal("battle", snapshot.PageId);
         Assert.Contains(snapshot.Controls, c => c.Id == "closeCoopPanel" && c.CanClick);
         Assert.DoesNotContain(snapshot.Controls, c => c.Id == "coopPanel");
+        Assert.Equal(disconnected ? 1 : 0, snapshot.Controls.Count(c => c.Id == "playerDisconnected"));
+        if (disconnected)
+            Assert.Contains(snapshot.Controls, c => c is { Id: "playerDisconnected", InstanceId: "P3", CanClick: false });
         var rows = snapshot.Controls.Where(c => c.Id is "giveCash" or "removePlayer").ToArray();
         Assert.Equal(2, rows.Length);
         Assert.Equal(("P1", "giveCash", true), (rows[0].InstanceId, rows[0].Id, rows[0].CanClick));
         Assert.Equal(("P3", disconnected ? "removePlayer" : "giveCash", !disconnected),
             (rows[1].InstanceId, rows[1].Id, rows[1].CanClick));
+    }
+
+    [Fact]
+    public void CenteredDisconnectHasNoPlayerAction()
+    {
+        using var frame = OpenFixture("coop-offline-zh.jpg");
+        var snapshot = AutoVisionFrames.Read(frame);
+        Assert.Contains(snapshot.Controls, c => c is { Id: "giveCash", InstanceId: "P1", CanClick: true });
+        var offline = Assert.Single(snapshot.Controls, c => c.InstanceId == "P3");
+        Assert.Equal("playerDisconnected", offline.Id);
+        Assert.False(offline.CanClick);
     }
 
     [Fact]

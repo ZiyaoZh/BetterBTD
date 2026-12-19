@@ -1,8 +1,8 @@
 # Btd6.AutoVision.Core
 
-此目录包含 [BTD6-AutoVision](https://github.com/ZiyaoZh/BTD6-AutoVision) 的进程内识别库，固定于上游提交 `7c6681f7f888d7fc07c969e77bb61912a50de3f1`。模型配置、二进制特征、地图图鉴和英雄名称栏数据与源码属于同一版本。
+此目录包含 [BTD6-AutoVision](https://github.com/ZiyaoZh/BTD6-AutoVision) 的进程内识别库，固定于上游提交 `b9ff0728363f87b67257d52f64a094d5d36f5b68`。模型配置、二进制特征、地图图鉴和英雄名称栏数据与源码属于同一版本。
 
-本地保留对局教学弹窗、英雄识别和多人对局队友面板识别差异。同步时比对前一固定版本，合并这些差异。多人界面还需要同版本的 `data/coop.json`，包括队友入口、现金面板、金额符号和断线移除特征。
+本地保留对局教学弹窗和英雄识别差异。同步时比对前一固定版本，合并这些差异。多人界面还需要同版本的 `data/coop.json`，包括队友入口、现金面板、金额符号和断线移除特征。
 
 更新时在上游提交完成并运行 `dotnet run -c Release --project tests/NavigationChecks.csproj` 后，用 `git archive <上游提交> core src/Pages src/Recognition src/Navigation data` 导出至空目录。将导出目录下 `core/` 的文件放在本目录根部，按原路径同步 `src/` 和 `data/`，移除上游已删除的文件，并更新上述提交号。
 

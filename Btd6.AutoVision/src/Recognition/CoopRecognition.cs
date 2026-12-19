@@ -42,9 +42,17 @@ internal sealed class CoopRecognition(string path)
                     var player = PlayerBadge(f, dy);
                     if (player is null)
                         continue;
-                    if (Distance(f, "removePlayer", dy: dy - 122) < 38 &&
-                        Distance(f, "disconnect", dy: dy - 122) < 40)
-                        controls.Add(Control("移除断线队友", 923, 170 + dy, 148, 45, player));
+                    // The sample is from row two. Without the remove button the text moves down 22 px.
+                    int offset = dy - 122;
+                    double upper = Distance(f, "disconnect", dy: offset);
+                    double centered = Distance(f, "disconnect", dy: offset + 22);
+                    if (Math.Min(upper, centered) < 36)
+                    {
+                        int y = 133 + dy + (centered < upper ? 22 : 0);
+                        controls.Add(Control("已断开连接", 942, y, 114, 28, player));
+                        if (upper < centered && Distance(f, "removePlayer", dy: offset) < 38)
+                            controls.Add(Control("移除断线队友", 923, 170 + dy, 148, 45, player));
+                    }
                     else if (Distance(f, "rowCoins", dy: dy) < 38 && HasAmount(f, dy))
                         controls.Add(Control("给队友打钱", 923, 170 + dy, 148, 45, player));
                 }
@@ -78,7 +86,7 @@ internal sealed class CoopRecognition(string path)
         if (Pixel(f, 1050, 190 + dy) is not { G: > 160, B: < 95, R: < 160 })
             return false;
         for (int dx = -32; dx <= 14; dx++)
-            if (Distance(f, "currency", dx, dy) < 34 && Bright(f, 987 + dx, 185 + dy, 13, 15, step: 1))
+            if (Distance(f, "currency", dx, dy) < 34 && Bright(f, 987 + dx, 185 + dy, 23, 15, step: 1))
                 return true;
         return false;
     }
