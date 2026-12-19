@@ -39,6 +39,10 @@ internal sealed class FakeScriptInputSimulationEnvironment : IScriptInputSimulat
 
     public string TargetWindowTitle => _windowInfo.Title;
 
+    public bool IsForeground { get; set; } = true;
+
+    public bool IsForegroundWindow(nint handle) => IsForeground && handle == _windowInfo.Handle;
+
     public bool TryGetTargetWindowInfo(out GameWindowInfo windowInfo)
     {
         windowInfo = _windowInfo;

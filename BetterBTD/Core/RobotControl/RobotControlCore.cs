@@ -364,6 +364,7 @@ public sealed class RobotUiAutomationRuleRegistry
 public static class RobotGameActionCatalog
 {
     public const string ClickControl = "click_control";
+    public const string InputText = "input_text";
     public const string CreateMultiplayerRoom = "create_multiplayer_room";
     public const string JoinMultiplayerRoom = "join_multiplayer_room";
     public const string SelectHero = "select_hero";
@@ -377,6 +378,7 @@ public static class RobotGameActionCatalog
         return
         [
             new RobotClickControlAction(),
+            new RobotInputTextAction(),
             new RobotScriptAction(),
             new BetterBTD.Services.Tasks.RobotControl.RobotAutoTaskAction(),
             new PlaceholderRobotGameAction(new RobotActionMetadata

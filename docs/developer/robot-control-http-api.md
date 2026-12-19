@@ -21,6 +21,7 @@
 | --- | --- |
 | `GET game` | 读取最新观测，返回页面、弹窗和当前活动区域的 `controls`。未知画面返回空列表。 |
 | `POST actions/click_control/execute` | 参数为 `controlId`，重名时附上 `instanceId`。可指定 `pageId` 和 `popupId` 防止误点，空字符串表示无弹窗。只点击 `canClick` 为真的控件。 |
+| `POST actions/input_text/execute` | 必填 `pageId`、`controlId`、`text`。替换已识别的房间代码或地图搜索文本，不提交。 |
 | `GET tasks` | 返回 `tasks` 键列表。可读取卡片配置或本次直接传参。 |
 | `POST actions/run_auto_task/start` | 参数 `taskKey` 可取 `goldballoon`、`blackborder`、`loopstage`、`monkeyxp`、`race`，超时 24 小时。竞速需要显式授权付费重试。 |
 | `GET scripts` | 返回本机托管脚本库的 `scripts`，含 ID、名称、地图、难度、模式和英雄。 |
@@ -31,6 +32,20 @@
 点击会先重新核对目标，发送一次点击并等待更新的帧。Completed 只表示已取得点击后的观测。检查响应的 `state` 或再次查询 `game` 确认效果，超时也可能已经点击，避免盲目重试。控件包含 `id`、`instanceId`、`availability`、`canClick`、`bounds`（1920 × 1080 基准）和 `value`。
 
 所有动作都支持 `/start` 和原有的 `/execute`。前者通过预检后立即返回 202 和运行快照，后者等待最终结果。运行时轮询操作 ID，查看 `status`、`progressPercent`、`message` 和 `data`。自动任务上报阶段、活动、界面和完成关数，脚本上报步骤、指令和检查点。取消后 `cancellationRequested` 置为 true，底层执行器协作退出，清理期间仍拒绝其他动作。最终状态可为 Completed、Failed、TimedOut 或 Cancelled。客户端断开不会中断已启动的操作。
+
+### 输入房间代码与地图名称
+
+先通过 `GET game` 确认当前页面无弹窗且目标可点击。例如在加入比赛页向 `POST actions/input_text/execute` 发送
+
+```json
+{"parameters":{"pageId":"coop_join","controlId":"code","text":"ABCDEF"}}
+```
+
+- `coop_join/code` 只接受 ASCII 字母和数字，自动转为大写。动作不检查房间是否存在。要加入比赛，确认输入后另行调用 `click_control` 点击同页的 `start`。
+- 单人和多人选图页先打开搜索，再用 `maps/searchQuery` 或 `coop_maps/searchQuery` 输入地图名称，支持中文。
+- `text` 必须是非空白单行字符串，最多 64 个 UTF-16 代码单元。控制字符和换行符会被拒绝。
+
+动作点击文本框并重新观测，确认目标窗口在前台后按 Ctrl+A 全选，再检查页面和窗口，通过 Windows Unicode 输入替换文本。即使启用硬件模拟，文本本身也使用软件输入，不读写剪贴板。返回 `Completed` 表示输入后新帧中的控件值为 `已输入`，无法核对具体字符或排除已有内容。失败或超时后先检查画面，避免盲目重试。旧版本请先通过 `GET actions` 确认能力。
 
 ### 脚本检索与详情
 

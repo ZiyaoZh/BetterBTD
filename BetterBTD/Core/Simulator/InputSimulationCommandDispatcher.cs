@@ -80,6 +80,10 @@ internal sealed class InputSimulationCommandDispatcher : IInputSimulationCommand
             case InputSimulationCommandType.KeyPress:
                 KeyPress(command.Key, hardwareMode);
                 break;
+            case InputSimulationCommandType.TextEntry:
+                // Unicode text has no equivalent hardware scan code sequence.
+                Simulation.SendInput.Keyboard.TextEntry(command.Text);
+                break;
             case InputSimulationCommandType.KeyDown:
                 KeyDown(command.Key, hardwareMode);
                 break;

@@ -14,7 +14,8 @@ internal enum InputSimulationCommandType
     KeyPress,
     KeyDown,
     KeyUp,
-    Delay
+    Delay,
+    TextEntry
 }
 
 internal sealed record InputSimulationCommand
@@ -34,4 +35,6 @@ internal sealed record InputSimulationCommand
     public KeyId Key { get; init; } = KeyId.None;
 
     public int Milliseconds { get; init; }
+
+    public string Text { get; init; } = string.Empty;
 }

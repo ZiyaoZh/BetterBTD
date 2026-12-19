@@ -19,7 +19,7 @@ UI-independent execution, automatic tasks, simulation, control leases, and helpe
 | `BetterBTD/Core/AutoTasks/Strategies` | 8 |
 | `BetterBTD/Core/Config` | 2 |
 | `BetterBTD/Core/GameControl` | 2 |
-| `BetterBTD/Core/RobotControl` | 5 |
+| `BetterBTD/Core/RobotControl` | 6 |
 | `BetterBTD/Core/ScriptExecution` | 11 |
 | `BetterBTD/Core/ScriptExecution/Handlers` | 18 |
 | `BetterBTD/Core/ScriptExecution/Handlers/Support` | 2 |
@@ -89,6 +89,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | --- | --- |
 | [RobotClickControlAction.cs](../../../../../BetterBTD/Core/RobotControl/RobotClickControlAction.cs) | Robot-control actions, registry, and coordination; primary symbols: RobotClickControlAction |
 | [RobotControlCore.cs](../../../../../BetterBTD/Core/RobotControl/RobotControlCore.cs) | Robot-control actions, registry, and coordination; primary symbols: struct, RobotTaskConstants, RobotTaskRuntimeOptions, RobotActionContext, IRobotGameAction |
+| [RobotInputTextAction.cs](../../../../../BetterBTD/Core/RobotControl/RobotInputTextAction.cs) | Robot-control actions, registry, and coordination; primary symbols: RobotInputTextAction |
 | [RobotScriptAction.cs](../../../../../BetterBTD/Core/RobotControl/RobotScriptAction.cs) | Robot-control actions, registry, and coordination; primary symbols: RobotScriptAction, ScriptInfo |
 | [RobotTaskConfiguration.cs](../../../../../BetterBTD/Core/RobotControl/RobotTaskConfiguration.cs) | Robot-control actions, registry, and coordination; primary symbols: RobotTaskConfiguration, Field |
 | [RobotTaskCoordinator.cs](../../../../../BetterBTD/Core/RobotControl/RobotTaskCoordinator.cs) | Robot-control actions, registry, and coordination; primary symbols: RobotTaskCoordinator, OperationProgress |

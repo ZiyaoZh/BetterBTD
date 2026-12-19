@@ -18,7 +18,7 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | `BetterBTD.Tests/AutoTasks` | 21 |
 | `BetterBTD.Tests/Core/Simulator` | 1 |
 | `BetterBTD.Tests/GameControl` | 2 |
-| `BetterBTD.Tests/RobotControl` | 5 |
+| `BetterBTD.Tests/RobotControl` | 6 |
 | `BetterBTD.Tests/ScriptExecution` | 10 |
 | `BetterBTD.Tests/ScriptExecution/Handlers` | 9 |
 | `BetterBTD.Tests/Services` | 26 |
@@ -50,7 +50,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [AutoTaskNavigationControllerTests.cs](../../../../../BetterBTD.Tests/AutoTasks/AutoTaskNavigationControllerTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskNavigationControllerTests, TestObservationService, ControllableEngine |
 | [AutoTaskPreScriptSettingsCheckTests.cs](../../../../../BetterBTD.Tests/AutoTasks/AutoTaskPreScriptSettingsCheckTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskPreScriptSettingsCheckTests, FakePauseSettingsRuntime, RecordingPreScriptChecker, TwoScriptCustomStrategy, SingleStrategyRegistry |
 | [AutoTaskSkeletonTests.cs](../../../../../BetterBTD.Tests/AutoTasks/AutoTaskSkeletonTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskSkeletonTests, QueueGameUiStateService, RecordingGameUiActionExecutor, RecordingAutoTaskScriptResolver, RecordingAutoTaskScriptExecutor |
-| [AutoTaskStuckRecoveryTests.cs](../../../../../BetterBTD.Tests/AutoTasks/AutoTaskStuckRecoveryTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskStuckRecoveryTests, RecordingFailureArtifactWriter, QueueUiStateService, RecoveryTestStrategy, SingleStrategyRegistry |
+| [AutoTaskStuckRecoveryTests.cs](../../../../../BetterBTD.Tests/AutoTasks/AutoTaskStuckRecoveryTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoTaskStuckRecoveryTests, WaitingActionExecutor, RecordingFailureArtifactWriter, QueueUiStateService, RecoveryTestStrategy |
 | [BlackBorderTaskCatalogTests.cs](../../../../../BetterBTD.Tests/AutoTasks/BlackBorderTaskCatalogTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: BlackBorderTaskCatalogTests |
 | [HeroSelectionFlowTests.cs](../../../../../BetterBTD.Tests/AutoTasks/HeroSelectionFlowTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: HeroSelectionFlowTests |
 | [LoopStageAutoTaskStrategyTests.cs](../../../../../BetterBTD.Tests/AutoTasks/LoopStageAutoTaskStrategyTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: LoopStageAutoTaskStrategyTests |
@@ -86,9 +86,10 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | --- | --- |
 | [RobotAutoTaskActionTests.cs](../../../../../BetterBTD.Tests/RobotControl/RobotAutoTaskActionTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RobotAutoTaskActionTests |
 | [RobotClickControlTests.cs](../../../../../BetterBTD.Tests/RobotControl/RobotClickControlTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RobotClickControlTests, Frames |
+| [RobotInputTextTests.cs](../../../../../BetterBTD.Tests/RobotControl/RobotInputTextTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RobotInputTextTests, Frames |
 | [RobotScriptActionTests.cs](../../../../../BetterBTD.Tests/RobotControl/RobotScriptActionTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RobotScriptActionTests, TemporaryLibrary |
 | [RobotTaskCoordinatorTests.cs](../../../../../BetterBTD.Tests/RobotControl/RobotTaskCoordinatorTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RobotTaskCoordinatorTests, StaticGameUiStateService, TestRobotAction, BlockingRobotAction, MatchingUiAutomationRule |
-| [RobotTaskRuntimeTests.cs](../../../../../BetterBTD.Tests/RobotControl/RobotTaskRuntimeTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RobotTaskRuntimeTests, StaticGameUiStateService, DelayedCancellationRobotAction |
+| [RobotTaskRuntimeTests.cs](../../../../../BetterBTD.Tests/RobotControl/RobotTaskRuntimeTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RobotTaskRuntimeTests, PreparedTaskProbe, StaticGameUiStateService, DelayedCancellationRobotAction |
 
 ### `BetterBTD.Tests/ScriptExecution`
 

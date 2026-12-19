@@ -33,7 +33,7 @@ public sealed class RobotTaskCoordinatorTests
         var actions = RobotActionRegistry.Instance.GetMetadata();
 
         Assert.Contains(actions, action => action.Key == RobotGameActionCatalog.CreateMultiplayerRoom && !action.IsImplemented);
-        Assert.Equal(new[] { "click_control", "run_auto_task", "run_script" },
+        Assert.Equal(new[] { "click_control", "input_text", "run_auto_task", "run_script" },
             actions.Where(action => action.IsImplemented).Select(action => action.Key).Order());
         Assert.Contains(actions, action => action.Key == RobotGameActionCatalog.JoinMultiplayerRoom);
         Assert.Contains(actions, action => action.Key == RobotGameActionCatalog.SelectHero);

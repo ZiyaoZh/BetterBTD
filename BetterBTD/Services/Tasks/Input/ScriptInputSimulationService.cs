@@ -204,6 +204,12 @@ public sealed class ScriptInputSimulationService
         ]);
     }
 
+    internal void EnterText(string text)
+    {
+        EnsureInputAllowed();
+        _dispatcher.Dispatch([new() { Type = InputSimulationCommandType.TextEntry, Text = text }]);
+    }
+
     public void PressKey(KeyId key)
     {
         EnsureInputAllowed();
@@ -266,11 +272,14 @@ public sealed class ScriptInputSimulationService
         _dispatcher.Dispatch(ReleaseAllKeyCommands);
     }
 
+    internal bool IsTargetForeground(nint handle) =>
+        TryGetTargetWindowInfo(out var current) && current.Handle == handle && _environment.IsForegroundWindow(handle);
+
     public void PrepareTargetWindowForInput()
     {
         ChildSessionRuntimeState.EnsurePrimaryCanControl();
         var windowInfo = GetRequiredTargetWindowInfo();
-        if (!NativeWindowHelper.IsForegroundWindow(windowInfo.Handle) &&
+        if (!_environment.IsForegroundWindow(windowInfo.Handle) &&
             NativeWindowHelper.TryActivateWindow(windowInfo.Handle))
         {
             Thread.Sleep(DefaultTargetWindowActivationSettleMilliseconds);
@@ -368,6 +377,8 @@ public sealed class ScriptInputSimulationService
 
 internal interface IScriptInputSimulationEnvironment
 {
+    bool IsForegroundWindow(nint handle) => NativeWindowHelper.IsForegroundWindow(handle);
+
     string TargetWindowTitle { get; }
 
     bool TryGetTargetWindowInfo(out GameWindowInfo windowInfo);
