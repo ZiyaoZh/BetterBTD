@@ -27,7 +27,6 @@ public sealed class RobotTaskHttpServer
     private HttpListener? _listener;
     private CancellationTokenSource? _cancellationSource;
     private Task? _listenTask;
-    private readonly string? _token;
     private byte[]? _authorization;
     private string _listenUrl = string.Empty;
 
@@ -37,13 +36,7 @@ public sealed class RobotTaskHttpServer
     }
 
     internal RobotTaskHttpServer(RobotTaskCoordinator coordinator)
-        : this(coordinator, Environment.GetEnvironmentVariable("BETTERBTD_ROBOT_TOKEN"))
     {
-    }
-
-    internal RobotTaskHttpServer(RobotTaskCoordinator coordinator, string? token)
-    {
-        _token = token;
         _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
     }
 
@@ -69,11 +62,14 @@ public sealed class RobotTaskHttpServer
         }
     }
 
-    public Task StartAsync(string listenUrl, CancellationToken cancellationToken = default)
+    public Task StartAsync(
+        string listenUrl,
+        string? accessToken,
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var normalizedListenUrl = NormalizeListenUrl(listenUrl);
-        var authorization = GetAuthorization(new Uri(normalizedListenUrl), _token);
+        var authorization = GetAuthorization(accessToken);
 
         lock (_syncRoot)
         {
@@ -122,6 +118,7 @@ public sealed class RobotTaskHttpServer
             _listener = null;
             _listenTask = null;
             _cancellationSource = null;
+            _authorization = null;
             _listenUrl = string.Empty;
         }
 
@@ -261,10 +258,9 @@ public sealed class RobotTaskHttpServer
         var request = context.Request;
         context.Response.Headers["Cache-Control"] = "no-store";
         if (request.Headers["Origin"] is not null ||
-            (_authorization is null
-                ? request.RemoteEndPoint is not { } remote || !IPAddress.IsLoopback(remote.Address)
-                : !CryptographicOperations.FixedTimeEquals(_authorization,
-                    Encoding.UTF8.GetBytes(request.Headers["Authorization"] ?? string.Empty))))
+            _authorization is null ||
+            !CryptographicOperations.FixedTimeEquals(_authorization,
+                Encoding.UTF8.GetBytes(request.Headers["Authorization"] ?? string.Empty)))
         {
             await WriteJsonAsync(context, HttpStatusCode.Unauthorized, new { code = "Unauthorized" }, cancellationToken)
                 .ConfigureAwait(false);
@@ -516,13 +512,15 @@ public sealed class RobotTaskHttpServer
         return true;
     }
 
-    internal static byte[]? GetAuthorization(Uri address, string? token)
+    internal static byte[] GetAuthorization(string? token)
     {
-        if (string.IsNullOrEmpty(token) && address.IsLoopback)
-            return null;
-
-        if (token is null || token.Length < 32 || token.Any(c => c < 33 || c > 126))
-            throw new InvalidOperationException("Set BETTERBTD_ROBOT_TOKEN to at least 32 printable ASCII characters without spaces.");
+        if (string.IsNullOrEmpty(token) ||
+            token.Length < RobotTaskConstants.MinAccessTokenLength ||
+            token.Any(c => c < 33 || c > 126))
+        {
+            throw new InvalidOperationException(
+                $"Set the robot access token to at least {RobotTaskConstants.MinAccessTokenLength} printable ASCII characters without spaces.");
+        }
 
         return Encoding.UTF8.GetBytes($"Bearer {token}");
     }

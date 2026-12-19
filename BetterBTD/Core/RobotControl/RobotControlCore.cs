@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text.Json;
 using BetterBTD.Core.AutoTasks.Runtime;
 using BetterBTD.Models.AutoTasks;
@@ -10,6 +11,21 @@ public static class RobotTaskConstants
 {
     public const string TaskKey = "robot";
     public const string DefaultListenUrl = "http://127.0.0.1:18766/";
+    public const int MinAccessTokenLength = 8;
+
+    private const string DefaultTokenPrefix = "BTBTD-";
+    private const string DefaultTokenAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    public static string GenerateDefaultAccessToken()
+    {
+        Span<char> suffix = stackalloc char[6];
+        for (var i = 0; i < suffix.Length; i++)
+        {
+            suffix[i] = DefaultTokenAlphabet[RandomNumberGenerator.GetInt32(DefaultTokenAlphabet.Length)];
+        }
+
+        return string.Concat(DefaultTokenPrefix, suffix);
+    }
 }
 
 public sealed class RobotTaskRuntimeOptions
@@ -17,6 +33,8 @@ public sealed class RobotTaskRuntimeOptions
     internal Func<string, CancellationToken, Task<AutoTaskRequest>>? BuildAutoTask { get; init; }
 
     public string ListenUrl { get; init; } = RobotTaskConstants.DefaultListenUrl;
+
+    public string AccessToken { get; init; } = string.Empty;
 
     public int UiAutomationPollIntervalMs { get; init; } = 300;
 }

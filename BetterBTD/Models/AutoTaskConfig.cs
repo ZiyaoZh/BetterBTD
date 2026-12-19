@@ -82,6 +82,9 @@ public partial class AutoTaskConfig : ObservableObject
     private string _robotControlListenUrl = "http://127.0.0.1:18766/";
 
     [ObservableProperty]
+    private string _robotControlAccessToken = string.Empty;
+
+    [ObservableProperty]
     private bool _showCollectionSubscriptionActions;
 
     [ObservableProperty]

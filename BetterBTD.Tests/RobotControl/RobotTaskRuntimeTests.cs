@@ -15,13 +15,38 @@ namespace BetterBTD.Tests.RobotControl;
 
 public sealed class RobotTaskRuntimeTests
 {
+    private const string TestAccessToken = "BTBTD-TEST01";
+
     [Theory]
     [InlineData(null)]
+    [InlineData("")]
     [InlineData("short")]
-    public void LanRequiresToken(string? token)
+    [InlineData("1234567")]
+    [InlineData("BTBTD 123")]
+    [InlineData("中文口令1234")]
+    public void InvalidAccessToken_IsRejected(string? token)
     {
         Assert.Throws<InvalidOperationException>(() =>
-            RobotTaskHttpServer.GetAuthorization(new Uri("http://192.168.1.3:18766/"), token));
+            RobotTaskHttpServer.GetAuthorization(token));
+    }
+
+    [Fact]
+    public void GeneratedAndEightCharAccessTokens_AreAcceptedAndDistinct()
+    {
+        var eightCharHeader = RobotTaskHttpServer.GetAuthorization("BTBTD-12");
+        Assert.Equal("Bearer BTBTD-12", Encoding.UTF8.GetString(eightCharHeader));
+
+        var tokens = Enumerable.Range(0, 8)
+            .Select(_ => RobotTaskConstants.GenerateDefaultAccessToken())
+            .ToArray();
+
+        Assert.All(tokens, token =>
+        {
+            Assert.StartsWith("BTBTD-", token, StringComparison.Ordinal);
+            Assert.True(token.Length >= RobotTaskConstants.MinAccessTokenLength);
+            Assert.Equal($"Bearer {token}", Encoding.UTF8.GetString(RobotTaskHttpServer.GetAuthorization(token)));
+        });
+        Assert.True(tokens.Distinct(StringComparer.Ordinal).Count() > 1);
     }
 
     [Fact]
@@ -31,17 +56,21 @@ public sealed class RobotTaskRuntimeTests
         var coordinator = new RobotTaskCoordinator(new RobotActionRegistry([action]), [],
             new StaticGameUiStateService(), GameCaptureService.Instance,
             ScriptInputSimulationService.Instance, CoordinateTransformService.Instance);
-        var token = Guid.NewGuid().ToString("N");
-        var runtime = new RobotTaskRuntime(coordinator, new RobotTaskHttpServer(coordinator, token),
+        var token = RobotTaskConstants.GenerateDefaultAccessToken();
+        var runtime = new RobotTaskRuntime(coordinator, new RobotTaskHttpServer(coordinator),
             new GameControlLeaseCoordinator(), () => { });
         var url = $"http://127.0.0.1:{ReservePort()}/";
-        await runtime.StartAsync(new RobotTaskRuntimeOptions { ListenUrl = url });
+        await runtime.StartAsync(new RobotTaskRuntimeOptions
+        {
+            ListenUrl = url,
+            AccessToken = token
+        });
         try
         {
             using var client = new HttpClient { BaseAddress = new Uri(url + "api/robot-task/"), Timeout = TimeSpan.FromSeconds(5) };
             const string start = "actions/blocking-runtime/start";
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("status")).StatusCode);
-            client.DefaultRequestHeaders.Authorization = new("Bearer", new string('a', 32));
+            client.DefaultRequestHeaders.Authorization = new("Bearer", "BTBTD-WRONG1");
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync(start, null)).StatusCode);
             client.DefaultRequestHeaders.Authorization = new("Bearer", token);
             Assert.Contains("InLevel", await client.GetStringAsync("game"));
@@ -74,6 +103,56 @@ public sealed class RobotTaskRuntimeTests
     }
 
     [Fact]
+    public async Task RestartWithDifferentAccessToken_UsesUpdatedToken()
+    {
+        var coordinator = new RobotTaskCoordinator(
+            new RobotActionRegistry([]),
+            [],
+            new StaticGameUiStateService(),
+            GameCaptureService.Instance,
+            ScriptInputSimulationService.Instance,
+            CoordinateTransformService.Instance);
+        var runtime = new RobotTaskRuntime(
+            coordinator,
+            new RobotTaskHttpServer(coordinator),
+            new GameControlLeaseCoordinator(),
+            () => { });
+        var listenUrl = $"http://127.0.0.1:{ReservePort()}/";
+
+        await runtime.StartAsync(new RobotTaskRuntimeOptions
+        {
+            ListenUrl = listenUrl,
+            AccessToken = "BTBTD-FIRST1",
+            UiAutomationPollIntervalMs = 5000
+        });
+        await runtime.StopAsync();
+
+        await runtime.StartAsync(new RobotTaskRuntimeOptions
+        {
+            ListenUrl = listenUrl,
+            AccessToken = "BTBTD-SECOND",
+            UiAutomationPollIntervalMs = 5000
+        });
+        try
+        {
+            using var client = new HttpClient
+            {
+                BaseAddress = new Uri(listenUrl),
+                Timeout = TimeSpan.FromSeconds(2)
+            };
+            client.DefaultRequestHeaders.Authorization = new("Bearer", "BTBTD-FIRST1");
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("api/robot-task/status")).StatusCode);
+
+            client.DefaultRequestHeaders.Authorization = new("Bearer", "BTBTD-SECOND");
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("api/robot-task/status")).StatusCode);
+        }
+        finally
+        {
+            await runtime.StopAsync();
+        }
+    }
+
+    [Fact]
     public async Task CallerCancellationAfterStart_DoesNotHalfStopRuntime()
     {
         var coordinator = new RobotTaskCoordinator(
@@ -87,7 +166,7 @@ public sealed class RobotTaskRuntimeTests
         var listenUrl = $"http://127.0.0.1:{ReservePort()}/";
         var runtime = new RobotTaskRuntime(
             coordinator,
-            new RobotTaskHttpServer(coordinator, null),
+            new RobotTaskHttpServer(coordinator),
             leaseCoordinator,
             () => { });
         using var cancellationSource = new CancellationTokenSource();
@@ -95,6 +174,7 @@ public sealed class RobotTaskRuntimeTests
         await runtime.StartAsync(new RobotTaskRuntimeOptions
         {
             ListenUrl = listenUrl,
+            AccessToken = TestAccessToken,
             UiAutomationPollIntervalMs = 5000
         }, cancellationSource.Token);
         cancellationSource.Cancel();
@@ -106,6 +186,7 @@ public sealed class RobotTaskRuntimeTests
                 BaseAddress = new Uri(listenUrl),
                 Timeout = TimeSpan.FromSeconds(2)
             };
+            client.DefaultRequestHeaders.Authorization = new("Bearer", TestAccessToken);
             using var firstResponse = await client.GetAsync("api/robot-task/status");
             using var secondResponse = await client.GetAsync("api/robot-task/status");
 
@@ -135,7 +216,7 @@ public sealed class RobotTaskRuntimeTests
         var leaseCoordinator = new GameControlLeaseCoordinator();
         var runtime = new RobotTaskRuntime(
             coordinator,
-            new RobotTaskHttpServer(coordinator, null),
+            new RobotTaskHttpServer(coordinator),
             leaseCoordinator,
             () => { });
         using var cancellationSource = new CancellationTokenSource();
@@ -144,7 +225,8 @@ public sealed class RobotTaskRuntimeTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => runtime.StartAsync(
             new RobotTaskRuntimeOptions
             {
-                ListenUrl = $"http://127.0.0.1:{ReservePort()}/"
+                ListenUrl = $"http://127.0.0.1:{ReservePort()}/",
+                AccessToken = TestAccessToken
             },
             cancellationSource.Token));
 
@@ -167,13 +249,14 @@ public sealed class RobotTaskRuntimeTests
         var leaseCoordinator = new GameControlLeaseCoordinator();
         var runtime = new RobotTaskRuntime(
             coordinator,
-            new RobotTaskHttpServer(coordinator, null),
+            new RobotTaskHttpServer(coordinator),
             leaseCoordinator,
             () => throw new InvalidOperationException("release failed"));
 
         await runtime.StartAsync(new RobotTaskRuntimeOptions
         {
             ListenUrl = $"http://127.0.0.1:{ReservePort()}/",
+            AccessToken = TestAccessToken,
             UiAutomationPollIntervalMs = 5000
         });
 
@@ -199,7 +282,7 @@ public sealed class RobotTaskRuntimeTests
         var releaseAllKeysCallCount = 0;
         var runtime = new RobotTaskRuntime(
             coordinator,
-            new RobotTaskHttpServer(coordinator, null),
+            new RobotTaskHttpServer(coordinator),
             leaseCoordinator,
             () => Interlocked.Increment(ref releaseAllKeysCallCount));
         var listenUrl = $"http://127.0.0.1:{ReservePort()}/";
@@ -208,10 +291,12 @@ public sealed class RobotTaskRuntimeTests
         await runtime.StartAsync(new RobotTaskRuntimeOptions
         {
             ListenUrl = listenUrl,
+            AccessToken = TestAccessToken,
             UiAutomationPollIntervalMs = 5000
         });
 
         using var client = new HttpClient { BaseAddress = new Uri(listenUrl) };
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestAccessToken);
         var requestTask = client.PostAsync(
             $"api/robot-task/actions/{action.Key}/execute",
             new StringContent("{}", Encoding.UTF8, "application/json"));

@@ -4,11 +4,11 @@
 
 ## 本机和局域网
 
-默认地址为 `http://127.0.0.1:18766/`。本机可不设令牌。跨设备请按以下步骤操作：
+默认监听地址为 `http://127.0.0.1:18766/`。每次启动 BetterBTD 时，“机器人控制”任务展开项会自动预填一个随机访问口令（如 `BTBTD-XXXXXX`），仅本次运行有效，也可直接修改为自定义的至少 8 位不含空格的可见 ASCII 字符。
 
-1. 在被控电脑为 BetterBTD 进程设置环境变量 `BETTERBTD_ROBOT_TOKEN`，使用随机生成的至少 32 个可见 ASCII 字符，不含空格。重新启动程序，在卡片中填入被控机实际 IPv4 地址，如 `http://192.168.1.23:18766/`。只支持 HTTP 根地址。
+1. 展开“机器人控制”卡片，确认或修改访问口令。跨设备访问时，将监听地址改为被控机实际 IPv4 地址，如 `http://192.168.1.23:18766/`（只支持 HTTP 根地址）。
 2. 若 Windows 提示拒绝访问，检查 HTTP.sys 对该 URL 和运行账号的 URL 保留权限。仅允许控制电脑的 IP 通过专用网络防火墙访问此端口。程序不会自动修改系统权限或防火墙。
-3. 通过可信渠道将同一令牌提供给控制端。设置后所有请求都要带 `Authorization: Bearer <token>`，包括本机请求。缺失或错误返回 401。接口面向非浏览器客户端，拒绝带 Origin 的请求。
+3. 将卡片中的口令提供给控制端。所有请求（包括本机请求）都要带 `Authorization: Bearer <token>`，缺失或错误返回 401。接口面向非浏览器客户端，拒绝带 Origin 的请求。
 
 > [!WARNING]
 > HTTP 不加密。仅在隔离且可信的测试网络或加密隧道内使用，禁止公网暴露。令牌持有者可以操作游戏，包括触发消耗游戏货币的动作。请勿将令牌写进 URL、仓库或共享日志。
@@ -34,11 +34,12 @@
 
 ### 控制端 PowerShell 示例
 
-在控制端进程提供相同的环境变量，并替换示例 IP。无令牌的本机调用可使用 `$headers = @{}`。
+将 `$token` 和 `$base` 替换为卡片中显示的口令与监听地址：
 
 ```powershell
 $base = 'http://192.168.1.23:18766/api/robot-task'
-$headers = @{ Authorization = "Bearer $env:BETTERBTD_ROBOT_TOKEN" }
+$token = 'BTBTD-XXXXXX'
+$headers = @{ Authorization = "Bearer $token" }
 $game = Invoke-RestMethod "$base/game" -Headers $headers
 $game | Select-Object pageId, popupId, uiState
 $game.controls | Where-Object canClick | Format-Table id, instanceId, availability

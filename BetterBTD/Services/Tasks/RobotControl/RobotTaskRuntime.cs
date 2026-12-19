@@ -128,7 +128,7 @@ public sealed class RobotTaskRuntime
         {
             using var gameControlContext = GameControlLeaseContext.Push(leaseOwnerId);
             _coordinator.Start(options.ListenUrl, options.BuildAutoTask);
-            await _httpServer.StartAsync(options.ListenUrl, cancellationToken).ConfigureAwait(false);
+            await _httpServer.StartAsync(options.ListenUrl, options.AccessToken, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
 
             var runtimeToken = GetRuntimeToken();

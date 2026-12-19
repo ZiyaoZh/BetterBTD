@@ -235,6 +235,10 @@ public sealed class AutoTasksPageViewModel : ObservableObject
 
     public string RobotControlListenUrlDescription => _localizationService.T("Tasks.RobotControl.ListenUrlDescription");
 
+    public string RobotControlAccessTokenLabel => _localizationService.T("Tasks.RobotControl.AccessTokenLabel");
+
+    public string RobotControlAccessTokenDescription => _localizationService.T("Tasks.RobotControl.AccessTokenDescription");
+
     public string CollectionSubscriptionLabel => _localizationService.T("Tasks.CollectionSubscriptionLabel");
 
     public string CollectionSubscriptionDescription => _localizationService.T("Tasks.CollectionSubscriptionDescription");
@@ -327,7 +331,8 @@ public sealed class AutoTasksPageViewModel : ObservableObject
             Key = RobotTaskConstants.TaskKey,
             ShowStageTargetConfiguration = false,
             ShowRobotControlConfiguration = true,
-            RobotControlListenUrl = RobotTaskConstants.DefaultListenUrl
+            RobotControlListenUrl = RobotTaskConstants.DefaultListenUrl,
+            RobotControlAccessToken = RobotTaskConstants.GenerateDefaultAccessToken()
         };
     }
 
@@ -426,6 +431,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
                 ListenUrl = string.IsNullOrWhiteSpace(task.RobotControlListenUrl)
                     ? RobotTaskConstants.DefaultListenUrl
                     : task.RobotControlListenUrl.Trim(),
+                AccessToken = task.RobotControlAccessToken?.Trim() ?? string.Empty,
                 UiAutomationPollIntervalMs = Math.Max(100, task.OperationIntervalMs)
             };
 
@@ -786,6 +792,10 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         OnPropertyChanged(nameof(ExitAfterRoundDescription));
         OnPropertyChanged(nameof(OdysseyScriptIdsLabel));
         OnPropertyChanged(nameof(OdysseyScriptIdsDescription));
+        OnPropertyChanged(nameof(RobotControlListenUrlLabel));
+        OnPropertyChanged(nameof(RobotControlListenUrlDescription));
+        OnPropertyChanged(nameof(RobotControlAccessTokenLabel));
+        OnPropertyChanged(nameof(RobotControlAccessTokenDescription));
         OnPropertyChanged(nameof(CollectionSubscriptionLabel));
         OnPropertyChanged(nameof(CollectionSubscriptionDescription));
         OnPropertyChanged(nameof(GoldBalloonSubscriptionLabel));
