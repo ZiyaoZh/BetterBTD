@@ -31,6 +31,10 @@
 
 点击会先重新核对目标，发送一次点击并等待更新的帧。Completed 只表示已取得点击后的观测。检查响应的 `state` 或再次查询 `game` 确认效果，超时也可能已经点击，避免盲目重试。控件包含 `id`、`instanceId`、`availability`、`canClick`、`bounds`（1920 × 1080 基准）和 `value`。
 
+多人对局仍使用 `battle`。点击回合下方的 `coopPanel` 后重新观测，现金面板提供 `closeCoopPanel`。打钱时用 `giveCash` 和队友的 `instanceId`（如 `P3`）指定收款人。面板跳过自己，行号不能用作玩家编号。每次金额会随余额变化，点击后应核对余额。
+
+中文界面显示“已断开连接”和“移除”时，该玩家只返回只读的 `removePlayer`（`canClick=false`）。无法确认金额或连接状态时可能两个控件都不返回。请等待新帧，勿沿用旧坐标或自动改给其他人。
+
 所有动作都支持 `/start` 和原有的 `/execute`。前者通过预检后立即返回 202 和运行快照，后者等待最终结果。运行时轮询操作 ID，查看 `status`、`progressPercent`、`message` 和 `data`。自动任务上报阶段、活动、界面和完成关数，脚本上报步骤、指令和检查点。取消后 `cancellationRequested` 置为 true，底层执行器协作退出，清理期间仍拒绝其他动作。最终状态可为 Completed、Failed、TimedOut 或 Cancelled。客户端断开不会中断已启动的操作。
 
 ### 输入房间代码与地图名称

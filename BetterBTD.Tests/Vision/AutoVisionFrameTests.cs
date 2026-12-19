@@ -8,6 +8,47 @@ namespace BetterBTD.Tests.Vision;
 public sealed class AutoVisionFrameTests
 {
     [Fact]
+    public void FindsTeamButtonBelowRound()
+    {
+        using var frame = OpenFixture("coop-hud-zh.jpg");
+        var snapshot = AutoVisionFrames.Read(frame);
+        Assert.Equal("battle", snapshot.PageId);
+        Assert.Contains(snapshot.Controls, c => c.Id == "coopPanel" && c.CanClick);
+        Assert.DoesNotContain(snapshot.Controls, c => c.Id is "giveCash" or "removePlayer");
+    }
+
+    [Theory]
+    [InlineData("coop-panel-zh.jpg", false, 1280)]
+    [InlineData("coop-panel-zh.jpg", false, 1920)]
+    [InlineData("coop-disconnected-zh.jpg", true, 1280)]
+    [InlineData("coop-disconnected-zh.jpg", true, 1920)]
+    public void DistinguishesDonationFromRemovalByPlayer(string fixture, bool disconnected, int width)
+    {
+        using var source = OpenFixture(fixture);
+        using var frame = source.Resize(new Size(width, width * 9 / 16));
+        var snapshot = AutoVisionFrames.Read(frame);
+        Assert.Equal("battle", snapshot.PageId);
+        Assert.Contains(snapshot.Controls, c => c.Id == "closeCoopPanel" && c.CanClick);
+        Assert.DoesNotContain(snapshot.Controls, c => c.Id == "coopPanel");
+        var rows = snapshot.Controls.Where(c => c.Id is "giveCash" or "removePlayer").ToArray();
+        Assert.Equal(2, rows.Length);
+        Assert.Equal(("P1", "giveCash", true), (rows[0].InstanceId, rows[0].Id, rows[0].CanClick));
+        Assert.Equal(("P3", disconnected ? "removePlayer" : "giveCash", !disconnected),
+            (rows[1].InstanceId, rows[1].Id, rows[1].CanClick));
+    }
+
+    [Fact]
+    public void GreenButtonWithoutAmountCannotDonate()
+    {
+        using var frame = OpenFixture("coop-panel-zh.jpg");
+        Cv2.Rectangle(frame, new Rect(965, 180, 65, 25), new Scalar(5, 229, 104), -1);
+        var snapshot = AutoVisionFrames.Read(frame);
+        var donation = Assert.Single(snapshot.Controls, c => c.Id == "giveCash");
+        Assert.Equal("P3", donation.InstanceId);
+        Assert.DoesNotContain(snapshot.Controls, c => c.Id == "removePlayer");
+    }
+
+    [Fact]
     public void ReadsCandyFallsOnThirdCoopPage()
     {
         using var bgr = OpenFixture("coop-maps3-zh.jpg");

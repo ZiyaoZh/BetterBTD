@@ -27,6 +27,62 @@ internal sealed class CoopRecognition(string path)
         return (double)sum / i;
     }
 
+    public Detection AddBattleControls(Bitmap image, Detection battle)
+    {
+        var data = Lock(image);
+        try
+        {
+            var f = new Frame(data);
+            if (Distance(f, "panelClose") < 38 && Distance(f, "cashTab") < 34)
+            {
+                List<VisualControl> controls = [.. battle.Controls, Control("关闭队友面板", 836, 92, 33, 33)];
+                // The local player is omitted. Never infer a player number from the row index.
+                for (int dy = 0; dy <= 244; dy += 122)
+                {
+                    var player = PlayerBadge(f, dy);
+                    if (player is null)
+                        continue;
+                    if (Distance(f, "removePlayer", dy: dy - 122) < 38 &&
+                        Distance(f, "disconnect", dy: dy - 122) < 40)
+                        controls.Add(Control("移除断线队友", 923, 170 + dy, 148, 45, player));
+                    else if (Distance(f, "rowCoins", dy: dy) < 38 && HasAmount(f, dy))
+                        controls.Add(Control("给队友打钱", 923, 170 + dy, 148, 45, player));
+                }
+                return battle with { Name = "多人对局", Controls = [.. controls] };
+            }
+            if (Distance(f, "team") < 34)
+                return battle with { Name = "多人对局", Controls = [.. battle.Controls, Control("队友面板", 1018, 110, 68, 62)] };
+            return battle;
+        }
+        finally { image.UnlockBits(data); }
+    }
+
+    private static string? PlayerBadge(Frame f, int dy)
+    {
+        static string? Player(Color color) => color switch
+        {
+            { R: > 180, G: < 110, B: < 85 } => "P1",
+            { R: < 75, G: < 170, B: > 175 } => "P2",
+            { R: > 200, G: > 165, B: < 80 } => "P3",
+            { R: < 110, G: > 145, B: < 95 } => "P4",
+            _ => null
+        };
+        var player = Player(Pixel(f, 879, 144 + dy));
+        return player == Player(Pixel(f, 895, 144 + dy)) && Bright(f, 871, 153 + dy, 31, 22)
+            ? player : null;
+    }
+
+    private bool HasAmount(Frame f, int dy)
+    {
+        // A green button alone is ambiguous. Look for the leading $ of the centred amount.
+        if (Pixel(f, 1050, 190 + dy) is not { G: > 160, B: < 95, R: < 160 })
+            return false;
+        for (int dx = -32; dx <= 14; dx++)
+            if (Distance(f, "currency", dx, dy) < 34 && Bright(f, 987 + dx, 185 + dy, 13, 15, step: 1))
+                return true;
+        return false;
+    }
+
     public bool HasEntry(Bitmap image)
     {
         var data = Lock(image);
@@ -84,11 +140,11 @@ internal sealed class CoopRecognition(string path)
         return MapSelection.AddDetails(image, new("coop_maps", "多人选图", [.. controls, .. cards.Value.Cards]));
     }
 
-    private static bool Bright(Frame f, int x, int y, int width, int height)
+    private static bool Bright(Frame f, int x, int y, int width, int height, int step = 2)
     {
         int count = 0;
-        for (int j = y; j < y + height; j += 2)
-        for (int i = x; i < x + width; i += 2)
+        for (int j = y; j < y + height; j += step)
+        for (int i = x; i < x + width; i += step)
             if (White(Pixel(f, i, j)) && ++count > 6)
                 return true;
         return false;

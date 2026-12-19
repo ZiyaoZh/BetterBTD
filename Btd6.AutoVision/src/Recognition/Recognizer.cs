@@ -244,13 +244,14 @@ internal sealed class Recognizer
                 return aligned;
         }
         var detection = match is null ? null : ReadDetection(frame, bitmap, match);
-        return detection?.Page switch
+        var result = detection?.Page switch
         {
             MapsPage page => page.AddDetails(bitmap, detection),
             BattlePage page => page.Read(bitmap, detection, match?.Profile.Definition),
             _ => detection ?? GamePages.Battle.Read(bitmap, null)
                 ?? RecognizeShiftedResult(bitmap)
         };
+        return result is { Page: BattlePage, PopupId: null } ? coop.AddBattleControls(bitmap, result) : result;
     }
 
     private static Color FeatureColor(byte[] frame, int x, int y)
