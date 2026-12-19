@@ -7,6 +7,16 @@ namespace BetterBTD.Tests.Vision;
 
 public sealed class AutoVisionFrameTests
 {
+    [Fact]
+    public void CoopRewardsExposeOnlyThreeBottomButtons()
+    {
+        using var frame = OpenFixture("coop-rewards-zh.jpg");
+        var snapshot = AutoVisionFrames.Read(frame);
+        Assert.Equal("victory", snapshot.PageId);
+        Assert.Equal(new[] { "home", "review", "freeplay" }, snapshot.Controls.Select(c => c.Id));
+        Assert.All(snapshot.Controls, c => Assert.True(c.CanClick));
+    }
+
     [Theory]
     [InlineData(1280)]
     [InlineData(1920)]
