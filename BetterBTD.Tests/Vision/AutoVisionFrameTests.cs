@@ -8,6 +8,19 @@ namespace BetterBTD.Tests.Vision;
 public sealed class AutoVisionFrameTests
 {
     [Fact]
+    public void ReadsCandyFallsOnThirdCoopPage()
+    {
+        using var bgr = OpenFixture("coop-maps3-zh.jpg");
+        var snapshot = AutoVisionFrames.Read(bgr);
+        Assert.Equal("coop_maps", snapshot.PageId);
+        var cards = snapshot.Controls.Where(c => c.Id == "map").ToArray();
+        Assert.Equal(6, cards.Length);
+        var candy = Assert.Single(cards, c => c.InstanceId == "Candy Falls");
+        Assert.True(candy.CanClick);
+        Assert.True(candy.Bounds.Contains(536, 573));
+    }
+
+    [Fact]
     public void ReadsUnrestrictedCoopLobbyWithTwoSlots()
     {
         using var bgr = OpenFixture("coop-lobby-zh.jpg");

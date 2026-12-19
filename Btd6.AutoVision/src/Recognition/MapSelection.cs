@@ -148,7 +148,17 @@ internal sealed class MapSelection
 
             ReadArtwork(pixels, x, y, artwork);
             double error;
-            var map = coop && !locked ? FindCoopMap(artwork, out error) : FindMap(artwork, locked, out error);
+            MapTemplate? candidate = null;
+            var map = coop && !locked ? FindCoopMap(artwork, out error, out candidate)
+                : FindMap(artwork, locked, out error);
+            // Some co-op thumbnails (notably Candy Falls) sit four pixels lower
+            // at 720p. Retry only a distinct near miss and require the same winner.
+            if (coop && !locked && map is null && error is > 1 and <= 1.7 && candidate is not null)
+            {
+                ReadArtwork(pixels, x, y + 6, artwork);
+                if (FindCoopMap(artwork, out double alignedError, out _) == candidate)
+                    (map, error) = (candidate, alignedError);
+            }
             if (map is null)
                 continue;
 
@@ -361,12 +371,12 @@ internal sealed class MapSelection
     {
         Span<byte> artwork = stackalloc byte[PointCount * 3];
         ReadArtwork(frame, 320, 169, artwork);
-        return FindCoopMap(artwork, out _)?.Name;
+        return FindCoopMap(artwork, out _, out _)?.Name;
     }
 
     // Trim the most disturbed RGB samples as whole pixels. White dividers, the
     // central A and event icons move between maps, so a fixed mask loses detail.
-    private MapTemplate? FindCoopMap(ReadOnlySpan<byte> artwork, out double error)
+    private MapTemplate? FindCoopMap(ReadOnlySpan<byte> artwork, out double error, out MapTemplate? candidate)
     {
         const int kept = 164;
         Span<int> costs = stackalloc int[PointCount];
@@ -389,7 +399,8 @@ internal sealed class MapSelection
                 second = Math.Min(second, mean);
         }
         error = first / 20;
-        return first <= 20 && second - first >= 4 ? best : null;
+        candidate = second - first >= 4 ? best : null;
+        return first <= 20 ? candidate : null;
     }
 
     private MapTemplate? FindMap(ReadOnlySpan<byte> artwork, bool locked, out double error)
