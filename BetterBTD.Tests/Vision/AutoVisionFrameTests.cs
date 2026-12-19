@@ -67,6 +67,23 @@ public sealed class AutoVisionFrameTests
             (rows[1].InstanceId, rows[1].Id, rows[1].CanClick));
     }
 
+    [Theory]
+    [InlineData("two", "P1", 1280)]
+    [InlineData("two", "P1", 2560)]
+    [InlineData("four", "P2,P3,P4", 1280)]
+    [InlineData("four", "P2,P3,P4", 2560)]
+    public void CashPanelOnlyTargetsVisibleTeammates(string size, string expected, int width)
+    {
+        using var source = OpenFixture($"coop-panel-{size}-zh.jpg");
+        using var frame = source.Resize(new Size(width, width * 9 / 16));
+        var snapshot = AutoVisionFrames.Read(frame);
+        Assert.Equal("battle", snapshot.PageId);
+        var gifts = snapshot.Controls.Where(c => c.Id == "giveCash").ToArray();
+        Assert.Equal(expected.Split(','), gifts.Select(c => c.InstanceId));
+        Assert.All(gifts, c => Assert.True(c.CanClick));
+        Assert.DoesNotContain(snapshot.Controls, c => c.Id is "removePlayer" or "playerDisconnected");
+    }
+
     [Fact]
     public void CenteredDisconnectHasNoPlayerAction()
     {

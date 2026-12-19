@@ -37,13 +37,18 @@ internal sealed class CoopRecognition(string path)
             {
                 List<VisualControl> controls = [.. battle.Controls, Control("关闭队友面板", 836, 92, 33, 33)];
                 // The local player is omitted. Never infer a player number from the row index.
-                for (int dy = 0; dy <= 244; dy += 122)
+                const int rowHeight = 122;
+                for (int row = 0; row < 3; row++)
                 {
+                    int dy = row * rowHeight;
+                    // The request button ends the list after one, two or three teammates.
+                    if (row > 0 && Distance(f, "requestCoins", dy: dy - rowHeight) < 32)
+                        break;
                     var player = PlayerBadge(f, dy);
                     if (player is null)
                         continue;
                     // The sample is from row two. Without the remove button the text moves down 22 px.
-                    int offset = dy - 122;
+                    int offset = dy - rowHeight;
                     double upper = Distance(f, "disconnect", dy: offset);
                     double centered = Distance(f, "disconnect", dy: offset + 22);
                     if (Math.Min(upper, centered) < 36)
@@ -85,8 +90,10 @@ internal sealed class CoopRecognition(string path)
         // A green button alone is ambiguous. Look for the leading $ of the centred amount.
         if (Pixel(f, 1050, 190 + dy) is not { G: > 160, B: < 95, R: < 160 })
             return false;
+        // Fractional row spacing can shift the third amount by a pixel after scaling.
+        for (int y = dy - 1; y <= dy + 1; y++)
         for (int dx = -32; dx <= 14; dx++)
-            if (Distance(f, "currency", dx, dy) < 34 && Bright(f, 987 + dx, 185 + dy, 23, 15, step: 1))
+            if (Distance(f, "currency", dx, y) < 34 && Bright(f, 987 + dx, 185 + y, 23, 15, step: 1))
                 return true;
         return false;
     }
