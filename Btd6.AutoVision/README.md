@@ -1,6 +1,6 @@
 # Btd6.AutoVision.Core
 
-此目录包含 [BTD6-AutoVision](https://github.com/ZiyaoZh/BTD6-AutoVision) 的进程内识别库，固定于上游提交 `b9ff0728363f87b67257d52f64a094d5d36f5b68`。模型配置、二进制特征、地图图鉴和英雄名称栏数据与源码属于同一版本。
+此目录包含 [BTD6-AutoVision](https://github.com/ZiyaoZh/BTD6-AutoVision) 的进程内识别库，固定于上游提交 `55eb7ddc24a4a8d42a65a7ca6a4a9bdbc252f755`。模型配置、二进制特征、地图图鉴和英雄名称栏数据与源码属于同一版本。
 
 本地保留对局教学弹窗和英雄识别差异。同步时比对前一固定版本，合并这些差异。多人界面还需要同版本的 `data/coop.json`，包括队友入口、现金面板、金额符号和断线移除特征。
 

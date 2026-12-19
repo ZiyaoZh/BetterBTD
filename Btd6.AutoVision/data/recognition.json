@@ -2601,44 +2601,6 @@
     "name": "继续当前回合确认"
   },
   {
-    "key": "victory_stats",
-    "screen": "victory_stats",
-    "anchors": [
-      {
-        "x": 634,
-        "y": 116,
-        "w": 643,
-        "h": 96
-      },
-      {
-        "x": 797,
-        "y": 510,
-        "w": 68,
-        "h": 184
-      },
-      {
-        "x": 864,
-        "y": 878,
-        "w": 183,
-        "h": 77
-      }
-    ],
-    "controls": [
-      {
-        "label": "下一步",
-        "bounds": {
-          "x": 806,
-          "y": 878,
-          "w": 298,
-          "h": 135
-        }
-      }
-    ],
-    "limit": 19,
-    "bias": -7,
-    "name": "胜利 · 对局统计"
-  },
-  {
     "key": "victory",
     "screen": "victory",
     "anchors": [
@@ -2705,6 +2667,38 @@
     "limit": 20,
     "bias": -7,
     "name": "胜利 · 奖励与去向"
+  },
+  {
+    "key": "victory_stats_coop_zh",
+    "screen": "victory_stats",
+    "anchors": [
+      {
+        "x": 682,
+        "y": 134,
+        "w": 550,
+        "h": 82
+      },
+      {
+        "x": 861,
+        "y": 871,
+        "w": 193,
+        "h": 65
+      }
+    ],
+    "controls": [
+      {
+        "label": "下一步",
+        "bounds": {
+          "x": 844,
+          "y": 855,
+          "w": 228,
+          "h": 99
+        }
+      }
+    ],
+    "limit": 14,
+    "bias": -7,
+    "name": "胜利 · 对局统计"
   },
   {
     "key": "victory_stats_58",

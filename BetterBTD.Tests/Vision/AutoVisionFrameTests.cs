@@ -7,6 +7,21 @@ namespace BetterBTD.Tests.Vision;
 
 public sealed class AutoVisionFrameTests
 {
+    [Theory]
+    [InlineData(1280)]
+    [InlineData(1920)]
+    [InlineData(2560)]
+    public void CoopVictoryUsesTightNextButton(int width)
+    {
+        using var source = OpenFixture("coop-victory-stats-zh.jpg");
+        using var frame = source.Resize(new Size(width, width * 9 / 16));
+        var snapshot = AutoVisionFrames.Read(frame);
+        Assert.Equal("victory_stats", snapshot.PageId);
+        var next = Assert.Single(snapshot.Controls, c => c.Id == "next");
+        Assert.True(next.CanClick);
+        Assert.Equal(new System.Drawing.Rectangle(844, 855, 228, 99), next.Bounds);
+    }
+
     [Fact]
     public void FindsTeamButtonBelowRound()
     {
