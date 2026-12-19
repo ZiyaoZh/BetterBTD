@@ -53,8 +53,11 @@ public sealed class ManagedAutoTaskScriptResolver : IAutoTaskScriptResolver
         }
 
         var resolvedSlotId = ResolveSlotId(query);
+        string? managedFilePath;
         if (resolvedSlotId.Length > 0 &&
-            _managedScriptLibraryService.TryResolveSlotBinding(resolvedSlotId, out _, out var managedFilePath))
+            (state.Request.BoundScriptPaths is { } bindings
+                ? bindings.TryGetValue(resolvedSlotId, out managedFilePath)
+                : _managedScriptLibraryService.TryResolveSlotBinding(resolvedSlotId, out _, out managedFilePath)))
         {
             return Task.FromResult(new AutoTaskScriptResolution
             {

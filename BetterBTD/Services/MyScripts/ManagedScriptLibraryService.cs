@@ -125,6 +125,15 @@ public sealed class ManagedScriptLibraryService
         }
     }
 
+    // Read the managed index without parsing every script or rewriting the manifest on each page.
+    internal IReadOnlyList<ManagedScriptAssetEntry> GetScriptIndex()
+    {
+        lock (_syncRoot)
+        {
+            return BuildSnapshotCore(LoadManifest(), [], []).Scripts;
+        }
+    }
+
     public ManagedScriptLibrarySnapshot GetTaskBindingSnapshot(
         AutoTaskKind taskKind,
         bool refreshMetadata = false,

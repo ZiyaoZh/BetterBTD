@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.IO;
+using System.Text.Json;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -159,6 +160,20 @@ public sealed class AutoTasksPageViewModel : ObservableObject
 
         _localizationService.LanguageChanged += (_, _) => RefreshLocalizedContent();
         RefreshLocalizedContent();
+        foreach (var card in Tasks.Where(t => RobotAutoTaskAction.GetTasks().Contains(t.Key)))
+        {
+            if (_configurationService.Current.RobotTaskDefaults?.TryGetValue(card.Key, out var options) == true)
+            {
+                try
+                {
+                    ApplyCard(card, RobotTaskConfiguration.Merge(card, options, saving: true));
+                }
+                catch (JsonException ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"Ignoring invalid defaults for {card.Key}: {ex.Message}");
+                }
+            }
+        }
     }
 
     public ObservableCollection<AutoTaskConfig> Tasks { get; }
@@ -463,7 +478,8 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         {
             var options = new RobotTaskRuntimeOptions
             {
-                BuildAutoTask = BuildRobotAutoTaskAsync,
+                Configuration = new RobotTaskConfiguration(_managedScriptLibraryService, ReadCardAsync,
+                    SaveCardAsync, BuildRequest, CheckRobotKeysAsync),
                 ListenUrl = string.IsNullOrWhiteSpace(task.RobotControlListenUrl)
                     ? RobotTaskConstants.DefaultListenUrl
                     : task.RobotControlListenUrl.Trim(),
@@ -482,29 +498,42 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         }
     }
 
-    private async Task<AutoTaskRequest> BuildRobotAutoTaskAsync(string taskKey, CancellationToken cancellationToken)
+    private static void ApplyCard(AutoTaskConfig card, AutoTaskConfig settings)
     {
-        var dispatcher = Application.Current?.Dispatcher
-            ?? throw new InvalidOperationException("The application dispatcher is unavailable.");
-        var request = await dispatcher.InvokeAsync(() =>
-        {
-            var task = Tasks.Single(item => item.Key == taskKey);
-            if (IsRobotControlTask(task) || IsVisionUnavailable(task.Key))
-            {
-                throw new InvalidOperationException("This task is unavailable for robot control.");
-            }
+        card.OperationIntervalMs = settings.OperationIntervalMs;
+        card.ScriptId = settings.ScriptId;
+        card.ExitAfterRound = settings.ExitAfterRound;
+        card.RaceTargetWins = settings.RaceTargetWins;
+        card.SelectedLoopStageModeOption = SelectOption(card.LoopStageModeOptions, settings.SelectedLoopStageModeOption?.Code);
+        card.SelectedVariantOption = SelectOption(card.VariantOptions, settings.SelectedVariantOption?.Code);
+        card.SelectedMapOption = SelectOption(card.MapOptions, settings.SelectedMapOption?.Code);
+    }
 
-            return BuildRequest(task);
-        }, System.Windows.Threading.DispatcherPriority.Normal, cancellationToken);
+    private async Task<AutoTaskConfig> ReadCardAsync(string key, CancellationToken token) =>
+        await Application.Current.Dispatcher.InvokeAsync(() =>
+            RobotTaskConfiguration.Merge(Tasks.Single(t => t.Key == key), JsonSerializer.SerializeToElement(new { })),
+            System.Windows.Threading.DispatcherPriority.Normal, token);
+
+    private async Task SaveCardAsync(AutoTaskConfig settings, CancellationToken token)
+    {
+        await Application.Current.Dispatcher.InvokeAsync(() =>
+        {
+            _configurationService.SaveRobotTaskDefaults(settings.Key,
+                JsonSerializer.SerializeToElement(RobotTaskConfiguration.Options(settings)));
+            ApplyCard(Tasks.Single(t => t.Key == settings.Key), settings);
+        }, System.Windows.Threading.DispatcherPriority.Normal, token);
+    }
+
+    private async Task CheckRobotKeysAsync(AutoTaskRequest request, CancellationToken cancellationToken)
+    {
         var issues = await _autoTaskDependencyPreflightService
             .ValidateKeyBindingsAsync(request, _configurationService.Current.KeyBindings, cancellationToken)
             .ConfigureAwait(false);
         if (issues.Count > 0)
         {
-            throw new InvalidOperationException($"Key binding preflight failed for '{taskKey}' ({issues.Count} issues).");
+            var keys = issues.Select(issue => issue.KeyBindingIssue.ConfigPropertyPath).Distinct();
+            throw new InvalidOperationException($"Missing key bindings for '{request.Key}': {string.Join(", ", keys)}.");
         }
-
-        return request;
     }
 
     private async Task StopRobotTaskAsync()

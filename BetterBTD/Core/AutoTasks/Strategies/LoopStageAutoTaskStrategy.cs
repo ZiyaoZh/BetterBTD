@@ -33,6 +33,12 @@ public sealed class LoopStageAutoTaskStrategy : IAutoTaskStrategy
         ArgumentNullException.ThrowIfNull(snapshot);
         cancellationToken.ThrowIfCancellationRequested();
 
+        if (state.Request.MaxRuns > 0 && state.CompletedStageCount >= state.Request.MaxRuns &&
+            snapshot.State == GameUiStateId.MainMenu)
+        {
+            return Task.FromResult(AutoTaskDecision.Complete("Loop-stage target reached."));
+        }
+
         CompleteFreeplayExitIfNeeded(state, snapshot);
         ResetForNextLoopIfNeeded(state, snapshot);
         RecoverScriptLifecycleIfNeeded(state, snapshot);

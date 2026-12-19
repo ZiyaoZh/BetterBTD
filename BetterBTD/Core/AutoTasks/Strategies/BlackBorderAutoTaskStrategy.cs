@@ -188,7 +188,7 @@ public sealed class BlackBorderAutoTaskStrategy : IAutoTaskStrategy
             var target = new StageEntryTarget { Map = map, Difficulty = difficulty, Mode = mode };
             var slot = Slot(target);
             if (scan.LockedModes.Contains(slot) || scan.Unconfirmed.Contains(slot)) continue;
-            scan.Bindings ??= _library.GetTaskBindingSnapshot(Kind).Slots
+            scan.Bindings ??= state.Request.BoundScriptPaths ?? _library.GetTaskBindingSnapshot(Kind).Slots
                 .Where(s => s.BoundScript is { HasMissingFile: false })
                 .ToDictionary(s => s.Definition.SlotId, s => s.BoundScript?.StoredFilePath ?? string.Empty,
                     StringComparer.OrdinalIgnoreCase);

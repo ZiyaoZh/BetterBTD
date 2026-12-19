@@ -27,7 +27,7 @@ public sealed class RobotTaskCoordinator
     private long _operationSequence;
     private CancellationTokenSource? _operationCancellation;
     private readonly Queue<RobotActionResponse> _history = new();
-    private Func<string, CancellationToken, Task<AutoTaskRequest>>? _buildAutoTask;
+    internal RobotTaskConfiguration? Configuration { get; private set; }
 
     public async Task<RobotGameStateSnapshot> ObserveAsync(CancellationToken token)
     {
@@ -116,7 +116,23 @@ public sealed class RobotTaskCoordinator
         }
     }
 
-    public void Start(string listeningUrl, Func<string, CancellationToken, Task<AutoTaskRequest>>? buildAutoTask = null)
+    public void Start(string listeningUrl) => Start(listeningUrl, null);
+
+    internal async Task<object?> WithIdleRobotAsync(Func<Task<object>> work, CancellationToken token)
+    {
+        if (!await _operationGate.WaitAsync(0, token).ConfigureAwait(false))
+            return null;
+        try
+        {
+            return await work().ConfigureAwait(false);
+        }
+        finally
+        {
+            _operationGate.Release();
+        }
+    }
+
+    internal void Start(string listeningUrl, RobotTaskConfiguration? configuration)
     {
         lock (_syncRoot)
         {
@@ -129,7 +145,7 @@ public sealed class RobotTaskCoordinator
             _lastUiSnapshot = null;
             _lastResult = null;
             _history.Clear();
-            _buildAutoTask = buildAutoTask;
+            Configuration = configuration;
         }
 
         PublishStatusChanged();
@@ -155,7 +171,7 @@ public sealed class RobotTaskCoordinator
         {
             _runtimeCancellationSource?.Dispose();
             _runtimeCancellationSource = null;
-            _buildAutoTask = null;
+            Configuration = null;
             _runState = RobotTaskRunState.Stopped;
             _listeningUrl = string.Empty;
         }
@@ -379,7 +395,7 @@ public sealed class RobotTaskCoordinator
             GameUiState = _gameUiStateService,
             GameCapture = _gameCaptureService,
             InputSimulation = _inputSimulationService,
-            BuildAutoTask = _buildAutoTask,
+            Configuration = Configuration,
             CoordinateTransform = _coordinateTransformService
         };
     }

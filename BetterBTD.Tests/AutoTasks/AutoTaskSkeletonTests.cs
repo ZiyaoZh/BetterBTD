@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Btd6.AutoVision;
 using BetterBTD.Core.AutoTasks;
+using BetterBTD.Core.AutoTasks.Strategies;
 using BetterBTD.Core.AutoTasks.Runtime;
 using BetterBTD.Core.ScriptExecution;
 using BetterBTD.Core.ScriptExecution.Runtime;
@@ -20,6 +21,27 @@ namespace BetterBTD.Tests.AutoTasks;
 
 public sealed partial class AutoTaskSkeletonTests
 {
+    [Fact]
+    public async Task LoopLimit_CountsSuccessfulStagesAndStopsAtHome()
+    {
+        var state = new AutoTaskRuntimeState(new AutoTaskRequest
+        {
+            Kind = AutoTaskKind.LoopStage, StageTarget = CreateTarget(), MaxRuns = 2
+        });
+        var strategy = new LoopStageAutoTaskStrategy();
+        var home = new GameUiSnapshot { State = GameUiStateId.MainMenu };
+        for (var i = 0; i < 2; i++)
+        {
+            state.BeginStageAttempt();
+            state.RecordScriptExecutionResult(CreateSuccessfulScriptResult());
+            Assert.True(state.TryRecordStageCompletion(GameUiStateId.StageSettlement));
+            Assert.False(state.TryRecordStageCompletion(GameUiStateId.Victory));
+            if (i == 0)
+                Assert.NotEqual(AutoTaskDecisionKind.Complete, (await strategy.DecideNextAsync(state, home)).Kind);
+        }
+        Assert.Equal(AutoTaskDecisionKind.Complete, (await strategy.DecideNextAsync(state, home)).Kind);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

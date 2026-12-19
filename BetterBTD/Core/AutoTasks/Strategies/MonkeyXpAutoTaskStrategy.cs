@@ -54,7 +54,9 @@ public sealed class MonkeyXpAutoTaskStrategy : IAutoTaskStrategy
         if (id is null)
             return AutoTaskDecision.Complete(Text("Done"));
 
-        var path = _resolve(id);
+        var path = state.Request.BoundScriptPaths is { } bindings
+            ? bindings.GetValueOrDefault(ManagedScriptSlotIdFactory.CreateMonkeyXpSlotId(id)) ?? MonkeyXpCatalog.ScriptPath(id)
+            : _resolve(id);
         if (!File.Exists(path))
             return AutoTaskDecision.Fail(Text("Invalid"));
         var document = ScriptDocumentService.Instance.LoadCompatible(path).Document;

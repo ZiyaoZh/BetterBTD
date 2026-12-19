@@ -1,4 +1,10 @@
 using System.Net;
+using System.IO;
+using System.Net.Http.Json;
+using BetterBTD.Models;
+using BetterBTD.Models.GameElements;
+using BetterBTD.Models.ScriptEditor;
+using BetterBTD.Services.MyScripts;
 using System.Net.NetworkInformation;
 using System.Text.Json;
 using System.Net.Sockets;
@@ -98,6 +104,104 @@ public sealed class RobotTaskRuntimeTests
     }
 
     [Fact]
+    public async Task TaskEndpoints_SearchPreflightSaveAndRejectBeforeAcceptance()
+    {
+        using var root = new RobotScriptActionTests.TemporaryLibrary();
+        var file = Path.Combine(root.Path, "farm.btd");
+        ScriptDocumentService.Instance.Save(file, new ScriptDocument());
+        var script = root.Library.ImportScript(file);
+        var card = new AutoTaskConfig { Key = "loopstage" };
+        AutoTaskRequest? prepared = null;
+        var configuration = new RobotTaskConfiguration(root.Library,
+            (key, _) => Task.FromResult(key == "loopstage" ? card : new AutoTaskConfig { Key = key }),
+            (value, _) => { card = value; return Task.CompletedTask; },
+            value => new AutoTaskRequest
+            {
+                Kind = AutoTaskKind.LoopStage,
+                VariantKey = value.ScriptId,
+                LoopStageRunMode = Enum.TryParse<LoopStageRunMode>(value.SelectedLoopStageModeOption?.Code, out var mode)
+                    ? mode : LoopStageRunMode.Standard,
+                StageTarget = new() { Map = GameMapType.MonkeyMeadow, Difficulty = StageDifficulty.Medium, Mode = StageMode.Standard },
+                RequiredScriptSlotIds = ["goldballoon/MonkeyMeadow"]
+            },
+            (request, _) => { prepared = request; return Task.CompletedTask; });
+        var coordinator = new RobotTaskCoordinator(new RobotActionRegistry([new PreparedTaskProbe()]), [],
+            new StaticGameUiStateService(), GameCaptureService.Instance,
+            ScriptInputSimulationService.Instance, CoordinateTransformService.Instance);
+        var runtime = new RobotTaskRuntime(coordinator, new RobotTaskHttpServer(coordinator, root.Library),
+            new GameControlLeaseCoordinator(), () => { });
+        var token = RobotTaskConstants.GenerateDefaultAccessToken();
+        var url = $"http://127.0.0.1:{ReservePort()}/";
+        await runtime.StartAsync(new RobotTaskRuntimeOptions { ListenUrl = url, AccessToken = token, Configuration = configuration });
+        try
+        {
+            using var client = new HttpClient { BaseAddress = new Uri(url + "api/robot-task/") };
+            const string config = "tasks/loopstage/config";
+            const string validate = "tasks/loopstage/validate";
+            const string bindings = "tasks/goldballoon/bindings";
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.PutAsJsonAsync(config, new { })).StatusCode);
+            client.DefaultRequestHeaders.Authorization = new("Bearer", token);
+            Assert.Contains("maxRuns", await client.GetStringAsync("tasks/loopstage"));
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("tasks/robot")).StatusCode);
+            Assert.Contains(script.ScriptId, await client.GetStringAsync("scripts"));
+            var found = await client.GetFromJsonAsync<JsonElement>(
+                "scripts?q=FARM&map=monkeymeadow&hero=Quincy&mode=Standard&difficulty=Medium&taskKey=loopstage&pageSize=1");
+            Assert.Equal(1, found.GetProperty("total").GetInt32());
+            Assert.Equal(script.ScriptId, found.GetProperty("scripts")[0].GetProperty("scriptId").GetString());
+            Assert.DoesNotContain(script.ScriptId, await client.GetStringAsync("scripts?page=2&pageSize=1"));
+            Assert.Contains("MonkeyMeadow", await client.GetStringAsync("scripts/filters"));
+            Assert.Contains("stepCount", await client.GetStringAsync("scripts/" + script.ScriptId));
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("scripts/unknown")).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("scripts?pageSize=0")).StatusCode);
+            var rejected = await client.PostAsJsonAsync("actions/run_auto_task/start", new { parameters = new { taskKey = "loopstage" } });
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+            Assert.Contains("scriptId", await rejected.Content.ReadAsStringAsync());
+            Assert.Null(runtime.CurrentStatus.CurrentOperation);
+            var options = new { script.ScriptId, maxRuns = 3 };
+            (await client.PostAsJsonAsync(validate, options)).EnsureSuccessStatusCode();
+            Assert.Equal(3, prepared?.MaxRuns);
+            Assert.Equal(script.ScriptId, prepared?.VariantKey);
+            Assert.Empty(card.ScriptId);
+            var start = await client.PostAsJsonAsync("actions/run_auto_task/start",
+                new { parameters = new { taskKey = "loopstage", options } });
+            Assert.Equal(HttpStatusCode.Accepted, start.StatusCode);
+            var id = (await start.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("operationId").GetString();
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            while (runtime.CurrentStatus.CurrentOperation is not null)
+                await Task.Delay(10, deadline.Token);
+            var terminal = await client.GetFromJsonAsync<JsonElement>("operations/" + id);
+            Assert.Equal("Completed", terminal.GetProperty("status").GetString());
+            Assert.Equal(3, terminal.GetProperty("data").GetProperty("maxRuns").GetInt32());
+            Assert.Empty(card.ScriptId);
+            (await client.PostAsJsonAsync("tasks/race/validate", new { script.ScriptId, allowPaidRetry = true }))
+                .EnsureSuccessStatusCode();
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(validate,
+                new { script.ScriptId, runMode = "FreeplayUntilRound" })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(config, options)).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(validate, new { scriptId = file })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("tasks/race/validate", new { script.ScriptId })).StatusCode);
+            (await client.PutAsJsonAsync(config, new { script.ScriptId })).EnsureSuccessStatusCode();
+            Assert.Contains(script.ScriptId, await client.GetStringAsync(config));
+            (await client.PostAsJsonAsync(validate, new { })).EnsureSuccessStatusCode();
+            Assert.Equal(0, prepared?.MaxRuns);
+            var patch = new Dictionary<string, string?> { ["goldballoon/MonkeyMeadow"] = script.ScriptId };
+            (await client.PostAsJsonAsync("tasks/goldballoon/validate", new { bindings = patch })).EnsureSuccessStatusCode();
+            Assert.Equal(script.StoredFilePath, prepared?.BoundScriptPaths?["goldballoon/MonkeyMeadow"]);
+            Assert.DoesNotContain(script.ScriptId, await client.GetStringAsync(bindings));
+            (await client.PutAsJsonAsync(bindings, patch)).EnsureSuccessStatusCode();
+            Assert.Contains(script.ScriptId, await client.GetStringAsync(bindings));
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("tasks/monkeyxp/bindings", patch)).StatusCode);
+            patch["goldballoon/MonkeyMeadow"] = null;
+            (await client.PutAsJsonAsync(bindings, patch)).EnsureSuccessStatusCode();
+            Assert.DoesNotContain(script.ScriptId, await client.GetStringAsync(bindings));
+        }
+        finally
+        {
+            await runtime.StopAsync();
+        }
+    }
+
+    [Fact]
     public async Task AuthenticatedStartAndCancel_TracksUntilCleanupWithoutStoppingListener()
     {
         var action = new DelayedCancellationRobotAction();
@@ -131,6 +235,8 @@ public sealed class RobotTaskRuntimeTests
             await action.Started.Task.WaitAsync(TimeSpan.FromSeconds(3));
             Assert.Contains("Running", await client.GetStringAsync(path));
             Assert.True(action.HasRobotOwner);
+            Assert.Contains("Running", await client.GetStringAsync("operations/current"));
+            Assert.Null(await coordinator.WithIdleRobotAsync(() => Task.FromResult<object>("unexpected"), default));
             Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync("operations/stale/cancel", null)).StatusCode);
             Assert.Equal(HttpStatusCode.Accepted, (await client.PostAsync(path + "/cancel", null)).StatusCode);
             await action.CancellationObserved.Task.WaitAsync(TimeSpan.FromSeconds(3));
@@ -402,6 +508,25 @@ public sealed class RobotTaskRuntimeTests
         finally
         {
             listener.Stop();
+        }
+    }
+
+    // Exercise the real action precheck and HTTP lifecycle without taking control of a game.
+    private sealed class PreparedTaskProbe : IRobotGameAction
+    {
+        private readonly RobotAutoTaskAction _action = new();
+        public string Key => _action.Key;
+        public RobotActionMetadata Metadata => _action.Metadata;
+
+        public Task<RobotActionPrecheckResult> CheckAsync(RobotActionContext context, RobotActionRequest request,
+            CancellationToken cancellationToken = default) => _action.CheckAsync(context, request, cancellationToken);
+
+        public Task<RobotActionResult> ExecuteAsync(RobotActionContext context, RobotActionRequest request,
+            IProgress<RobotActionProgress> progress, CancellationToken cancellationToken = default)
+        {
+            var task = Assert.IsType<AutoTaskRequest>(context.PreparedTask);
+            return Task.FromResult(RobotActionResult.Completed("Prepared",
+                new Dictionary<string, object?> { ["maxRuns"] = task.MaxRuns }));
         }
     }
 

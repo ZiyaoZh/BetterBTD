@@ -45,6 +45,8 @@ public sealed class AppConfiguration
     public string ScriptExecutionHumanizationProfileName { get; set; } =
         nameof(ScriptExecutionHumanizationProfile.Natural);
 
+    public Dictionary<string, System.Text.Json.JsonElement> RobotTaskDefaults { get; set; } = [];
+
     public int AutoTaskMaxConsecutiveNavigationFailures { get; set; } = 5;
 
     public int AutoTaskStuckUiTimeoutSeconds { get; set; } = 10;

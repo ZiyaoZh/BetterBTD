@@ -62,7 +62,7 @@ public sealed class RobotScriptActionTests
         Assert.Equal("test", result.Data["scriptId"]);
     }
 
-    private sealed class TemporaryLibrary : IDisposable
+    internal sealed class TemporaryLibrary : IDisposable
     {
         public string Path { get; } = Directory.CreateTempSubdirectory().FullName;
         public ManagedScriptLibraryService Library { get; }

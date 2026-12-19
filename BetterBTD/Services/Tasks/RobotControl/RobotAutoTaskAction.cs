@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text.Json;
 using BetterBTD.Core.AutoTasks;
 using BetterBTD.Core.RobotControl;
 using BetterBTD.Models.AutoTasks;
@@ -29,7 +31,7 @@ internal sealed class RobotAutoTaskAction : IRobotGameAction
             DisplayName = "Task key",
             Type = RobotActionParameterType.Enum,
             AllowedValues = GetTasks()
-        }],
+        }, new() { Key = "options", Type = RobotActionParameterType.Object, IsRequired = false }],
         TimeoutMs = 24 * 60 * 60 * 1000
     };
 
@@ -38,27 +40,40 @@ internal sealed class RobotAutoTaskAction : IRobotGameAction
             ? GetTasks().FirstOrDefault(candidate => string.Equals(candidate, key, StringComparison.OrdinalIgnoreCase))
             : null;
 
-    public Task<RobotActionPrecheckResult> CheckAsync(
+    public async Task<RobotActionPrecheckResult> CheckAsync(
         RobotActionContext context, RobotActionRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(ResolveTaskKey(request) is not { } key
-            ? RobotActionPrecheckResult.Reject(RobotActionErrorCodes.InvalidParameter, "Unsupported taskKey.")
-            : context.BuildAutoTask is null
-                ? RobotActionPrecheckResult.Reject(RobotActionErrorCodes.InvalidGameState, "Task configuration unavailable.")
-                : RobotActionPrecheckResult.Success($"Preparing {key}."));
+        if (ResolveTaskKey(request) is not { } key || request.Parameters.Keys.Any(k => k is not ("taskKey" or "options")))
+            return RobotActionPrecheckResult.Reject(RobotActionErrorCodes.InvalidParameter, "Expected taskKey and optional options.");
+        if (context.Configuration is null)
+            return RobotActionPrecheckResult.Reject(RobotActionErrorCodes.InvalidGameState, "Task configuration unavailable.");
+        try
+        {
+            var options = request.Parameters.TryGetValue("options", out var supplied)
+                ? JsonSerializer.SerializeToElement(supplied) : JsonSerializer.SerializeToElement(new { });
+            context.PreparedTask = await context.Configuration.PrepareAsync(key, options, cancellationToken).ConfigureAwait(false);
+            return RobotActionPrecheckResult.Success($"Preparing {key}.");
+        }
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return RobotActionPrecheckResult.Reject(RobotActionErrorCodes.InvalidParameter, "Cannot read script or task data.");
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException)
+        {
+            return RobotActionPrecheckResult.Reject(RobotActionErrorCodes.InvalidParameter, ex.Message);
+        }
     }
 
     public async Task<RobotActionResult> ExecuteAsync(
         RobotActionContext context, RobotActionRequest request, IProgress<RobotActionProgress> progress,
         CancellationToken cancellationToken = default)
     {
-        if (ResolveTaskKey(request) is not { } key || context.BuildAutoTask is null)
+        if (ResolveTaskKey(request) is not { } key || context.PreparedTask is not { } task)
         {
             return RobotActionResult.Failed(RobotActionErrorCodes.InvalidParameter, "Automatic task unavailable.");
         }
 
-        var task = await context.BuildAutoTask(key, cancellationToken).ConfigureAwait(false);
         var coordinator = AutoTaskCoordinator.Instance;
         void Report(object? sender, AutoTaskProgressSnapshot snapshot) =>
             progress.Report(new RobotActionProgress
@@ -72,6 +87,12 @@ internal sealed class RobotAutoTaskAction : IRobotGameAction
                     ["phase"] = snapshot.Phase,
                     ["activity"] = snapshot.CurrentActivity,
                     ["uiState"] = snapshot.CurrentUiState,
+                    ["scriptName"] = task.ScriptName ?? snapshot.ActiveScriptDisplayName,
+                    ["scriptId"] = task.ScriptName is null ? null : task.VariantKey,
+                    ["map"] = task.ScriptMap,
+                    ["maxRuns"] = task.MaxRuns,
+                    ["currentRound"] = snapshot.LastUiSnapshot?.StageState?.Round,
+                    ["elapsedSeconds"] = (int)(DateTimeOffset.UtcNow - snapshot.StartedAt).TotalSeconds,
                     ["completedStageCount"] = snapshot.CompletedStageCount
                 },
                 Message = $"{key} / {snapshot.RunState} / {snapshot.Phase} / {snapshot.CurrentActivity} / " +

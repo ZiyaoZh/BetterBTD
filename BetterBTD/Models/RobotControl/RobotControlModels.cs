@@ -27,7 +27,8 @@ public enum RobotActionParameterType
     String,
     Integer,
     Boolean,
-    Enum
+    Enum,
+    Object
 }
 
 public static class RobotActionErrorCodes

@@ -1,4 +1,5 @@
 using System.Net;
+using BetterBTD.Services.MyScripts;
 using System.Security.Cryptography;
 using System.IO;
 using System.Text;
@@ -21,6 +22,7 @@ public sealed class RobotTaskHttpServer
     };
 
     private readonly RobotTaskCoordinator _coordinator;
+    private readonly ManagedScriptLibraryService? _library;
     private readonly object _syncRoot = new();
     private readonly HashSet<Task> _requestTasks = [];
 
@@ -35,8 +37,9 @@ public sealed class RobotTaskHttpServer
     {
     }
 
-    internal RobotTaskHttpServer(RobotTaskCoordinator coordinator)
+    internal RobotTaskHttpServer(RobotTaskCoordinator coordinator, ManagedScriptLibraryService? library = null)
     {
+        _library = library;
         _coordinator = coordinator ?? throw new ArgumentNullException(nameof(coordinator));
     }
 
@@ -228,21 +231,28 @@ public sealed class RobotTaskHttpServer
         {
             await DispatchAsync(context, cancellationToken).ConfigureAwait(false);
         }
-        catch (JsonException)
+        catch (Exception ex) when (ex is InvalidDataException or FileNotFoundException)
         {
             await WriteJsonAsync(context, HttpStatusCode.BadRequest,
-                new { code = RobotActionErrorCodes.InvalidParameter, message = "Invalid JSON payload." },
+                new { code = RobotActionErrorCodes.InvalidParameter, message = "Cannot read task or script data." },
+                cancellationToken).ConfigureAwait(false);
+        }
+        catch (JsonException ex)
+        {
+            await WriteJsonAsync(context, HttpStatusCode.BadRequest,
+                new { code = RobotActionErrorCodes.InvalidParameter, message = ex.Path is null && ex.LineNumber is null ? ex.Message : "Invalid JSON payload." },
                 cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
+            System.Diagnostics.Debug.WriteLine(ex);
             await WriteJsonAsync(
                     context,
                     HttpStatusCode.InternalServerError,
                     new
                     {
                         code = RobotActionErrorCodes.Failed,
-                        message = ex.Message
+                        message = "Robot request failed."
                     },
                     cancellationToken)
                 .ConfigureAwait(false);
@@ -288,10 +298,23 @@ public sealed class RobotTaskHttpServer
             return;
         }
 
-        if (request.HttpMethod == "GET" && IsPath(pathSegments, "api", "robot-task", "scripts"))
+        if (request.HttpMethod == "GET" && pathSegments.Length is 3 or 4 &&
+            IsPathPrefix(pathSegments, "api", "robot-task", "scripts"))
         {
-            await WriteJsonAsync(context, HttpStatusCode.OK,
-                new { scripts = RobotScriptAction.GetScripts() }, cancellationToken).ConfigureAwait(false);
+            var library = _library ?? ManagedScriptLibraryService.Instance;
+            var data = pathSegments.Length == 3
+                ? RobotScriptAction.Search(RobotScriptAction.GetScripts(library), request.QueryString)
+                : pathSegments[3] == "filters"
+                    ? RobotScriptAction.Filters(RobotScriptAction.GetScripts(library))
+                    : RobotScriptAction.Detail(library, Uri.UnescapeDataString(pathSegments[3]));
+            await WriteJsonAsync(context, data is null ? HttpStatusCode.NotFound : HttpStatusCode.OK,
+                data, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (pathSegments.Length is 4 or 5 && IsPathPrefix(pathSegments, "api", "robot-task", "tasks"))
+        {
+            await TaskEndpointAsync(context, pathSegments, cancellationToken).ConfigureAwait(false);
             return;
         }
 
@@ -402,6 +425,52 @@ public sealed class RobotTaskHttpServer
                 },
                 cancellationToken)
             .ConfigureAwait(false);
+    }
+
+    private async Task TaskEndpointAsync(HttpListenerContext context, string[] path, CancellationToken token)
+    {
+        var key = path[3].ToLowerInvariant();
+        var resource = path.Length == 5 ? path[4] : "";
+        var method = context.Request.HttpMethod;
+        if (!RobotAutoTaskAction.GetTasks().Contains(key) || (method, resource) is not
+            (("GET", "" or "config" or "bindings") or ("PUT", "config" or "bindings") or ("POST", "validate")))
+        {
+            await WriteJsonAsync(context, HttpStatusCode.NotFound, new { code = "NotFound" }, token).ConfigureAwait(false);
+            return;
+        }
+        if (resource == "")
+        {
+            await WriteJsonAsync(context, HttpStatusCode.OK, RobotTaskConfiguration.Describe(key), token).ConfigureAwait(false);
+            return;
+        }
+        if (_coordinator.Configuration is not { } configuration)
+        {
+            await WriteJsonAsync(context, HttpStatusCode.Conflict, new { code = "Unavailable" }, token).ConfigureAwait(false);
+            return;
+        }
+
+        JsonElement? body = method == "GET" ? null :
+            await JsonSerializer.DeserializeAsync<JsonElement>(context.Request.InputStream, JsonOptions, token).ConfigureAwait(false);
+        async Task<object> HandleAsync() => resource switch
+        {
+            "config" => await configuration.ConfigAsync(key, body, token).ConfigureAwait(false),
+            "bindings" => configuration.Bindings(key, body),
+            _ => await configuration.ValidateAsync(key, body.GetValueOrDefault(), token).ConfigureAwait(false)
+        };
+
+        try
+        {
+            var result = method == "PUT"
+                ? await _coordinator.WithIdleRobotAsync(HandleAsync, token).ConfigureAwait(false)
+                : await HandleAsync().ConfigureAwait(false);
+            await WriteJsonAsync(context, result is null ? HttpStatusCode.Conflict : HttpStatusCode.OK,
+                result ?? new { code = RobotActionErrorCodes.Busy }, token).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            await WriteJsonAsync(context, HttpStatusCode.BadRequest,
+                new { code = RobotActionErrorCodes.InvalidParameter, message = ex.Message }, token).ConfigureAwait(false);
+        }
     }
 
     private async Task StartActionAsync(HttpListenerContext context, RobotActionRequest request, CancellationToken token)

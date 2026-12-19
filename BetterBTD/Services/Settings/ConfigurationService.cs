@@ -90,6 +90,22 @@ public sealed class ConfigurationService
         ConfigurationSaved?.Invoke(this, Current);
     }
 
+    internal void SaveRobotTaskDefaults(string key, JsonElement options)
+    {
+        ChildSessionRuntimeState.EnsureSharedDataWritable();
+        var previous = Current.RobotTaskDefaults;
+        Current.RobotTaskDefaults = new(previous ?? []) { [key] = options.Clone() };
+        try
+        {
+            Save(Current);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Current.RobotTaskDefaults = previous ?? [];
+            throw;
+        }
+    }
+
     public ScriptExecutionWindowSettings GetScriptExecutionWindowSettings()
     {
         return new ScriptExecutionWindowSettings

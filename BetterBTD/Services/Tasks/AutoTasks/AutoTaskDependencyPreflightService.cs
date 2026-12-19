@@ -76,6 +76,11 @@ public sealed class AutoTaskDependencyPreflightService
 
     private IReadOnlyList<AutoTaskScriptDependency> ResolveScriptDependencies(AutoTaskRequest request)
     {
+        if (request.BoundScriptPaths is { } bindings)
+        {
+            return ResolvePreferredScriptDependencies(bindings.Values.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+        }
+
         if (request.PreferredScriptPaths.Count > 0)
         {
             return ResolvePreferredScriptDependencies(request.PreferredScriptPaths);
@@ -104,7 +109,7 @@ public sealed class AutoTaskDependencyPreflightService
     private IReadOnlyList<AutoTaskScriptDependency> ResolvePreferredScriptDependencies(
         IEnumerable<string> scriptFilePaths)
     {
-        var displayNamesByPath = _managedScriptLibraryService.GetSnapshot().Scripts
+        var displayNamesByPath = _managedScriptLibraryService.GetScriptIndex()
             .Where(script => !script.HasMissingFile)
             .GroupBy(script => Path.GetFullPath(script.StoredFilePath), StringComparer.OrdinalIgnoreCase)
             .ToDictionary(

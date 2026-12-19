@@ -21,8 +21,8 @@
 | --- | --- |
 | `GET game` | 读取最新观测，返回页面、弹窗和当前活动区域的 `controls`。未知画面返回空列表。 |
 | `POST actions/click_control/execute` | 参数为 `controlId`，重名时附上 `instanceId`。可指定 `pageId` 和 `popupId` 防止误点，空字符串表示无弹窗。只点击 `canClick` 为真的控件。 |
-| `GET tasks` | 返回 `tasks` 键列表。先在被控机配置好对应任务卡片。 |
-| `POST actions/run_auto_task/start` | 参数 `taskKey` 可取 `goldballoon`、`blackborder`、`loopstage`、`monkeyxp`、`race`，超时 24 小时。竞速可能自动确认付费重试。 |
+| `GET tasks` | 返回 `tasks` 键列表。可读取卡片配置或本次直接传参。 |
+| `POST actions/run_auto_task/start` | 参数 `taskKey` 可取 `goldballoon`、`blackborder`、`loopstage`、`monkeyxp`、`race`，超时 24 小时。竞速需要显式授权付费重试。 |
 | `GET scripts` | 返回本机托管脚本库的 `scripts`，含 ID、名称、地图、难度、模式和英雄。 |
 | `POST actions/run_script/start` | 参数 `scriptId` 来自上述列表，不接受文件路径。仅允许在无弹窗的 InLevel 对局中启动，超时 6 小时。调用方应检查脚本与对局匹配。 |
 | `GET operations/{operationId}` | 查询运行快照或终态结果。内存保留最近 32 个已结束操作，监听重启后清空，查不到返回 404。 |
@@ -31,6 +31,57 @@
 点击会先重新核对目标，发送一次点击并等待更新的帧。Completed 只表示已取得点击后的观测。检查响应的 `state` 或再次查询 `game` 确认效果，超时也可能已经点击，避免盲目重试。控件包含 `id`、`instanceId`、`availability`、`canClick`、`bounds`（1920 × 1080 基准）和 `value`。
 
 所有动作都支持 `/start` 和原有的 `/execute`。前者通过预检后立即返回 202 和运行快照，后者等待最终结果。运行时轮询操作 ID，查看 `status`、`progressPercent`、`message` 和 `data`。自动任务上报阶段、活动、界面和完成关数，脚本上报步骤、指令和检查点。取消后 `cancellationRequested` 置为 true，底层执行器协作退出，清理期间仍拒绝其他动作。最终状态可为 Completed、Failed、TimedOut 或 Cancelled。客户端断开不会中断已启动的操作。
+
+### 脚本检索与详情
+
+`GET scripts` 不带查询参数时仍返回全量 `{ "scripts": [...] }`。带任一查询参数时返回 `total`（过滤后、分页前的数量）、`page`、`pageSize` 和 `scripts`。按脚本更新时间倒序、名称排序。检索读取托管库索引，忽略文件缺失、元数据无效或 ID 不安全的记录。请通过脚本库导入和更新脚本。
+
+| 查询字段 | 规则 |
+|---|---|
+| `q` | 名称或 ID 子串，不区分大小写。中文等字符使用 URL 编码 |
+| `map`、`difficulty`、`mode`、`hero` | 按枚举名精确匹配，不区分大小写。各条件同时生效 |
+| `taskKey` | 筛选候选任务，见下文的 `taskKeys` |
+| `page`、`pageSize` | 页码从 1 开始，默认每页 50 条，最多 200 条。超出结果范围返回空数组 |
+
+未知字段、重复字段、非法分页返回 400。无匹配返回 200。示例请求如下。
+
+```http
+GET /api/robot-task/scripts?taskKey=loopstage&map=MonkeyMeadow&difficulty=Easy&mode=Standard&page=1&pageSize=10
+```
+
+- `GET scripts/filters` 返回当前脚本库具有的 `maps`、`difficulties`、`modes`、`heroes`，各项包含 `value`、`zh`、`en`。请求中使用 `value`。
+- 列表项包含 `scriptId`、`name`、`map`、`difficulty`、`mode`、`hero`、`available`、`taskKeys`。候选任务按元数据推断。循环刷关可选全部托管脚本，竞速检索只列出带 `race` 标签的脚本，金气球按初级地图、黑框按难度模式、猴子经验按地图及简单标准昆西筛选。候选结果不能保证通关或符合当期竞速。启动竞速时可明确指定未贴标签的脚本。
+- `GET scripts/{scriptId}` 返回单个列表项及 `description`、`tags`、`scriptVersion`、`formatVersion`、`stepCount`。未知或不可用的 ID 返回 404。接口不接受文件路径。
+
+### 参数化自动任务
+
+先请求 `GET tasks/{taskKey}` 确认服务器支持所需参数。旧版可能忽略 `options`，尤其不能依赖旧版执行 `maxRuns` 限制。当前开放下表五种任务，收集活动和奥德赛尚未开放识图。所有写入与启动都需要监听口令。
+
+| 路由 | 请求和响应 |
+|---|---|
+| `GET tasks/{taskKey}` | 返回 `fields`（类型、范围、可选值、是否必需、是否仅限单次运行）、`warnings` 和黑框的 `mapsByCategory` |
+| `GET tasks/{taskKey}/config` | 返回 `taskKey` 和当前卡片的 `options` |
+| `PUT tasks/{taskKey}/config` | 请求体直接传要更新的选项，例如 `{"scriptId":"替换为脚本ID","operationIntervalMs":200}`。合并后更新卡片并保存到应用配置 `RobotTaskDefaults`，重启后加载。空字符串可清除脚本 ID |
+| `GET tasks/{taskKey}/bindings` | 返回 `slots`，每项含 `slotId`、`stageTarget`、`qualifiers`、`scriptId`、`available`（托管脚本有效）、`builtIn`（使用内置脚本） |
+| `PUT tasks/{taskKey}/bindings` | 请求体直接传槽位到 ID 的映射，只更新指定槽位。传 `null` 清除绑定。整批校验通过后写入原有绑定文件 |
+| `POST tasks/{taskKey}/validate` | 请求体直接传选项或 `{}`。检查合并后的参数、脚本、绑定和按键，不操作游戏。成功返回 `valid: true`、`taskKey`、`warnings` 和 `missingSlots` |
+| `POST actions/run_auto_task/start` | 请求体为 `{"parameters":{"taskKey":"loopstage","options":{"scriptId":"替换为脚本ID","maxRuns":3}}}`。执行同一套预检后返回 202。同步 `/execute` 使用相同的请求体 |
+
+所有任务都支持 `operationIntervalMs`（20–60000 毫秒）。选项名区分大小写，枚举值不区分大小写。省略字段沿用卡片值，启动和预检不会写入卡片或绑定文件。标为 `runOnly` 的字段不能用 `PUT config` 保存。
+
+| taskKey | 其他选项 |
+|---|---|
+| `loopstage` | 必须有 `scriptId`。`runMode` 取 `Standard` 或 `FreeplayUntilRound`。后者需要脚本恰有一个自由游戏分界，`exitAfterRound` 至少为 1。`maxRuns` 仅本次有效，省略或 0 表示不限制次数，正整数按成功关数累计，回到主菜单后结束 |
+| `race` | 必须有 `scriptId`。`targetWins` 为非负整数，0 表示持续挑战。**竞速可能消耗猴币**，每次预检、启动都必须在选项中传 `"allowPaidRetry":true`。旧的仅传任务名的竞速请求将返回 400 |
+| `blackborder` | `category` 为地图分组，`map` 为同组地图或 `__all__`。改变分组但未传地图时重置为该组全部地图。支持临时 `bindings` |
+| `goldballoon` | 支持初级地图的临时 `bindings` |
+| `monkeyxp` | 支持临时 `bindings`，限对应地图的简单、标准、昆西脚本，未覆盖的空槽使用内置脚本 |
+
+例如，将 `{"goldballoon/MonkeyMeadow":"替换为脚本ID"}` 发送到 `PUT tasks/goldballoon/bindings` 会持久保存。仅本次覆盖时，在 `options` 中传 `{"bindings":{"goldballoon/MonkeyMeadow":"替换为脚本ID"}}`。请从槽位列表获取键。黑框和金气球按地图检查绑定。黑框允许同图跨模式复用，调用方应核对难度和模式。所选范围完全没有可用绑定会拒绝启动，部分空槽在预检的 `missingSlots` 中列出。黑框会跳过空槽，金气球遇到缺失地图可能中止。
+
+`OverwriteSave` 提醒可能覆盖已有对局存档，`PaidRetry` 提醒可能付费重试。参数、脚本或按键校验失败会返回 400 和错误信息。任务运行中写入配置或绑定返回 409，等待操作结束再提交。配置和绑定是两次独立写入。启动时重新预检并使用本次解析的脚本和绑定，运行时仍需保持脚本文件可用。
+
+断线重连可查询 `GET operations/current` 和 `GET operations/last`，无对应操作时返回 JSON `null`。运行中的进度在 `data` 内，除阶段、活动、界面、成功关数外，还可读取 `scriptId`、`scriptName`、`map`、`maxRuns`、`elapsedSeconds`、`currentRound`。地图来自指定脚本元数据，回合数来自观测，无数据时可能为空。刚接受的请求可能尚未上报进度。终态以 `status` 为准。
 
 ### 控制端 PowerShell 示例
 
@@ -47,13 +98,24 @@ $game.controls | Where-Object canClick | Format-Table id, instanceId, availabili
 (Invoke-RestMethod "$base/tasks" -Headers $headers).tasks
 
 function Start-RobotAction($action, $parameters) {
-    $body = @{ parameters = $parameters } | ConvertTo-Json
+    $body = @{ parameters = $parameters } | ConvertTo-Json -Depth 8
     Invoke-RestMethod "$base/actions/$action/start" -Headers $headers -Method Post -ContentType 'application/json' -Body $body
 }
 # 选择一项，将占位值替换为上面查询到的 ID。
 # $op = Start-RobotAction click_control @{controlId='控件ID'; pageId=$game.pageId; popupId=[string]$game.popupId}
 # $op = Start-RobotAction run_script @{scriptId='脚本ID'}
-$op = Start-RobotAction run_auto_task @{taskKey='loopstage'}
+# 检查服务端能力，再选定要跑的托管脚本。示例只跑一次。
+$schema = Invoke-RestMethod "$base/tasks/loopstage" -Headers $headers -ErrorAction Stop
+if (-not $schema.fields.maxRuns) { throw '请升级被控端' }
+$found = Invoke-RestMethod "$base/scripts?map=MonkeyMeadow&difficulty=Easy&taskKey=loopstage" -Headers $headers
+$found.scripts | Format-Table scriptId, name, mode, hero
+$id = Read-Host '输入上表中的脚本 ID'
+if ($id -notin $found.scripts.scriptId) { throw '脚本 ID 不在当前页' }
+$options = @{scriptId=$id; runMode='Standard'; maxRuns=1}
+$check = Invoke-RestMethod "$base/tasks/loopstage/validate" -Headers $headers -Method Post -ContentType 'application/json' -Body ($options | ConvertTo-Json) -ErrorAction Stop
+$check.warnings
+if (-not $check.valid -or (Read-Host '可能覆盖存档，输入 YES 启动') -ne 'YES') { return }
+$op = Start-RobotAction run_auto_task @{taskKey='loopstage'; options=$options}
 $url = "$base/operations/$($op.operationId)"
 Invoke-RestMethod $url -Headers $headers
 # 需要中断时执行以下命令，然后轮询 $url 确认终态。

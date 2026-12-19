@@ -138,6 +138,11 @@ public sealed class StageEntryTarget
 
 public sealed class AutoTaskRequest
 {
+    public int MaxRuns { get; internal set; }
+    internal Dictionary<string, string>? BoundScriptPaths { get; set; }
+    internal string? ScriptName { get; set; }
+    internal string? ScriptMap { get; set; }
+
     public int RaceTargetWins { get; init; }
 
     public required AutoTaskKind Kind { get; init; }

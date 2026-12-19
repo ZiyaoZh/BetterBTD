@@ -239,7 +239,7 @@ public static class RobotTaskConstants
 
 public sealed class RobotTaskRuntimeOptions
 {
-    internal Func<string, CancellationToken, Task<AutoTaskRequest>>? BuildAutoTask { get; init; }
+    internal RobotTaskConfiguration? Configuration { get; init; }
 
     public string ListenUrl { get; init; } = RobotTaskConstants.DefaultListenUrl;
 
@@ -250,7 +250,8 @@ public sealed class RobotTaskRuntimeOptions
 
 public sealed class RobotActionContext
 {
-    internal Func<string, CancellationToken, Task<AutoTaskRequest>>? BuildAutoTask { get; init; }
+    internal AutoTaskRequest? PreparedTask { get; set; }
+    internal RobotTaskConfiguration? Configuration { get; init; }
 
     public required string OperationId { get; init; }
 

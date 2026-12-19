@@ -1,17 +1,21 @@
+using System.Collections.Specialized;
 using System.IO;
 using System.Text.Json;
 using BetterBTD.Core.ScriptExecution;
 using BetterBTD.Core.ScriptExecution.Handlers;
 using BetterBTD.Models.AutoTasks;
+using BetterBTD.Models.GameElements;
+using BetterBTD.Models.MyScripts;
 using BetterBTD.Models.RobotControl;
 using BetterBTD.Models.ScriptExecution;
 using BetterBTD.Services.MyScripts;
+using BetterBTD.Services.Shell.Localization;
 
 namespace BetterBTD.Core.RobotControl;
 
 internal sealed class RobotScriptAction : IRobotGameAction
 {
-    internal sealed record ScriptInfo(string ScriptId, string Name, string Map, string Difficulty, string Mode, string Hero);
+    internal sealed record ScriptInfo(string ScriptId, string Name, string Map, string Difficulty, string Mode, string Hero, string[] TaskKeys, bool Available = true);
 
     public string Key => Metadata.Key;
 
@@ -24,14 +28,89 @@ internal sealed class RobotScriptAction : IRobotGameAction
         TimeoutMs = 6 * 60 * 60 * 1000
     };
 
-    internal static ScriptInfo[] GetScripts() => GetScripts(ManagedScriptLibraryService.Instance);
+    internal static bool Available(ManagedScriptAssetEntry script) =>
+        !script.HasMissingFile && !script.HasMetadataIssue && IsSafeId(script.ScriptId);
+
+    internal static bool IsXpScript(ManagedScriptAssetEntry script) =>
+        script.Difficulty == StageDifficulty.Easy && script.Mode == StageMode.Standard &&
+        script.Hero == HeroType.Quincy && script.Map is GameMapType.MonkeyMeadow or GameMapType.SpaPits;
+
+    private static ScriptInfo Describe(ManagedScriptAssetEntry script)
+    {
+        // A race tag helps discovery, but cannot verify the current event.
+        List<string> keys = ["loopstage"];
+        if (script.Tags.Contains("race", StringComparer.OrdinalIgnoreCase)) keys.Add("race");
+        if (IsXpScript(script)) keys.Add("monkeyxp");
+        if (GameElementCatalog.Maps.Any(m => m.Type == script.Map && m.Tier == MapDifficultyTier.Beginner))
+            keys.Add("goldballoon");
+        if (BlackBorderTaskCatalog.GetModesForDifficulty(script.Difficulty).Contains(script.Mode))
+            keys.Add("blackborder");
+        return new ScriptInfo(script.ScriptId, script.DisplayName, script.Map.ToString(),
+            script.Difficulty.ToString(), script.Mode.ToString(), script.Hero.ToString(), keys.ToArray());
+    }
 
     internal static ScriptInfo[] GetScripts(ManagedScriptLibraryService library) =>
-        library.GetSnapshot().Scripts
-            .Where(script => !script.HasMissingFile && !script.HasMetadataIssue && IsSafeId(script.ScriptId))
-            .Select(script => new ScriptInfo(script.ScriptId, script.DisplayName, script.Map.ToString(),
-                script.Difficulty.ToString(), script.Mode.ToString(), script.Hero.ToString()))
-            .ToArray();
+        library.GetScriptIndex().Where(Available).Select(Describe).ToArray();
+
+    internal static object? Detail(ManagedScriptLibraryService library, string id)
+    {
+        var asset = library.GetScriptIndex().FirstOrDefault(s =>
+            Available(s) && s.ScriptId.Equals(id, StringComparison.OrdinalIgnoreCase));
+        if (asset is null) return null;
+        var document = ScriptDocumentService.Instance.LoadCompatible(asset.StoredFilePath).Document;
+        var script = Describe(asset);
+        return new
+        {
+            script.ScriptId, script.Name, script.Map, script.Difficulty, script.Mode, script.Hero,
+            script.TaskKeys, script.Available, asset.Description, asset.Tags, document.Metadata.ScriptVersion,
+            document.FormatVersion, stepCount = ScriptTaskFlowService.Instance.Build(document).Steps.Count
+        };
+    }
+
+    internal static object Filters(ScriptInfo[] scripts)
+    {
+        var zh = LocalizationService.Instance.GetResourceMap("zh-CN");
+        var en = LocalizationService.Instance.GetResourceMap("en-US");
+        object Labels(IEnumerable<string> values, Func<string, string> key) =>
+            values.Distinct().Order(StringComparer.Ordinal).Select(value => new
+            {
+                value, zh = zh.GetValueOrDefault(key(value), value), en = en.GetValueOrDefault(key(value), value)
+            });
+        return new
+        {
+            maps = Labels(scripts.Select(s => s.Map), v =>
+                GameElementCatalog.Maps.FirstOrDefault(m => m.Type.ToString() == v)?.NameKey ?? v),
+            heroes = Labels(scripts.Select(s => s.Hero), v =>
+                GameElementCatalog.Heroes.FirstOrDefault(h => h.Type.ToString() == v)?.NameKey ?? v),
+            difficulties = Labels(scripts.Select(s => s.Difficulty), v => $"GameElements.StageDifficulty.{v}"),
+            modes = Labels(scripts.Select(s => s.Mode), v => $"GameElements.StageMode.{v}")
+        };
+    }
+
+    internal static object Search(ScriptInfo[] items, NameValueCollection query)
+    {
+        if (query.Count == 0) return new { scripts = items };
+        foreach (var key in query.AllKeys)
+            if (key is not ("q" or "map" or "difficulty" or "mode" or "hero" or "taskKey" or "page" or "pageSize")
+                || query.GetValues(key)?.Length != 1) throw new JsonException("Unknown or duplicate query field.");
+        int Number(string key, int fallback, int max) => query[key] is not { } input ? fallback :
+            int.TryParse(input, out var n) && n >= 1 && n <= max ? n : throw new JsonException($"Invalid {key}.");
+        var page = Number("page", 1, int.MaxValue);
+        var pageSize = Number("pageSize", 50, 200);
+        var q = query["q"]?.Trim() ?? "";
+        bool Match(string key, string value) => query[key] is not { } filter ||
+            value.Equals(filter, StringComparison.OrdinalIgnoreCase);
+        var results = items.Where(s => (s.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+            s.ScriptId.Contains(q, StringComparison.OrdinalIgnoreCase)) && Match("map", s.Map) &&
+            Match("difficulty", s.Difficulty) && Match("mode", s.Mode) && Match("hero", s.Hero) &&
+            s.TaskKeys.Any(k => Match("taskKey", k))).ToArray();
+        var offset = (long)(page - 1) * pageSize;
+        return new
+        {
+            total = results.Length, page, pageSize,
+            scripts = results.Skip((int)Math.Min(offset, results.Length)).Take(pageSize)
+        };
+    }
 
     private static bool IsSafeId(string id) =>
         !string.IsNullOrWhiteSpace(id) && id is not "." and not ".." &&
