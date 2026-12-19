@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
@@ -85,6 +86,7 @@ public sealed class UserFacingErrorService
             IOException => BuildFromBaseKey("Error.IoFailure", technicalDetails, severity),
             JsonException or InvalidDataException or FormatException => BuildFromBaseKey("Error.InvalidFormat", technicalDetails, severity),
             HttpRequestException or TaskCanceledException or TimeoutException => BuildFromBaseKey("Error.NetworkFailure", technicalDetails, severity),
+            HttpListenerException { ErrorCode: 5 } => BuildFromBaseKey("Error.RobotControl.ListenAccessDenied", technicalDetails, severity),
             Win32Exception => BuildFromBaseKey("Error.Win32Failure", technicalDetails, severity),
             _ => null
         };
@@ -274,6 +276,11 @@ public sealed class UserFacingErrorService
         if (ContainsIgnoreCase(rawMessage, "Managed script slot"))
         {
             return BuildFromBaseKey("Error.Library.SlotNotFound", technicalDetails, severity);
+        }
+
+        if (ContainsIgnoreCase(rawMessage, "Access denied when binding"))
+        {
+            return BuildFromBaseKey("Error.RobotControl.ListenAccessDenied", technicalDetails, severity);
         }
 
         if (ContainsIgnoreCase(rawMessage, "Managed script asset")

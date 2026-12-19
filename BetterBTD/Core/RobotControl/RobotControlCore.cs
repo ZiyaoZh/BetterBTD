@@ -1,3 +1,6 @@
+using System.Net;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text.Json;
 using BetterBTD.Core.AutoTasks.Runtime;
@@ -6,6 +9,13 @@ using BetterBTD.Models.GameElements;
 using BetterBTD.Models.RobotControl;
 
 namespace BetterBTD.Core.RobotControl;
+
+internal readonly record struct NetworkAddressCandidate(
+    IPAddress Address,
+    NetworkInterfaceType InterfaceType,
+    string Name,
+    string Description,
+    bool HasIPv4Gateway);
 
 public static class RobotTaskConstants
 {
@@ -18,6 +28,36 @@ public static class RobotTaskConstants
     private const string DefaultTokenPrefix = "BTBTD-";
     private const string DefaultTokenAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
+    private static readonly string[] VirtualAdapterKeywords =
+    [
+        "virtual",
+        "vmware",
+        "virtualbox",
+        "vbox",
+        "hyper-v",
+        "vethernet",
+        "wsl",
+        "docker",
+        "tunnel",
+        "wintun",
+        "wireguard",
+        "tailscale",
+        "zerotier",
+        "clash",
+        "mihomo",
+        "meta",
+        "vpn",
+        "openvpn",
+        "tap-",
+        "tap ",
+        "bluetooth",
+        "pseudo",
+        "loopback",
+        "npcap",
+        "hamachi",
+        "radmin"
+    ];
+
     public static string BuildListenUrl(string host, string? currentListenUrl = null)
     {
         var port = DefaultListenPort;
@@ -29,6 +69,160 @@ public static class RobotTaskConstants
         }
 
         return $"http://{host}:{port}/";
+    }
+
+    public static bool TryGetLocalLanIPv4Address(out string ipAddress)
+    {
+        var candidates = new List<NetworkAddressCandidate>();
+        foreach (var networkInterface in NetworkInterface.GetAllNetworkInterfaces())
+        {
+            if (networkInterface.OperationalStatus != OperationalStatus.Up ||
+                networkInterface.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+            {
+                continue;
+            }
+
+            IPInterfaceProperties ipProperties;
+            try
+            {
+                ipProperties = networkInterface.GetIPProperties();
+            }
+            catch (NetworkInformationException)
+            {
+                continue;
+            }
+
+            var hasIPv4Gateway = ipProperties.GatewayAddresses.Any(static gateway =>
+                gateway.Address.AddressFamily == AddressFamily.InterNetwork &&
+                !gateway.Address.Equals(IPAddress.Any));
+
+            foreach (var unicast in ipProperties.UnicastAddresses)
+            {
+                if (unicast.Address.AddressFamily != AddressFamily.InterNetwork)
+                {
+                    continue;
+                }
+
+                candidates.Add(new NetworkAddressCandidate(
+                    unicast.Address,
+                    networkInterface.NetworkInterfaceType,
+                    networkInterface.Name ?? string.Empty,
+                    networkInterface.Description ?? string.Empty,
+                    hasIPv4Gateway));
+            }
+        }
+
+        return TrySelectPreferredLanIPv4Address(candidates, out ipAddress);
+    }
+
+    internal static bool TrySelectPreferredLanIPv4Address(
+        IEnumerable<NetworkAddressCandidate> candidates,
+        out string ipAddress)
+    {
+        ArgumentNullException.ThrowIfNull(candidates);
+
+        var best = candidates
+            .Where(static candidate => IsEligibleLanIPv4(candidate))
+            .OrderByDescending(static candidate => ScoreLanCandidate(candidate))
+            .ThenByDescending(static candidate => candidate.HasIPv4Gateway)
+            .ThenBy(static candidate => candidate.Address.ToString(), StringComparer.Ordinal)
+            .FirstOrDefault();
+
+        if (best.Address is null)
+        {
+            ipAddress = string.Empty;
+            return false;
+        }
+
+        ipAddress = best.Address.ToString();
+        return true;
+    }
+
+    private static bool IsEligibleLanIPv4(NetworkAddressCandidate candidate)
+    {
+        if (candidate.Address is null ||
+            candidate.Address.AddressFamily != AddressFamily.InterNetwork ||
+            candidate.InterfaceType == NetworkInterfaceType.Loopback ||
+            IPAddress.IsLoopback(candidate.Address) ||
+            candidate.Address.Equals(IPAddress.Any) ||
+            candidate.Address.Equals(IPAddress.Broadcast))
+        {
+            return false;
+        }
+
+        var bytes = candidate.Address.GetAddressBytes();
+        // Exclude APIPA link-local (169.254.0.0/16) and RFC 2544 benchmark/fake-IP tunnel range (198.18.0.0/15).
+        if ((bytes[0] == 169 && bytes[1] == 254) ||
+            (bytes[0] == 198 && (bytes[1] == 18 || bytes[1] == 19)))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static int ScoreLanCandidate(NetworkAddressCandidate candidate)
+    {
+        var score = 0;
+
+        score += candidate.InterfaceType switch
+        {
+            NetworkInterfaceType.Ethernet or
+            NetworkInterfaceType.GigabitEthernet or
+            NetworkInterfaceType.FastEthernetT or
+            NetworkInterfaceType.FastEthernetFx or
+            NetworkInterfaceType.Ethernet3Megabit or
+            NetworkInterfaceType.Wireless80211 => 40,
+            NetworkInterfaceType.Tunnel or
+            NetworkInterfaceType.Ppp or
+            NetworkInterfaceType.Unknown or
+            (NetworkInterfaceType)53 => -40,
+            _ => 0
+        };
+
+        if (IsVirtualOrTunnelAdapter(candidate.Name, candidate.Description))
+        {
+            score -= 60;
+        }
+
+        if (candidate.HasIPv4Gateway)
+        {
+            score += 50;
+        }
+
+        var bytes = candidate.Address.GetAddressBytes();
+        if (bytes[0] == 192 && bytes[1] == 168)
+        {
+            score += 35;
+        }
+        else if (bytes[0] == 10)
+        {
+            score += 25;
+        }
+        else if (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
+        {
+            score += 20;
+        }
+        else if (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127)
+        {
+            score -= 10;
+        }
+
+        return score;
+    }
+
+    private static bool IsVirtualOrTunnelAdapter(string name, string description)
+    {
+        foreach (var keyword in VirtualAdapterKeywords)
+        {
+            if (name.Contains(keyword, StringComparison.OrdinalIgnoreCase) ||
+                description.Contains(keyword, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public static string GenerateDefaultAccessToken()

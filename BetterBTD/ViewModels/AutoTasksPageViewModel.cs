@@ -356,14 +356,20 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         task.RobotControlListenUrl = RobotTaskConstants.BuildListenUrl("127.0.0.1", task.RobotControlListenUrl);
     }
 
-    private static void SetRobotControlLanListenUrl(AutoTaskConfig? task)
+    private void SetRobotControlLanListenUrl(AutoTaskConfig? task)
     {
         if (task is null)
         {
             return;
         }
 
-        task.RobotControlListenUrl = RobotTaskConstants.BuildListenUrl("0.0.0.0", task.RobotControlListenUrl);
+        if (!RobotTaskConstants.TryGetLocalLanIPv4Address(out var lanIpAddress))
+        {
+            ShowDialogByKey("Tasks.Dialog.RobotLanIpNotFound.Title", "Tasks.Dialog.RobotLanIpNotFound.Message");
+            return;
+        }
+
+        task.RobotControlListenUrl = RobotTaskConstants.BuildListenUrl(lanIpAddress, task.RobotControlListenUrl);
     }
 
     private void ToggleTask(AutoTaskConfig? task)

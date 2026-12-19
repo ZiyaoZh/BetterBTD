@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net;
 using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -80,6 +81,32 @@ public sealed class UserFacingErrorServiceTests
             Assert.False(string.IsNullOrWhiteSpace(error.Guidance));
             Assert.Equal(ErrorDialogActionKind.OpenStartPage, error.SuggestedAction);
             Assert.Equal(expectedActionText, error.SuggestedActionText);
+        });
+    }
+
+    [Theory]
+    [InlineData("zh-CN", "局域网 HTTP 监听权限不足", "管理员身份运行")]
+    [InlineData("en-US", "LAN HTTP listening", "Run as administrator")]
+    public void TranslateException_RobotHttpListenerAccessDenied_ReturnsClearAdminGuidance(
+        string language,
+        string expectedMessageFragment,
+        string expectedGuidanceFragment)
+    {
+        RunWithLanguage(language, localization =>
+        {
+            var service = new UserFacingErrorService(localization);
+            var inner = new HttpListenerException(5, "拒绝访问。");
+            var outer = new InvalidOperationException(
+                "Access denied when binding 'http://192.168.5.3:18766/'. Run BetterBTD as administrator or reserve the URL with 'netsh http add urlacl url=http://192.168.5.3:18766/ user=Everyone'.",
+                inner);
+
+            var error = service.TranslateException(outer);
+
+            Assert.Contains(expectedMessageFragment, error.Message);
+            Assert.NotNull(error.Guidance);
+            Assert.Contains(expectedGuidanceFragment, error.Guidance);
+            Assert.Contains("netsh http add urlacl", error.TechnicalDetails);
+            Assert.Contains("Win32ErrorCode: 5", error.TechnicalDetails);
         });
     }
 

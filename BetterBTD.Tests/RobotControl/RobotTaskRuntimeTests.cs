@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.NetworkInformation;
 using System.Text.Json;
 using System.Net.Sockets;
 using System.Text;
@@ -43,6 +44,38 @@ public sealed class RobotTaskRuntimeTests
         Assert.Equal("http://+:18766/", RobotTaskHttpServer.ToListenerPrefix(normalizedAny));
         Assert.Equal("http://127.0.0.1:18766/", RobotTaskHttpServer.ToListenerPrefix("http://127.0.0.1:18766/"));
         Assert.Equal("http://192.168.1.23:18766/", RobotTaskHttpServer.ToListenerPrefix("http://192.168.1.23:18766/"));
+    }
+
+    [Fact]
+    public void TrySelectPreferredLanIPv4Address_PrefersPhysicalLanOverVirtualAndTunnelAdapters()
+    {
+        NetworkAddressCandidate[] candidates =
+        [
+            new(IPAddress.Parse("127.0.0.1"), NetworkInterfaceType.Loopback, "Loopback", "Software Loopback Interface 1", false),
+            new(IPAddress.Parse("169.254.10.20"), NetworkInterfaceType.Ethernet, "Ethernet", "Realtek PCIe GbE", false),
+            new(IPAddress.Parse("198.18.0.1"), (NetworkInterfaceType)53, "FlClash", "Meta Tunnel", true),
+            new(IPAddress.Parse("100.66.133.93"), (NetworkInterfaceType)53, "Tailscale", "Tailscale Tunnel", false),
+            new(IPAddress.Parse("172.28.64.1"), NetworkInterfaceType.Ethernet, "vEthernet (WSL)", "Hyper-V Virtual Ethernet Adapter", false),
+            new(IPAddress.Parse("192.168.5.3"), NetworkInterfaceType.Wireless80211, "WLAN", "Realtek WiFi 6 Adapter", true)
+        ];
+
+        Assert.True(RobotTaskConstants.TrySelectPreferredLanIPv4Address(candidates, out var selectedIp));
+        Assert.Equal("192.168.5.3", selectedIp);
+    }
+
+    [Fact]
+    public void TrySelectPreferredLanIPv4Address_ReturnsFalseWhenOnlyLoopbackLinkLocalOrFakeIpExist()
+    {
+        NetworkAddressCandidate[] candidates =
+        [
+            new(IPAddress.Parse("127.0.0.1"), NetworkInterfaceType.Loopback, "Loopback", "Loopback", false),
+            new(IPAddress.Parse("169.254.1.2"), NetworkInterfaceType.Ethernet, "Ethernet", "Realtek", false),
+            new(IPAddress.Parse("198.18.0.1"), (NetworkInterfaceType)53, "FlClash", "Meta Tunnel", true),
+            new(IPAddress.Parse("0.0.0.0"), NetworkInterfaceType.Ethernet, "Zero", "Zero", false)
+        ];
+
+        Assert.False(RobotTaskConstants.TrySelectPreferredLanIPv4Address(candidates, out var selectedIp));
+        Assert.Equal(string.Empty, selectedIp);
     }
 
     [Fact]

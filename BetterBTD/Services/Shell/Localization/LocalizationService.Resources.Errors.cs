@@ -142,7 +142,11 @@ public sealed partial class LocalizationService
 
         // Domain errors: Desktop Clone
         ["Error.ChildSession.OperationFailed.Message"] = "桌面分身操作未能完成。",
-        ["Error.ChildSession.OperationFailed.Guidance"] = "请查看桌面分身诊断信息，确认当前 Windows 账户密码、远程桌面策略及子会话状态正常。"
+        ["Error.ChildSession.OperationFailed.Guidance"] = "请查看桌面分身诊断信息，确认当前 Windows 账户密码、远程桌面策略及子会话状态正常。",
+
+        // Domain errors: Robot Control
+        ["Error.RobotControl.ListenAccessDenied.Message"] = "局域网 HTTP 监听权限不足，Windows 拒绝绑定该监听地址。",
+        ["Error.RobotControl.ListenAccessDenied.Guidance"] = "1. 最简单的方式：关闭 BetterBTD 后，右键以“管理员身份运行”再启动机器人控制。\n2. 如果仅在本机调用，可点击“本机监听”切换回 http://127.0.0.1:18766/（无需管理员权限）。\n3. 如不想每次以管理员身份运行，可展开下方“技术详情”查看并执行 netsh URL 保留命令。"
     };
 
     private static Dictionary<string, string> BuildEnUsErrorResources() => new(StringComparer.OrdinalIgnoreCase)
@@ -282,6 +286,10 @@ public sealed partial class LocalizationService
 
         // Domain errors: Desktop Clone
         ["Error.ChildSession.OperationFailed.Message"] = "The Desktop Clone operation could not be completed.",
-        ["Error.ChildSession.OperationFailed.Guidance"] = "Open Desktop Clone diagnostics to verify your Windows account password, Remote Desktop policy, and child session state."
+        ["Error.ChildSession.OperationFailed.Guidance"] = "Open Desktop Clone diagnostics to verify your Windows account password, Remote Desktop policy, and child session state.",
+
+        // Domain errors: Robot Control
+        ["Error.RobotControl.ListenAccessDenied.Message"] = "Insufficient permissions for LAN HTTP listening; Windows denied binding this listen URL.",
+        ["Error.RobotControl.ListenAccessDenied.Guidance"] = "1. Easiest fix: close BetterBTD, right-click it, and choose \"Run as administrator\" before starting Robot Control.\n2. If you only need local access on this PC, click \"Local\" to switch back to http://127.0.0.1:18766/ (no administrator privileges required).\n3. To avoid running as administrator every time, expand \"Technical details\" below and run the netsh URL reservation command."
     };
 }
