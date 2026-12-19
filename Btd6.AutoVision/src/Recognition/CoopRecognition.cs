@@ -58,7 +58,7 @@ internal sealed class CoopRecognition(string path)
                         if (upper < centered && Distance(f, "removePlayer", dy: offset) < 38)
                             controls.Add(Control("移除断线队友", 923, 170 + dy, 148, 45, player));
                     }
-                    else if (Distance(f, "rowCoins", dy: dy) < 38 && HasAmount(f, dy))
+                    else if (HasAmount(f, dy))
                         controls.Add(Control("给队友打钱", 923, 170 + dy, 148, 45, player));
                 }
                 return battle with { Name = "多人对局", Controls = [.. controls] };

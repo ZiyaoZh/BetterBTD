@@ -95,6 +95,23 @@ public sealed class AutoVisionFrameTests
         Assert.False(offline.CanClick);
     }
 
+    [Theory]
+    [InlineData(924, 129, 37, 34, true)]  // Balance coins
+    [InlineData(870, 140, 32, 35, false)] // Player badge
+    [InlineData(1045, 185, 12, 12, false)] // Green button background
+    public void DonationRequiresBadgeAndGreenButtonButNotBalanceCoins(int x, int y, int width, int height, bool expected)
+    {
+        using var frame = OpenFixture("coop-panel-two-zh.jpg");
+        Cv2.Rectangle(frame, new Rect(x, y, width, height), Scalar.Black, -1);
+        var snapshot = AutoVisionFrames.Read(frame);
+        Assert.Contains(snapshot.Controls, c => c.Id == "closeCoopPanel");
+        var gifts = snapshot.Controls.Where(c => c.Id == "giveCash");
+        if (expected)
+            Assert.Equal("P1", Assert.Single(gifts).InstanceId);
+        else
+            Assert.Empty(gifts);
+    }
+
     [Fact]
     public void GreenButtonWithoutAmountCannotDonate()
     {
