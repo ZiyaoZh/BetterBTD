@@ -81,7 +81,7 @@ internal sealed class MapSelection
     }
 
     public unsafe (string Screen, VisualControl[] Cards)? Locate(Bitmap bitmap, bool currentLayout = false,
-        bool searchOpen = false)
+        bool searchOpen = false, bool coop = false)
     {
         var data = bitmap.LockBits(new Rectangle(0, 0, bitmap.Width, bitmap.Height),
             ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
@@ -96,7 +96,7 @@ internal sealed class MapSelection
             if (hasSearch)
                 cards.Add(new VisualControl("关闭搜索", currentLayout
                     ? new Area(633, 19, 51, 51) : new Area(616, 14, 56, 54), null));
-            var grid = ReadGrid(pixels, (currentLayout ? 120 : 130) + offset, currentLayout);
+            var grid = ReadGrid(pixels, (currentLayout ? 120 : 130) + offset, currentLayout, coop);
             if (!currentLayout)
             {
                 // Updated clients can still match the legacy back button.
@@ -131,7 +131,7 @@ internal sealed class MapSelection
         }
     }
 
-    private (List<VisualControl> Cards, double Error) ReadGrid(Frame pixels, int firstRow, bool allowLocks)
+    private (List<VisualControl> Cards, double Error) ReadGrid(Frame pixels, int firstRow, bool allowLocks, bool coop = false)
     {
         var cards = new List<VisualControl>();
         double totalError = 0;
@@ -142,20 +142,21 @@ internal sealed class MapSelection
         foreach (int x in columns)
         {
             bool locked = allowLocks && CardLock.IsPresent(pixels.Read, x + 181, y + 152);
-            var border = locked ? MapBorder.Default : ReadBorder(pixels, x, y);
+            var border = locked || coop ? MapBorder.Default : ReadBorder(pixels, x, y);
             if (border is null)
                 continue;
 
             ReadArtwork(pixels, x, y, artwork);
-            var map = FindMap(artwork, locked, out double error);
+            double error;
+            var map = coop && !locked ? FindCoopMap(artwork, out error) : FindMap(artwork, locked, out error);
             if (map is null)
                 continue;
 
             totalError += error;
-            var medals = locked ? [] : ReadMedals(pixels, x, y, border.Value);
+            var medals = locked || coop ? [] : ReadMedals(pixels, x, y, border.Value);
             var progress = new MapProgress(map.Tier, border.Value, string.Join("、", medals));
             var bounds = new Area(x, y, 362, 281);
-            cards.Add(new VisualControl(map.Name, bounds, locked ? "锁定" : progress.Describe(), progress));
+            cards.Add(new VisualControl(map.Name, bounds, locked ? "锁定" : coop ? null : progress.Describe(), progress));
         }
         return (cards, totalError);
     }
@@ -356,6 +357,41 @@ internal sealed class MapSelection
         .SelectMany(entry => Enumerable.Range(entry.index * 3, 3))
         .ToArray();
 
+    internal string? LobbyMap(Frame frame)
+    {
+        Span<byte> artwork = stackalloc byte[PointCount * 3];
+        ReadArtwork(frame, 320, 169, artwork);
+        return FindCoopMap(artwork, out _)?.Name;
+    }
+
+    // Trim the most disturbed RGB samples as whole pixels. White dividers, the
+    // central A and event icons move between maps, so a fixed mask loses detail.
+    private MapTemplate? FindCoopMap(ReadOnlySpan<byte> artwork, out double error)
+    {
+        const int kept = 164;
+        Span<int> costs = stackalloc int[PointCount];
+        MapTemplate? best = null;
+        double first = double.MaxValue, second = double.MaxValue;
+        foreach (var map in catalog)
+        {
+            for (int i = 0; i < artwork.Length; i += 3)
+                costs[i / 3] = Math.Min(72, Math.Abs(artwork[i] - map.Rgb[i])) +
+                    Math.Min(72, Math.Abs(artwork[i + 1] - map.Rgb[i + 1])) +
+                    Math.Min(72, Math.Abs(artwork[i + 2] - map.Rgb[i + 2]));
+            costs.Sort();
+            int total = 0;
+            foreach (int cost in costs[..kept])
+                total += cost;
+            double mean = total / (3.0 * kept);
+            if (mean < first)
+                (best, first, second) = (map, mean, first);
+            else
+                second = Math.Min(second, mean);
+        }
+        error = first / 20;
+        return first <= 20 && second - first >= 4 ? best : null;
+    }
+
     private MapTemplate? FindMap(ReadOnlySpan<byte> artwork, bool locked, out double error)
     {
         if (locked)
@@ -465,7 +501,7 @@ internal sealed class MapSelection
     private static int Error(Color first, Color second) =>
         Math.Abs(first.R - second.R) + Math.Abs(first.G - second.G) + Math.Abs(first.B - second.B);
 
-    private readonly unsafe struct Frame(BitmapData data)
+    internal readonly unsafe struct Frame(BitmapData data)
     {
         public Color Read(double x, double y)
         {

@@ -15,10 +15,10 @@ In-process frame recognition, controls, navigation, and versioned model data.
 | Directory | Files |
 | --- | ---: |
 | `Btd6.AutoVision` | 4 |
-| `Btd6.AutoVision/data` | 3 |
+| `Btd6.AutoVision/data` | 4 |
 | `Btd6.AutoVision/src/Navigation` | 2 |
-| `Btd6.AutoVision/src/Pages` | 11 |
-| `Btd6.AutoVision/src/Recognition` | 11 |
+| `Btd6.AutoVision/src/Pages` | 12 |
+| `Btd6.AutoVision/src/Recognition` | 12 |
 
 ## File Inventory
 
@@ -37,6 +37,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 
 | File | Description |
 | --- | --- |
+| [coop.json](../../../../../Btd6.AutoVision/data/coop.json) | Versioned recognition data and catalogs |
 | [hero-titles.json](../../../../../Btd6.AutoVision/data/hero-titles.json) | Versioned recognition data and catalogs |
 | [map-catalog.json](../../../../../Btd6.AutoVision/data/map-catalog.json) | Versioned recognition data and catalogs |
 | [recognition.json](../../../../../Btd6.AutoVision/data/recognition.json) | Versioned recognition data and catalogs |
@@ -55,6 +56,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [BasicPage.cs](../../../../../Btd6.AutoVision/src/Pages/BasicPage.cs) | Page, popup, and observable control definitions; primary symbols: BasicPage, RewardPage |
 | [BattleMenus.cs](../../../../../Btd6.AutoVision/src/Pages/BattleMenus.cs) | Page, popup, and observable control definitions; primary symbols: PausePage, VictoryStatsPage, VictoryRewardsPage, MapReviewPage, GameOverStatsPage |
 | [BattlePage.cs](../../../../../Btd6.AutoVision/src/Pages/BattlePage.cs) | Page, popup, and observable control definitions; primary symbols: BattlePage |
+| [CoopPages.cs](../../../../../Btd6.AutoVision/src/Pages/CoopPages.cs) | Page, popup, and observable control definitions; primary symbols: CoopMapsPage, CoopMapInfo, CoopMapCard, CoopLobbyPage |
 | [EntryPages.cs](../../../../../Btd6.AutoVision/src/Pages/EntryPages.cs) | Page, popup, and observable control definitions; primary symbols: HomePage |
 | [GameControls.cs](../../../../../Btd6.AutoVision/src/Pages/GameControls.cs) | Page, popup, and observable control definitions; primary symbols: ControlAvailability, GameControl, ObservedControl, Button, TextLabel |
 | [GamePage.cs](../../../../../Btd6.AutoVision/src/Pages/GamePage.cs) | Page, popup, and observable control definitions; primary symbols: ControlContainer, NavigationRole, GamePage |
@@ -72,6 +74,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [BattleMapConfirmation.cs](../../../../../Btd6.AutoVision/src/Recognition/BattleMapConfirmation.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: BattleMapConfirmationPopup, DialogMessage, MapConfirmButton, BattleMapConfirmation |
 | [BattleNumbers.cs](../../../../../Btd6.AutoVision/src/Recognition/BattleNumbers.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: BattleNumbers |
 | [CardLock.cs](../../../../../Btd6.AutoVision/src/Recognition/CardLock.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: CardLock |
+| [CoopRecognition.cs](../../../../../Btd6.AutoVision/src/Recognition/CoopRecognition.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: CoopRecognition, Patch |
 | [HeroSelection.cs](../../../../../Btd6.AutoVision/src/Recognition/HeroSelection.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: HeroSelection, struct, Pixels |
 | [MapSelection.cs](../../../../../Btd6.AutoVision/src/Recognition/MapSelection.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: MapBorder, MapProgress, MapSelection, MapTemplate, Frame |
 | [ModeSelection.cs](../../../../../Btd6.AutoVision/src/Recognition/ModeSelection.cs) | Visual feature matching, HUD values, cards, and frame stabilization; primary symbols: ModeIndicators, ModeSelection |

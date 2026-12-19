@@ -117,6 +117,7 @@ internal sealed class Recognizer
     private static readonly int[] LevelBackdropLeft = new Area(520, 430, 76, 76).Offsets();
     private static readonly int[] LevelBackdropRight = new Area(1324, 430, 76, 76).Offsets();
     private readonly MapSelection maps;
+    private readonly CoopRecognition coop;
     private readonly Profile[] heroProfiles;
     private readonly Dictionary<string, byte[]> heroTitles;
     private static readonly Area HeroName = new(653, 20, 269, 77);
@@ -163,6 +164,7 @@ internal sealed class Recognizer
             "freeplay_stats_58" or "freeplay_defeat_58").ToArray();
         playerLevelUp = profiles.First(p => p.Definition.Key == "player_level_up");
         maps = new MapSelection(Path.Combine(Path.GetDirectoryName(configPath)!, "map-catalog.json"));
+        coop = new CoopRecognition(Path.Combine(Path.GetDirectoryName(configPath)!, "coop.json"));
         mapProfiles = profiles.Where(p => p.Definition.Key is "maps" or "map_search" or "map_search_results")
             .ToDictionary(p => p.Definition.Key);
         var mapProfile = mapProfiles["maps"];
@@ -190,6 +192,8 @@ internal sealed class Recognizer
             return mapConfirmation;
         if (popup is not null)
             return popup;
+        if (coop.Read(bitmap, maps) is { } multiplayer)
+            return multiplayer;
         if (ShowsBattleTutorial(frame))
             return new Detection("battle", "对局教学", [
                 new("弹窗正文", new(515, 510, 890, 145), null),
@@ -471,6 +475,8 @@ internal sealed class Recognizer
                 visible.Add(control);
             }
         }
+        if (best.Id == "home" && visible.All(c => c.Label != "进行多人游戏") && coop.HasEntry(bitmap))
+            visible.Add(new("进行多人游戏", new(1080, 866, 208, 190), null));
         if (GamePages.Find(best.Id) is RewardPage reward)
             return reward.Read(bitmap, best.Profile.Name, visible);
         if (best.Id == "heroes" && HeroSelection.Locate(bitmap, best.Profile.Definition.Key == "heroes_fresh") is { } heroes)

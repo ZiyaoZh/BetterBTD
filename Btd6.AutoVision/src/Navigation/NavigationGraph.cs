@@ -30,6 +30,7 @@ internal sealed class NavigationGraph
     private NavigationGraph()
     {
         DefineEntry();
+        DefineMultiplayer();
         DefineMapSelection();
         DefineBattle();
         DefineResults();
@@ -57,12 +58,34 @@ internal sealed class NavigationGraph
         Opens(Edge("home", "exit", "home", EdgeUse.Manual), "exit_game_confirm");
     }
 
+    private void DefineMultiplayer()
+    {
+        Edge("home", "coop", "social", EdgeUse.GoalAction);
+        Edge("social", "back", "home");
+        Edge("social", "create", "coop_lobby", EdgeUse.Manual);
+        Edge("social", "join", "coop_join", EdgeUse.GoalAction);
+        Edge("coop_join", "back", "social");
+        Edge("coop_join", "code", "coop_join", EdgeUse.Manual);
+        Edge("coop_join", "start", "coop_lobby", EdgeUse.Manual, "coop_join");
+        Edge("coop_lobby", "back", "social", EdgeUse.Manual);
+        Edge("coop_lobby", "changeHero", "heroes", EdgeUse.Manual);
+        Edge("coop_lobby", "changeMap", "coop_maps", EdgeUse.Manual);
+        foreach (var control in GamePages.GraphNodes.OfType<CoopLobbyPage>().Single().Controls
+            .Where(c => c.Clickable && c.Id is not ("back" or "changeHero" or "changeMap")))
+            Edge("coop_lobby", control.Id, "coop_lobby", EdgeUse.Manual);
+        Edge("coop_maps", "back", "coop_lobby", EdgeUse.Manual, "coop_maps");
+        Edge("coop_maps", "map", "coop_lobby", EdgeUse.Manual);
+        foreach (var control in GamePages.GraphNodes.OfType<CoopMapsPage>().Single().Controls
+            .Where(c => c.Id is not ("back" or "map")))
+            Edge("coop_maps", control.Id, "coop_maps", EdgeUse.Manual);
+    }
+
     private void DefineMapSelection()
     {
         Edge("home", "heroes", "heroes", EdgeUse.GoalAction);
         foreach (var page in GamePages.GraphNodes.OfType<SelectionPage>())
             Edge(page.Id, page.ChangeHero.Id, "heroes", EdgeUse.GoalAction);
-        Return(Edge("heroes", "back", "home", EdgeUse.Route, "maps", "difficulty", "easy", "medium", "hard"));
+        Return(Edge("heroes", "back", "home", EdgeUse.Route, "maps", "difficulty", "easy", "medium", "hard", "coop_lobby"));
         foreach (var control in new[] { "heroCard", "selectHero", "skinCard" })
             Edge("heroes", control, "heroes", EdgeUse.GoalAction);
         Edge("maps", "back", "home", EdgeUse.Route, "maps");

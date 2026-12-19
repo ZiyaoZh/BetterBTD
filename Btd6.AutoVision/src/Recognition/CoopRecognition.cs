@@ -1,0 +1,243 @@
+using System.Drawing.Imaging;
+using System.Text.Json;
+using Frame = MapSelection.Frame;
+
+internal sealed class CoopRecognition(string path)
+{
+    private sealed record Patch(int X, int Y, int Width, int Height, int Stride, byte[] Rgb);
+    private readonly Dictionary<string, Patch> samples =
+        JsonSerializer.Deserialize<Dictionary<string, Patch>>(File.ReadAllBytes(path), JsonSerializerOptions.Web)
+        ?? throw new InvalidDataException("缺少多人界面特征");
+
+    // The templates use pixel centres from a 1280 x 720 client capture.
+    private static Color Pixel(Frame f, int x, int y) => f.Read((x + .5) * 1.5, (y + .5) * 1.5);
+    private static VisualControl Control(string label, int x, int y, int w, int h, string? state = null) =>
+        new(label, new(x * 3 / 2, y * 3 / 2, w * 3 / 2, h * 3 / 2), state);
+
+    private double Distance(Frame f, string key, int dx = 0, int dy = 0)
+    {
+        var p = samples[key];
+        int sum = 0, i = 0;
+        for (int y = 0; y < p.Height; y += p.Stride)
+        for (int x = 0; x < p.Width; x += p.Stride)
+        {
+            var c = Pixel(f, p.X + x + dx, p.Y + y + dy);
+            sum += Math.Abs(c.R - p.Rgb[i++]) + Math.Abs(c.G - p.Rgb[i++]) + Math.Abs(c.B - p.Rgb[i++]);
+        }
+        return (double)sum / i;
+    }
+
+    public bool HasEntry(Bitmap image)
+    {
+        var data = Lock(image);
+        try { return Distance(new Frame(data), "coop") < 33; }
+        finally { image.UnlockBits(data); }
+    }
+
+    private static BitmapData Lock(Bitmap image) => image.LockBits(new Rectangle(Point.Empty, image.Size),
+        ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
+
+    public Detection? Read(Bitmap image, MapSelection maps)
+    {
+        var data = Lock(image);
+        bool search;
+        List<VisualControl> controls = [Control("返回", 24, 10, 56, 56)];
+        try
+        {
+            var f = new Frame(data);
+            if (Distance(f, "social") < 38 && Distance(f, "join") < 42)
+            {
+                double busy = Distance(f, "busy"), create = Distance(f, "create");
+                if (Math.Min(busy, create) < 40)
+                    controls.Add(Control("创建比赛", 296, 175, 162, 128, busy < create ? "禁用" : null));
+                controls.Add(Control("加入比赛", 466, 175, 161, 128));
+                return new("social", "玩转社交", controls.ToArray());
+            }
+            if (Distance(f, "code") < 36 && Distance(f, "start") < 40)
+                return new("coop_join", "加入比赛", [.. controls,
+                    Control("比赛代码", 421, 383, 308, 54, Bright(f, 430, 392, 288, 32) ? "已输入" : "空"),
+                    Control("开始", 747, 372, 156, 72), Control("本地网络", 43, 640, 45, 45)]);
+            if (Distance(f, "room") < 34 && (Distance(f, "plus") < 44 || Distance(f, "copy") < 36))
+                return Lobby(f, maps, controls);
+
+            // Solo has a friends button and a hero portrait in the lower left.
+            if (Distance(f, "back") > 38 || Distance(f, "friends") < 32 ||
+                Distance(f, "search") > 47 && Distance(f, "talent") > 28)
+                return null;
+            search = Distance(f, "close") < 48 || Pixel(f, 481, 17) is { B: > 165, R: < 130 }
+                && Pixel(f, 431, 29) is { R: > 180, G: < 145 };
+            if (Distance(f, "talent") > 32 && !HasMapOverlay(f, search))
+                return null;
+            controls.Add(Control("搜索", 36, 87, 46, 46));
+            if (!search)
+                for (int i = 0; i < 4; i++)
+                    controls.Add(Control(GamePages.Maps.Tiers[i].Label, 345 + i * 168, 596, 88, 101));
+            foreach (int x in new[] { 184, 1096 })
+                if (Enumerable.Range(-7, 15).Count(dx => Pixel(f, x + dx, 284) is { R: > 215, G: > 125, B: < 100 }) > 5)
+                    controls.Add(Control(x == 184 ? "上一页" : "下一页", x - 20, 260, 40, 49));
+        }
+        finally { image.UnlockBits(data); }
+
+        var cards = maps.Locate(image, true, search, coop: true);
+        if (cards is null)
+            return null;
+        return MapSelection.AddDetails(image, new("coop_maps", "多人选图", [.. controls, .. cards.Value.Cards]));
+    }
+
+    private static bool Bright(Frame f, int x, int y, int width, int height)
+    {
+        int count = 0;
+        for (int j = y; j < y + height; j += 2)
+        for (int i = x; i < x + width; i += 2)
+            if (White(Pixel(f, i, j)) && ++count > 6)
+                return true;
+        return false;
+    }
+
+    private static bool White(Color c) => c is { R: > 204, G: > 204, B: > 204 };
+
+    private bool HasMapOverlay(Frame f, bool search)
+    {
+        foreach (int x in new[] { 357, 640, 922 })
+        {
+            int y = search ? 213 : 163;
+            if (Distance(f, "none", x - 334, y - 195) < 48 ||
+                Enumerable.Range(-14, 29).Count(i => White(Pixel(f, x + i, y)) ||
+                    White(Pixel(f, x, y + i)) || White(Pixel(f, x + i, y + i * 2 / 3))) > 22)
+                return true;
+        }
+        return false;
+    }
+
+    private Detection Lobby(Frame f, MapSelection maps, List<VisualControl> controls)
+    {
+        controls.Add(Control("更换英雄", 24, 618, 95, 90));
+        if (Distance(f, "plus") < 46)
+            controls.Add(Control("更换地图", 425, 111, 34, 34));
+        if (maps.LobbyMap(f) is { } map)
+            controls.Add(Control("当前地图", 221, 122, 226, 146, map));
+        if (Partition(f) is { } split)
+            controls.Add(Control("地图划分", 221, 122, 226, 146, split));
+        controls.Add(Control("上一划分", 214, 282, 30, 33));
+        controls.Add(Control("下一划分", 424, 282, 30, 33));
+        double eye = Distance(f, "eye"), hidden = Distance(f, "hidden");
+        if (Math.Min(eye, hidden) < 58 && Math.Abs(eye - hidden) > 4)
+            controls.Add(Control("显示代码", 462, 262, 44, 45, eye < hidden ? "开启" : "关闭"));
+
+        bool expanded = Dropdowns(f, controls);
+        if (!expanded && Distance(f, "copy") < 42)
+            controls.Add(Control("复制代码", 661, 262, 46, 45));
+        foreach (var (label, x) in new[] { ("公开", 436), ("准备", 663) })
+        {
+            // Read both margins, away from the caption and pointer.
+            int green = 0, bright = 0;
+            foreach (int offset in new[] { 17, 25, 33, 127, 135, 143 })
+            for (int y = 656; y <= 680; y += 6)
+            {
+                var c = Pixel(f, x + offset, y);
+                if (c.G <= 95 || c.G <= c.R + 50 || c.B >= 95)
+                    continue;
+                green++;
+                if (c.G >= 202)
+                    bright++;
+            }
+            if (green >= 12)
+                controls.Add(Control(label, x, 641, 160, 60, bright * 2 < green ? "禁用" : null));
+        }
+        for (int slot = 1; slot <= 4; slot++)
+        {
+            int y = 351 + (slot - 1) * 60;
+            bool invite = slot > 1 && Pixel(f, 355, y) is { G: > 155, R: < 155, B: < 100 };
+            bool closed = slot > 1 && Enumerable.Range(-2, 5)
+                .Any(dy => Enumerable.Range(-5, 11).All(dx => White(Pixel(f, 302 + dx, y + dy))));
+            controls.Add(Control($"栏位{slot}", 272, y - 24, 696, 48,
+                closed ? "closed" : invite ? "waiting" : "occupied"));
+            if (invite)
+                controls.Add(Control($"邀请{slot}", 346, y - 20, 42, 41));
+            if (slot < 3)
+                continue;
+            var c = Pixel(f, 818, y);
+            if (invite && c is { G: > 155, B: > 190, R: < 80 })
+                controls.Add(Control($"关闭栏位{slot}", 806, y - 17, 157, 34));
+            if (closed && c is { G: > 160, B: < 80, R: < 150 })
+                controls.Add(Control($"启用栏位{slot}", 806, y - 17, 157, 34));
+        }
+        return new("coop_lobby", "多人房间", controls.ToArray());
+    }
+
+    private bool Dropdowns(Frame f, List<VisualControl> controls)
+    {
+        int Selected(int top, int count)
+        {
+            for (int i = 0; i < count; i++)
+                if (Pixel(f, 703, top + i * 33) is { G: > 210, R: < 180, B: < 80 })
+                    return i;
+            return -1;
+        }
+
+        var difficulties = GamePages.DifficultyPicker.Options;
+        int selected = Selected(195, 3);
+        // The difficulty list starts in the gap just above the mode field.
+        bool choosingDifficulty = selected >= 0 && Pixel(f, 703, 185).R < 155;
+        int index = choosingDifficulty ? selected : Enumerable.Range(0, 3)
+            .MinBy(i => Distance(f, difficulties[i].Id));
+        string? difficulty = choosingDifficulty || Distance(f, difficulties[index].Id) < 46
+            ? difficulties[index].Id : null;
+        controls.Add(Control("难度", 680, 145, 282, 33, difficulty));
+        if (choosingDifficulty)
+        {
+            for (int i = 0; i < difficulties.Count; i++)
+                controls.Add(Control(difficulties[i].Label, 680, 179 + i * 33, 282, 33));
+            return true;
+        }
+
+        var modes = CoopLobbyPage.Modes[index];
+        int active = Selected(242, modes.Length);
+        string? mode = null;
+        if (difficulty is not null && active >= 0)
+        {
+            mode = modes[active];
+            for (int i = 0; i < modes.Length; i++)
+                controls.Add(Control(GamePages.Modes[index].Options.Single(m => m.Id == modes[i]).Label,
+                    680, 225 + i * 33, 282, 33));
+        }
+        else if (Distance(f, "standard") < 44)
+            mode = "standard";
+        else if (difficulty is not null)
+        {
+            // Menu glyphs are scaled to the selected font size in the template set.
+            var scores = modes.Skip(1).Select(id => (Id: id, Error: Enumerable.Range(-2, 5)
+                .Min(dy => Distance(f, id, 0, dy)))).OrderBy(s => s.Error).ToArray();
+            if (scores[0].Error < 42 && scores[1].Error - scores[0].Error > 2)
+                mode = scores[0].Id;
+        }
+        controls.Add(Control("游戏模式", 680, 192, 282, 33, mode));
+        return active >= 0;
+    }
+
+    private string? Partition(Frame f)
+    {
+        if (Distance(f, "none") < 40)
+            return "none";
+        bool Line(Func<double, (double X, double Y)> path)
+        {
+            int hits = 0;
+            for (int i = 0; i < 40; i++)
+            {
+                var (x, y) = path((i + .5) / 40);
+                int px = (int)Math.Round(x), py = (int)Math.Round(y);
+                if (White(Pixel(f, px, py)) || White(Pixel(f, px - 1, py)) || White(Pixel(f, px + 1, py)) ||
+                    White(Pixel(f, px, py - 1)) || White(Pixel(f, px, py + 1)))
+                    hits++;
+            }
+            return hits >= 29;
+        }
+        if (Line(t => (225 + 216 * t, 195))) return "horizontal";
+        if (Line(t => (334, 131 + 134 * t))) return "vertical";
+        if (Line(t => (225 + 216 * t, 125 + 139 * t))) return "backslash";
+        if (Line(t => (225 + 216 * t, 264 - 139 * t))) return "slash";
+        if (Line(t => (334 + 37 * Math.Cos(t * Math.Tau), 195 + 37 * Math.Sin(t * Math.Tau)))) return "circle";
+        if (Line(t => (225 + 140 * t, 215)) && Line(t => (365, 126 + 89 * t))) return "corner";
+        return null;
+    }
+}

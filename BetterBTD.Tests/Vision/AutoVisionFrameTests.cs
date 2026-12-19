@@ -7,6 +7,19 @@ namespace BetterBTD.Tests.Vision;
 
 public sealed class AutoVisionFrameTests
 {
+    [Fact]
+    public void ReadsUnrestrictedCoopLobbyWithTwoSlots()
+    {
+        using var bgr = OpenFixture("coop-lobby-zh.jpg");
+        var snapshot = AutoVisionFrames.Read(bgr);
+        Assert.Equal("coop_lobby", snapshot.PageId);
+        Assert.Equal("none", Assert.Single(snapshot.Controls, c => c.Id == "partition").Value.GetString());
+        Assert.Equal("closed", Assert.Single(snapshot.Controls, c => c.Id == "slot4").Value.GetString());
+        Assert.Contains(snapshot.Controls, c => c.Id == "enableSlot3" && c.CanClick);
+        Assert.DoesNotContain(snapshot.Controls, c => c.Id == "enableSlot4");
+        Assert.False(Assert.Single(snapshot.Controls, c => c.Id == "ready").CanClick);
+    }
+
     [Theory]
     [InlineData(1, 9, 9, 9)]
     [InlineData(3, 201, 37, 9)]
