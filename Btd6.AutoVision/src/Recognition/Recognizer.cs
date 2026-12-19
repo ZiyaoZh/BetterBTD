@@ -105,6 +105,7 @@ internal sealed class Recognizer
 {
     private const int Magic = 0x32564442;
     private readonly Profile[] profiles;
+    private readonly Profile[] globalPopups;
     private readonly Profile raceIcon;
     private readonly Dictionary<string, Profile[][]> controlProfiles;
     private readonly Profile[] currentMapProfiles;
@@ -153,7 +154,8 @@ internal sealed class Recognizer
             .GroupBy(p => p.Definition.Screen)
             .ToDictionary(g => g.Key, g => g.GroupBy(p => p.Controls.Single().Definition.Label)
                 .Select(variants => variants.ToArray()).ToArray());
-        profiles = profiles.Where(p => p != raceIcon && !p.Definition.ControlOnly).ToArray();
+        globalPopups = profiles.Where(p => p.Definition.Screen == GamePopups.NetworkError.Id).ToArray();
+        profiles = profiles.Where(p => p != raceIcon && !p.Definition.ControlOnly && !globalPopups.Contains(p)).ToArray();
         heroProfiles = profiles.Where(p => p.Definition.Screen == "heroes").ToArray();
         heroTitles = JsonSerializer.Deserialize<Dictionary<string, byte[]>>(File.ReadAllBytes(
             Path.Combine(Path.GetDirectoryName(configPath)!, "hero-titles.json")))!;
@@ -180,6 +182,9 @@ internal sealed class Recognizer
         if (Math.Abs((double)bitmap.Width / bitmap.Height / (16d / 9) - 1) > 0.02)
             return null;
         var frame = FrameFeatures.Read(bitmap);
+        // A global dialog can leave the background page's anchors fully visible.
+        if (Recognize(frame, bitmap, globalPopups) is { } globalPopup)
+            return globalPopup;
         if (ShowsDlcOffer(bitmap))
             return new Detection(null, "可下载内容特卖", [new("关闭特卖", new(215, 161, 30, 30), null)], "dlc_offer");
         if (ReadHeroUnlock(frame, bitmap) is { } reveal)

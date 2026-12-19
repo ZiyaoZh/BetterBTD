@@ -106,6 +106,8 @@ internal sealed class NavigationPlanner(NavigationGoal goal)
     private NavigationDecision HandlePopup(Detection screen, GamePopup popup)
     {
         firstBattleFrame = null;
+        if (popup == GamePopups.NetworkError)
+            return new(Waiting: $"请处理{screen.Name}", WaitForPlayer: true);
         if (screen.Page is null)
             return new(Waiting: $"请处理{screen.Name}（所属页面待确认）", WaitForPlayer: true);
         var actions = graph.PopupActions.Where(edge => edge.From == screen.Id && edge.PopupId == popup.Id);

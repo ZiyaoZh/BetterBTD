@@ -33,7 +33,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         kind is AutoTaskKind.MonkeyXp or AutoTaskKind.LoopStage or AutoTaskKind.BlackBorder or AutoTaskKind.GoldBalloon;
 
     internal static bool IsSharedDismissiblePopup(GameUiSnapshot snapshot) =>
-        snapshot.Vision is { Status: "recognized", PopupId: "race_results" or "boss_rush_results" or "boss_results" or "dlc_offer" };
+        snapshot.Vision is { Status: "recognized", PopupId: "race_results" or "boss_rush_results" or "boss_results" or "dlc_offer" or "network_error" };
 
     internal static bool IsBattleIntro(GameUiSnapshot snapshot) =>
         snapshot.State == GameUiStateId.StageHint &&
@@ -162,7 +162,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
             return popup switch
             {
                 "freeplay_intro" or "insufficient_xp" => Click("dismiss"),
-                "hero_unlock" or "battle_tutorial" => Click("dismiss"),
+                "hero_unlock" or "battle_tutorial" or "coop_intro" => Click("dismiss"),
                 "golden_bloon_intro" or "deflation_intro" or "impoppable_intro" or "half_cash_intro" or "chimps_intro" or "sandbox_intro" => Click("dismiss"),
                 "apopalypse_intro" => Click("start"),
                 "race_retry_confirm" when isRace && raceAction == "confirm" && vision.PageId is "defeat" or "victory" =>

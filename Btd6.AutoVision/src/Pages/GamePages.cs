@@ -34,7 +34,7 @@ internal static class GamePages
         All.ToDictionary(page => page.Id, StringComparer.Ordinal);
 
     public static IReadOnlyDictionary<string, GamePopup> Popups { get; } =
-        All.SelectMany(page => page.Popups).Distinct().ToDictionary(popup => popup.Id);
+        All.SelectMany(page => page.Popups).Append(GamePopups.NetworkError).Distinct().ToDictionary(popup => popup.Id);
 
     public static GamePage? Find(string id) => ById.GetValueOrDefault(id);
 }

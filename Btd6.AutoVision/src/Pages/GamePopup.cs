@@ -5,6 +5,8 @@ internal class GamePopup(string id, params GameControl[] controls) : ControlCont
 
 internal static class GamePopups
 {
+    public static GamePopup NetworkError { get; } = Notice("network_error", "OK");
+    public static GamePopup CoopExit { get; } = Confirmation("coop_exit_confirm", "退出对局");
     public static GamePopup Exit { get; } = Confirmation("exit_game_confirm", "退出游戏");
     public static GamePopup MapLocked { get; } = Notice("map_locked_notice", "OK");
     public static GamePopup Overwrite { get; } = Confirmation("overwrite_save", "确认覆盖");
@@ -19,7 +21,7 @@ internal static class GamePopups
     public static BattleMapConfirmationPopup MapConfirmation { get; } = new();
     public static IReadOnlyList<GamePopup> Battle { get; } =
     [
-        MapConfirmation, Notice("hero_unlock", "OK"), Notice("battle_tutorial", "OK"), Notice("sandbox_intro", "确定"), Notice("chimps_intro", "确定"),
+        Notice("coop_intro", "确定"), MapConfirmation, Notice("hero_unlock", "OK"), Notice("battle_tutorial", "OK"), Notice("sandbox_intro", "确定"), Notice("chimps_intro", "确定"),
         Notice("deflation_intro", "确定"), Notice("impoppable_intro", "确定"), Notice("half_cash_intro", "确定"),
         Notice("freeplay_intro", "确定"), Notice("golden_bloon_intro", "OK"), Notice("race_intro", "OK"),
         new("apopalypse_intro", new Button("start", "开始天启")),

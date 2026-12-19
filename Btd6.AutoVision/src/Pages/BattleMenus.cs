@@ -1,6 +1,6 @@
 internal sealed class PausePage() : GamePage("pause")
 {
-    protected override IReadOnlyList<GamePopup> DeclaredPopups => [GamePopups.Restart];
+    protected override IReadOnlyList<GamePopup> DeclaredPopups => [GamePopups.Restart, GamePopups.CoopExit];
 
     public Button Home { get; } = new("home", "主页");
     public Toggle AutoStart { get; } = new("autoStart", "自动开始");

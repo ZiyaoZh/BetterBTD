@@ -70,8 +70,10 @@ internal sealed class NavigationGraph
         Edge("coop_lobby", "back", "social", EdgeUse.Manual);
         Edge("coop_lobby", "changeHero", "heroes", EdgeUse.Manual);
         Edge("coop_lobby", "changeMap", "coop_maps", EdgeUse.Manual);
+        ViaLoading(Edge("coop_lobby", "ready", "battle", EdgeUse.Manual, "coop_lobby") with
+            { Interruptions = ["coop_intro"] });
         foreach (var control in GamePages.GraphNodes.OfType<CoopLobbyPage>().Single().Controls
-            .Where(c => c.Clickable && c.Id is not ("back" or "changeHero" or "changeMap")))
+            .Where(c => c.Clickable && c.Id is not ("back" or "changeHero" or "changeMap" or "ready")))
             Edge("coop_lobby", control.Id, "coop_lobby", EdgeUse.Manual);
         Edge("coop_maps", "back", "coop_lobby", EdgeUse.Manual, "coop_maps");
         Edge("coop_maps", "map", "coop_lobby", EdgeUse.Manual);
@@ -130,7 +132,7 @@ internal sealed class NavigationGraph
             "topPath", "middlePath", "bottomPath", "targeting", "sell" })
             Edge("battle", control, "battle", EdgeUse.Manual);
         Opens(Edge("battle", "obstacle", "battle", EdgeUse.Manual), "battle_map_confirm");
-        ViaLoading(Edge("pause", "home", "home"));
+        ViaLoading(Edge("pause", "home", "home") with { Interruptions = [GamePopups.CoopExit.Id] });
         Edge("pause", "resume", "battle", EdgeUse.GoalAction);
         Edge("pause", "retryRace", "battle", EdgeUse.Manual);
         Opens(Edge("pause", "restart", "pause", EdgeUse.Manual), "restart");
@@ -162,14 +164,19 @@ internal sealed class NavigationGraph
             var use = (popup.Id, control.Id) switch
             {
                 ("overwrite_save", "confirm") => EdgeUse.GoalAction,
-                ("exit_game_confirm", _) or (_, "confirm" or "unlock") => EdgeUse.Manual,
+                ("exit_game_confirm" or "coop_exit_confirm", _) or (_, "confirm" or "unlock") => EdgeUse.Manual,
                 (_, "dismiss" or "cancel" or "advance" or "start") => EdgeUse.Recovery,
                 _ => EdgeUse.Manual
             };
             // Confirming exit closes the game and has no in-game page landing.
             if (popup == GamePopups.Exit && control.Id == "confirm")
                 continue;
-            var target = control.Id == "confirm" ? "battle" : page.Id;
+            var target = (popup.Id, control.Id) switch
+            {
+                ("coop_exit_confirm", "confirm") => "home",
+                (_, "confirm") => "battle",
+                _ => page.Id
+            };
             popupActions.Add(new(page.Id, control, target, use, [])
             {
                 PopupId = popup.Id,
@@ -180,6 +187,7 @@ internal sealed class NavigationGraph
 
     private void DefineEvents()
     {
+        PopupEvents.Add(("battle", "合作对局开始", "coop_intro"));
         PopupEvents.Add(("battle", "英雄解锁", "hero_unlock"));
         PopupEvents.Add(("battle", "对局教学", "battle_tutorial"));
         PopupEvents.Add(("battle", "经验达到升级条件", "player_level_up"));

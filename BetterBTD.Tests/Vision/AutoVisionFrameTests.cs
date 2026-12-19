@@ -1,3 +1,5 @@
+using BetterBTD.Models.AutoTasks;
+using BetterBTD.Services.Tasks.AutoTasks;
 using BetterBTD.Services.Tasks.CaptureAnalysis;
 using BetterBTD.Services.Start.Capture;
 using BetterBTD.Services.Diagnostics;
@@ -30,6 +32,39 @@ public sealed class AutoVisionFrameTests
         var next = Assert.Single(snapshot.Controls, c => c.Id == "next");
         Assert.True(next.CanClick);
         Assert.Equal(new System.Drawing.Rectangle(844, 855, 228, 99), next.Bounds);
+    }
+
+    [Theory]
+    [InlineData("coop_intro", "battle", "coop_intro", GameUiStateId.StageHint)]
+    [InlineData("coop_exit_confirm", "pause", "coop_exit_confirm", GameUiStateId.ConfirmDialog)]
+    [InlineData("network_error", null, "network_error", GameUiStateId.NetworkUnavailableDialog)]
+    public void CoOpFlowPopupsHideBackgroundControls(string file, string? page, string popup, GameUiStateId state)
+    {
+        using var source = OpenFixture(file + ".jpg");
+        using var frame = source.Resize(new Size(1920, 1080));
+        var snapshot = AutoVisionFrames.Read(frame);
+        Assert.Equal(page, snapshot.PageId);
+        Assert.Equal(popup, snapshot.PopupId);
+        Assert.Equal(state, GameUiStateService.Observe(snapshot, 1, DateTimeOffset.UtcNow).State);
+        string[] expected = popup == "coop_exit_confirm" ? ["cancel", "confirm"] : ["dismiss"];
+        Assert.Equal(expected, snapshot.Controls.Where(c => c.CanClick).Select(c => c.Id));
+    }
+
+    [Fact]
+    public void CoOpPauseHasThreeButtonsAndLoadingLobbyHasNone()
+    {
+        using var pause = OpenFixture("pause_coop.jpg");
+        var snapshot = AutoVisionFrames.Read(pause);
+        Assert.Equal("pause", snapshot.PageId);
+        Assert.Null(snapshot.PopupId);
+        Assert.Contains(snapshot.Controls, c => c.Id == "home" && c.CanClick && c.Bounds.Contains(960, 828));
+        Assert.Contains(snapshot.Controls, c => c.Id == "resume" && c.CanClick && c.Bounds.Contains(1185, 828));
+        Assert.Contains(snapshot.Controls, c => c.Id == "store" && c.CanClick);
+        Assert.DoesNotContain(snapshot.Controls, c => c.Id is "restart" or "retryRace");
+        using var lobby = OpenFixture("coop_lobby_loading.jpg");
+        var loading = AutoVisionFrames.Read(lobby);
+        Assert.Equal("coop_lobby", loading.PageId);
+        Assert.Empty(loading.Controls);
     }
 
     [Fact]
