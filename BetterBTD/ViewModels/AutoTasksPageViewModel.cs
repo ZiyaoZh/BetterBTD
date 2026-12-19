@@ -154,6 +154,8 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         ExportSubscriptionCommand = new RelayCommand<AutoTaskConfig?>(ExportSubscription);
         ImportSubscriptionPackageCommand = new AsyncRelayCommand(ImportSubscriptionPackageAsync, CanImportAssets);
         ImportSingleScriptCommand = new AsyncRelayCommand(ImportSingleScriptAsync, CanImportAssets);
+        SetRobotControlLocalListenUrlCommand = new RelayCommand<AutoTaskConfig?>(SetRobotControlLocalListenUrl);
+        SetRobotControlLanListenUrlCommand = new RelayCommand<AutoTaskConfig?>(SetRobotControlLanListenUrl);
 
         _localizationService.LanguageChanged += (_, _) => RefreshLocalizedContent();
         RefreshLocalizedContent();
@@ -172,6 +174,10 @@ public sealed class AutoTasksPageViewModel : ObservableObject
     public IAsyncRelayCommand ImportSubscriptionPackageCommand { get; }
 
     public IAsyncRelayCommand ImportSingleScriptCommand { get; }
+
+    public IRelayCommand<AutoTaskConfig?> SetRobotControlLocalListenUrlCommand { get; }
+
+    public IRelayCommand<AutoTaskConfig?> SetRobotControlLanListenUrlCommand { get; }
 
     public string PageTitle => _localizationService.T("Tasks.PageTitle");
 
@@ -234,6 +240,10 @@ public sealed class AutoTasksPageViewModel : ObservableObject
     public string RobotControlListenUrlLabel => _localizationService.T("Tasks.RobotControl.ListenUrlLabel");
 
     public string RobotControlListenUrlDescription => _localizationService.T("Tasks.RobotControl.ListenUrlDescription");
+
+    public string RobotControlLocalListenButtonText => _localizationService.T("Tasks.RobotControl.ListenLocalButton");
+
+    public string RobotControlLanListenButtonText => _localizationService.T("Tasks.RobotControl.ListenLanButton");
 
     public string RobotControlAccessTokenLabel => _localizationService.T("Tasks.RobotControl.AccessTokenLabel");
 
@@ -334,6 +344,26 @@ public sealed class AutoTasksPageViewModel : ObservableObject
             RobotControlListenUrl = RobotTaskConstants.DefaultListenUrl,
             RobotControlAccessToken = RobotTaskConstants.GenerateDefaultAccessToken()
         };
+    }
+
+    private static void SetRobotControlLocalListenUrl(AutoTaskConfig? task)
+    {
+        if (task is null)
+        {
+            return;
+        }
+
+        task.RobotControlListenUrl = RobotTaskConstants.BuildListenUrl("127.0.0.1", task.RobotControlListenUrl);
+    }
+
+    private static void SetRobotControlLanListenUrl(AutoTaskConfig? task)
+    {
+        if (task is null)
+        {
+            return;
+        }
+
+        task.RobotControlListenUrl = RobotTaskConstants.BuildListenUrl("0.0.0.0", task.RobotControlListenUrl);
     }
 
     private void ToggleTask(AutoTaskConfig? task)
@@ -794,6 +824,8 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         OnPropertyChanged(nameof(OdysseyScriptIdsDescription));
         OnPropertyChanged(nameof(RobotControlListenUrlLabel));
         OnPropertyChanged(nameof(RobotControlListenUrlDescription));
+        OnPropertyChanged(nameof(RobotControlLocalListenButtonText));
+        OnPropertyChanged(nameof(RobotControlLanListenButtonText));
         OnPropertyChanged(nameof(RobotControlAccessTokenLabel));
         OnPropertyChanged(nameof(RobotControlAccessTokenDescription));
         OnPropertyChanged(nameof(CollectionSubscriptionLabel));

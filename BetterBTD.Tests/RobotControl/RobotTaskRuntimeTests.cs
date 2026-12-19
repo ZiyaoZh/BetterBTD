@@ -31,6 +31,21 @@ public sealed class RobotTaskRuntimeTests
     }
 
     [Fact]
+    public void ListenUrlPresetsAndWildcardMapping_WorkAsExpected()
+    {
+        Assert.Equal("http://127.0.0.1:18766/", RobotTaskConstants.BuildListenUrl("127.0.0.1"));
+        Assert.Equal("http://0.0.0.0:18766/", RobotTaskConstants.BuildListenUrl("0.0.0.0", "invalid-url"));
+        Assert.Equal("http://0.0.0.0:19000/", RobotTaskConstants.BuildListenUrl("0.0.0.0", "http://127.0.0.1:19000/"));
+        Assert.Equal("http://127.0.0.1:19000/", RobotTaskConstants.BuildListenUrl("127.0.0.1", "http://0.0.0.0:19000/"));
+
+        var normalizedAny = RobotTaskHttpServer.NormalizeListenUrl("http://0.0.0.0:18766");
+        Assert.Equal("http://0.0.0.0:18766/", normalizedAny);
+        Assert.Equal("http://+:18766/", RobotTaskHttpServer.ToListenerPrefix(normalizedAny));
+        Assert.Equal("http://127.0.0.1:18766/", RobotTaskHttpServer.ToListenerPrefix("http://127.0.0.1:18766/"));
+        Assert.Equal("http://192.168.1.23:18766/", RobotTaskHttpServer.ToListenerPrefix("http://192.168.1.23:18766/"));
+    }
+
+    [Fact]
     public void GeneratedAndEightCharAccessTokens_AreAcceptedAndDistinct()
     {
         var eightCharHeader = RobotTaskHttpServer.GetAuthorization("BTBTD-12");

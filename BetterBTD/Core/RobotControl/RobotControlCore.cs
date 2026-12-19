@@ -10,11 +10,26 @@ namespace BetterBTD.Core.RobotControl;
 public static class RobotTaskConstants
 {
     public const string TaskKey = "robot";
+    public const int DefaultListenPort = 18766;
     public const string DefaultListenUrl = "http://127.0.0.1:18766/";
+    public const string DefaultLanListenUrl = "http://0.0.0.0:18766/";
     public const int MinAccessTokenLength = 8;
 
     private const string DefaultTokenPrefix = "BTBTD-";
     private const string DefaultTokenAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+    public static string BuildListenUrl(string host, string? currentListenUrl = null)
+    {
+        var port = DefaultListenPort;
+        if (!string.IsNullOrWhiteSpace(currentListenUrl) &&
+            Uri.TryCreate(currentListenUrl.Trim(), UriKind.Absolute, out var currentUri) &&
+            currentUri.Port is > 0 and <= 65535)
+        {
+            port = currentUri.Port;
+        }
+
+        return $"http://{host}:{port}/";
+    }
 
     public static string GenerateDefaultAccessToken()
     {

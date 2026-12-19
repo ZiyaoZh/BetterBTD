@@ -69,6 +69,7 @@ public sealed class RobotTaskHttpServer
     {
         cancellationToken.ThrowIfCancellationRequested();
         var normalizedListenUrl = NormalizeListenUrl(listenUrl);
+        var listenerPrefix = ToListenerPrefix(normalizedListenUrl);
         var authorization = GetAuthorization(accessToken);
 
         lock (_syncRoot)
@@ -79,12 +80,20 @@ public sealed class RobotTaskHttpServer
             }
 
             var listener = new HttpListener();
-            listener.Prefixes.Add(normalizedListenUrl);
+            listener.Prefixes.Add(listenerPrefix);
             var cancellationSource = new CancellationTokenSource();
             try
             {
                 listener.Start();
                 cancellationToken.ThrowIfCancellationRequested();
+            }
+            catch (HttpListenerException ex) when (ex.ErrorCode == 5)
+            {
+                listener.Close();
+                cancellationSource.Dispose();
+                throw new InvalidOperationException(
+                    $"Access denied when binding '{listenerPrefix}'. Run BetterBTD as administrator or reserve the URL with 'netsh http add urlacl url={listenerPrefix} user=Everyone'.",
+                    ex);
             }
             catch
             {
@@ -525,7 +534,7 @@ public sealed class RobotTaskHttpServer
         return Encoding.UTF8.GetBytes($"Bearer {token}");
     }
 
-    private static string NormalizeListenUrl(string listenUrl)
+    internal static string NormalizeListenUrl(string listenUrl)
     {
         var normalized = string.IsNullOrWhiteSpace(listenUrl)
             ? RobotTaskConstants.DefaultListenUrl
@@ -540,6 +549,17 @@ public sealed class RobotTaskHttpServer
         }
 
         return normalized.EndsWith("/", StringComparison.Ordinal) ? normalized : $"{normalized}/";
+    }
+
+    internal static string ToListenerPrefix(string normalizedListenUrl)
+    {
+        var uri = new Uri(normalizedListenUrl);
+        if (IPAddress.TryParse(uri.Host, out var ipAddress) && ipAddress.Equals(IPAddress.Any))
+        {
+            return $"http://+:{uri.Port}/";
+        }
+
+        return normalizedListenUrl;
     }
 
     private sealed class RobotActionHttpRequestPayload
