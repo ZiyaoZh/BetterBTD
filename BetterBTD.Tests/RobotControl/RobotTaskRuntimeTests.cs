@@ -87,6 +87,19 @@ public sealed class RobotTaskRuntimeTests
     }
 
     [Fact]
+    public void ReconnectingHidesBattleValuesAndOffersNoExit()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var game = RobotGameStateSnapshot.From(GameUiStateService.Observe(
+            new("recognized", "battle", "coop_reconnecting", [Control("message")]), 51, now,
+            new() { CapturedAt = now, Gold = 800, Round = 69 }, now.AddSeconds(2)));
+        Assert.True(game.IsCoop);
+        Assert.Null(game.Gold);
+        Assert.Null(game.Round);
+        Assert.Null(game.IsPaused);
+        Assert.False(Assert.Single(game.Controls).CanClick);
+    }
+    [Fact]
     public void ScreenshotEncodesOpaquePixelsAndMatchingFrameMetadata()
     {
         using var frame = new OpenCvSharp.Mat(720, 1280, OpenCvSharp.MatType.CV_8UC4, new OpenCvSharp.Scalar(12, 34, 56, 0));

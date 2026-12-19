@@ -187,6 +187,7 @@ internal sealed class NavigationGraph
 
     private void DefineEvents()
     {
+        PopupEvents.Add(("battle", "多人连接中断", "coop_reconnecting"));
         PopupEvents.Add(("battle", "合作对局开始", "coop_intro"));
         PopupEvents.Add(("battle", "英雄解锁", "hero_unlock"));
         PopupEvents.Add(("battle", "对局教学", "battle_tutorial"));

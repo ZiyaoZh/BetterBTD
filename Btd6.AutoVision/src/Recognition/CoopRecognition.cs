@@ -108,6 +108,19 @@ internal sealed class CoopRecognition(string path)
     private static BitmapData Lock(Bitmap image) => image.LockBits(new Rectangle(Point.Empty, image.Size),
         ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
 
+    // Check both edges of the green panel, the hard hat and the separate exit button.
+    // Avoid the animated spinner, timer and localized message.
+    private static bool Reconnecting(Frame f)
+    {
+        static bool Panel(Color c) => c is { R: < 60, G: > 115 and < 180, B: < 35 };
+        return Panel(Pixel(f, 480, 315)) && Panel(Pixel(f, 800, 315)) &&
+            Panel(Pixel(f, 480, 400)) && Panel(Pixel(f, 800, 400)) &&
+            Pixel(f, 620, 235) is { R: > 165, G: < 65, B: < 60 } &&
+            Pixel(f, 670, 235) is { R: < 60, G: > 105, B: > 140 } &&
+            Pixel(f, 600, 450) is { R: < 155, G: > 185, B: < 65 } &&
+            Pixel(f, 670, 450) is { R: < 155, G: > 185, B: < 65 };
+    }
+
     public Detection? Read(Bitmap image, MapSelection maps)
     {
         var data = Lock(image);
@@ -116,6 +129,8 @@ internal sealed class CoopRecognition(string path)
         try
         {
             var f = new Frame(data);
+            if (Reconnecting(f))
+                return new("battle", "多人重连", [Control("弹窗正文", 461, 299, 357, 122)], "coop_reconnecting");
             if (Distance(f, "social") < 38 && Distance(f, "join") < 42)
             {
                 double busy = Distance(f, "busy"), create = Distance(f, "create");
