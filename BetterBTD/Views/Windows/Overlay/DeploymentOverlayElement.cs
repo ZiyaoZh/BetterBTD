@@ -74,24 +74,92 @@ internal sealed class DeploymentOverlayElement(Guid id, DeploymentMarker[] marke
         dc.DrawImage(icon, new Rect(center.X - width / 2, center.Y - height / 2, width, height));
     }
 
-    internal static Point BadgePosition(Point target, IReadOnlyList<Point> targets, List<Rect> occupied)
+    private Point?[]? _badges;
+
+    public bool Matches(DeploymentMarker[] next, int clientWidth, int clientHeight) =>
+        width == clientWidth && height == clientHeight && markers.SequenceEqual(next);
+
+    private const double BadgeScale = 1.35;
+    private const double HalfSize = 56;
+    private const double TargetClearance = 24;
+    private static readonly Vector[] Candidates = (
+        from y in Enumerable.Range(-77, 155)
+        from x in Enumerable.Range(-137, 275)
+        where Math.Max(Math.Abs(x), Math.Abs(y)) < 20 || (x % 2 == 0 && y % 2 == 0)
+        let offset = new Vector(x * 14, y * 14)
+        where Math.Max(Math.Abs(offset.X), Math.Abs(offset.Y)) >= HalfSize + TargetClearance
+        orderby offset.LengthSquared
+        select offset).ToArray();
+
+    internal static Rect BadgeBounds(Point point) =>
+        new(point.X - HalfSize, point.Y - HalfSize, HalfSize * 2, HalfSize * 2);
+
+    // Prefer short leaders, then detour around other targets, badges and leaders.
+    // Candidates are distance-ordered so a clear nearby position ends the search early.
+    internal static Point?[] Layout(Point[] targets)
     {
-        // Reserve the exact click points first. Only the badges may move.
-        ReadOnlySpan<Vector> offsets = [new(0, -68), new(0, 68), new(84, 0), new(-84, 0),
-            new(84, -68), new(-84, -68), new(84, 68), new(-84, 68)];
-        var best = default(Point);
-        var minHits = int.MaxValue;
-        foreach (var offset in offsets)
+        var result = new Point?[targets.Length];
+        for (var i = 0; i < targets.Length; i++) Place(i);
+        // Re-evaluate crowded clusters with all neighbors present, freeing awkward early choices.
+        for (var i = 0; i < targets.Length; i++)
+            if (result[i] is { } end && (end - targets[i]).LengthSquared > 120 * 120) Place(i);
+        // Swapping crossed endpoints shortens their combined length without moving any badge slot.
+        for (var i = 0; i < targets.Length; i++)
+        for (var j = i + 1; j < targets.Length; j++)
         {
-            var p = new Point(Math.Clamp(target.X + offset.X, 48, 1872), Math.Clamp(target.Y + offset.Y, 44, 1036));
-            var bounds = new Rect(p.X - 42, p.Y - 40, 84, 80);
-            var hits = targets.Count(t => bounds.Contains(t)) * 10 + occupied.Count(r => r.IntersectsWith(bounds));
-            if (hits >= minHits) continue;
-            (best, minHits) = (p, hits);
-            if (hits == 0) break;
+            if (result[i] is not { } a || result[j] is not { } b) continue;
+            if (Straddles(targets[i], a, targets[j], b) && Straddles(targets[j], b, targets[i], a))
+                (result[i], result[j]) = (b, a);
         }
-        occupied.Add(new Rect(best.X - 41, best.Y - 39, 82, 78));
-        return best;
+        return result;
+
+        void Place(int i)
+        {
+            var start = targets[i];
+            result[i] = null;
+            var best = double.PositiveInfinity;
+            foreach (var offset in Candidates)
+            {
+                if (offset.LengthSquared >= best * best) break;
+                var p = start + offset;
+                if (p.X is < 60 or > 1860 || p.Y is < 60 or > 1020) continue;
+                var bounds = BadgeBounds(p);
+                var safe = Rect.Inflate(bounds, TargetClearance, TargetClearance);
+                var score = offset.Length;
+                for (var j = 0; j < targets.Length && score < best; j++)
+                {
+                    var other = targets[j];
+                    if (safe.Contains(other))
+                    {
+                        score = double.PositiveInfinity;
+                        break;
+                    }
+                    if (i != j && DistanceSquared(other, start, p) < 16 * 16) score += 55;
+                    if (result[j] is not { } end) continue;
+                    if (bounds.IntersectsWith(BadgeBounds(end)))
+                    {
+                        score = double.PositiveInfinity;
+                        break;
+                    }
+                    if (DistanceSquared(end, start, p) < HalfSize * HalfSize ||
+                        DistanceSquared(p, other, end) < HalfSize * HalfSize) score += 115;
+                    if (Straddles(start, p, other, end) && Straddles(other, end, start, p)) score += 110;
+                }
+                if (score >= best) continue;
+                best = score;
+                result[i] = p;
+            }
+        }
+
+        static bool Straddles(Point a, Point b, Point c, Point d) =>
+            Vector.CrossProduct(b - a, c - a) * Vector.CrossProduct(b - a, d - a) < 0;
+
+        static double DistanceSquared(Point point, Point a, Point b)
+        {
+            var line = b - a;
+            var fraction = Math.Clamp(Vector.Multiply(point - a, line) / line.LengthSquared, 0, 1);
+            return (point - (a + line * fraction)).LengthSquared;
+        }
     }
 
     public override void Draw(DrawingContext dc, DpiScale dpi)
@@ -108,20 +176,38 @@ internal sealed class DeploymentOverlayElement(Guid id, DeploymentMarker[] marke
 
         var ordered = markers.OrderByDescending(m => m.Active != null).ThenByDescending(m => m.Upcoming).ToArray();
         var targets = ordered.Select(m => new Point(m.Object?.X ?? m.Tower.X, m.Object?.Y ?? m.Tower.Y)).ToArray();
-        var occupied = new List<Rect>();
-        var badges = targets.Select(t => BadgePosition(t, targets, occupied)).ToArray();
+        var badges = _badges ??= Layout(targets);
+        // Draw every leader below the icons so a long line never obscures a route.
+        for (var i = ordered.Length - 1; i >= 0; i--)
+        {
+            if (badges[i] is not { } end) continue;
+            dc.DrawLine(new Pen(ink, 5), targets[i], end);
+            dc.DrawLine(new Pen(Accent(ordered[i]), 2.5), targets[i], end);
+        }
+
+        static Brush Accent(DeploymentMarker marker) =>
+            marker.Object?.Status == "Yielded" ? Brushes.DeepSkyBlue : marker.Active != null ? Brushes.Gold :
+                marker.Upcoming ? Brushes.Aquamarine : Brushes.White;
+
         for (var i = ordered.Length - 1; i >= 0; i--)
         {
             var (tower, obj, active, upcoming) = ordered[i];
             var yielded = obj?.Status == "Yielded";
-            var accent = yielded ? Brushes.DeepSkyBlue : active != null ? Brushes.Gold :
-                upcoming ? Brushes.Aquamarine : Brushes.White;
+            var accent = Accent(ordered[i]);
             var center = targets[i];
-            var badge = badges[i];
             var pen = new Pen(accent, active != null ? 3 : 2);
-            dc.PushOpacity(active != null ? 1 : upcoming || yielded ? .94 : .78);
-            dc.DrawLine(new Pen(ink, 4), center, badge);
-            dc.DrawLine(new Pen(accent, 2), center, badge);
+            var radius = active != null ? 19d : 12d;
+            for (var j = 0; j < targets.Length; j++)
+                if (j != i) radius = Math.Clamp((targets[j] - center).Length / 2 - 3, 5, radius);
+            dc.DrawEllipse(null, new Pen(ink, pen.Thickness + 3), center, radius, radius);
+            dc.DrawEllipse(null, pen, center, radius, radius);
+            var tick = Math.Min(radius * .6, 8);
+            dc.DrawLine(pen, center + new Vector(-tick, 0), center + new Vector(tick, 0));
+            dc.DrawLine(pen, center + new Vector(0, -tick), center + new Vector(0, tick));
+
+            if (badges[i] is not { } badge) continue;
+            dc.PushTransform(new ScaleTransform(BadgeScale, BadgeScale, badge.X, badge.Y));
+            dc.PushOpacity(active != null ? 1 : upcoming || yielded ? .96 : .88);
             dc.DrawEllipse(face, new Pen(ink, 5), badge, 28, 28);
             dc.DrawEllipse(null, pen, badge, 27, 27);
             DrawIcon(dc, TowerImage(tower.IconKey), badge + new Vector(0, -4), 49);
@@ -157,12 +243,7 @@ internal sealed class DeploymentOverlayElement(Guid id, DeploymentMarker[] marke
                 Number(levels, badge + new Vector(0, 27), 18, accent);
             }
             dc.Pop();
-
-            var radius = active != null ? 19 : 12;
-            dc.DrawEllipse(null, new Pen(ink, pen.Thickness + 3), center, radius, radius);
-            dc.DrawEllipse(null, pen, center, radius, radius);
-            dc.DrawLine(pen, center + new Vector(-7, 0), center + new Vector(7, 0));
-            dc.DrawLine(pen, center + new Vector(0, -7), center + new Vector(0, 7));
+            dc.Pop();
         }
         dc.Pop();
     }

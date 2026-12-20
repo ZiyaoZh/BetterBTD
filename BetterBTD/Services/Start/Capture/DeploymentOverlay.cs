@@ -16,6 +16,7 @@ internal sealed class DeploymentOverlay : IDisposable
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly DeploymentRun? _run;
     private readonly ScriptExecutionSession? _execution;
+    private DeploymentOverlayElement? _element;
     private bool _reading;
     private bool _entered;
     private long? _session;
@@ -71,7 +72,7 @@ internal sealed class DeploymentOverlay : IDisposable
                 return;
             }
             if (_execution is { RunState: not ScriptExecutionRunState.Running } ||
-                 vision is not { Status: "recognized", PageId: "battle", PopupId: null } ||
+                vision is not { Status: "recognized", PageId: "battle", PopupId: null } ||
                 info.ValidUntil <= DateTimeOffset.UtcNow || !mask.TryShowTargetOverlay(out Models.GameWindowInfo window) ||
                 !GameCaptureService.Instance.TryGetCurrentWindowInfo(out var captured) || captured.Handle != window.Handle)
             {
@@ -79,8 +80,10 @@ internal sealed class DeploymentOverlay : IDisposable
                 return;
             }
             _entered = true;
-            mask.ShowElement(new DeploymentOverlayElement(_id, DeploymentMarker.Build(_plan, _run?.Snapshot()).ToArray(),
-                window.ClientWidth, window.ClientHeight));
+            var markers = DeploymentMarker.Build(_plan, _run?.Snapshot()).ToArray();
+            if (_element == null || !_element.Matches(markers, window.ClientWidth, window.ClientHeight))
+                _element = new DeploymentOverlayElement(_id, markers, window.ClientWidth, window.ClientHeight);
+            mask.ShowElement(_element);
         }
         finally
         {

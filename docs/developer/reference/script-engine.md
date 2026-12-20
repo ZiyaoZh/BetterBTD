@@ -89,7 +89,7 @@ Capture / StageState / Input / Delay / Log
 
 脚本运行窗口与游戏设置共享 `ScriptOverlayEnabled`（默认关闭）。执行器在启动时读取一次，机器人显式 `overlay` 优先。普通脚本从中间启动时沿用运行上下文重建的坐标和预期等级，不生成实测值。绘制只读运行快照，不改变协作模式或检测设置。
 
-使用 [BTD6 API Explorer](https://btd6apiexplorer.github.io/) 的塔、英雄与状态 WebP，原图权属见 [NOTICE](../../../BetterBTD/Assets/Images/Deployment/NOTICE.txt)。本地解码并缓存。左上为顺序，底部三位数字依次对应上、中、下路。白色显示建议，金色显示当前操作（+ 放置、↑ 升级目标、金币出售），薄荷色 › 表示下一步，蓝色双人标记表示已让出。✓ 和 ≈ 分别表示最近实测和预期等级。图标位置可为避让而偏移，引线末端十字始终保留原坐标。
+使用 [BTD6 API Explorer](https://btd6apiexplorer.github.io/) 的塔、英雄与状态 WebP，原图权属见 [NOTICE](../../../BetterBTD/Assets/Images/Deployment/NOTICE.txt)。本地解码并缓存。左上为顺序，底部三位数字依次对应上、中、下路。白色显示建议，金色显示当前操作（+ 放置、↑ 升级目标、金币出售），薄荷色 › 表示下一步，蓝色双人标记表示已让出。✓ 和 ≈ 分别表示最近实测和预期等级。图标、编号和升法统一放大 35%。优先安排当前和下一步，按距离向外搜索，避开其他图标和点位，并尝试交换交叉引线的终点。密集处缩小定位圈，十字始终保留原坐标。极端拥挤时，没有空位的标记只显示定位圈和十字。
 
 ### 真实游戏对照记录
 

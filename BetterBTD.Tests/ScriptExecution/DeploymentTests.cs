@@ -30,19 +30,40 @@ public sealed class DeploymentTests
         Assert.Same(images[0], DeploymentOverlayElement.TowerImage(keys[0].ToLowerInvariant()));
     }
 
-    [Fact]
-    public void NearbyBadgesLeaveTargetCentersClearAndStayInsideCanvas()
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(900, 470)]
+    [InlineData(1817, 977)]
+    public void DenseBadgesStayOnCanvasClearOfTargetsAndEachOther(int x, int y)
     {
-        System.Windows.Point[] targets = [new(0, 0), new(1919, 1079), new(640, 600), new(665, 600)];
+        var targets = Enumerable.Range(0, 16)
+            .Select(i => new System.Windows.Point(x + i % 4 * 34, y + i / 4 * 34)).ToArray();
+        var badges = DeploymentOverlayElement.Layout(targets);
+        Assert.Equal(badges, DeploymentOverlayElement.Layout(targets));
         var occupied = new List<System.Windows.Rect>();
-        foreach (var target in targets)
+        foreach (var badge in badges)
         {
-            var badge = DeploymentOverlayElement.BadgePosition(target, targets, occupied);
-            Assert.InRange(badge.X, 42, 1878);
-            Assert.InRange(badge.Y, 40, 1040);
-            Assert.DoesNotContain(targets, p => occupied[^1].Contains(p));
+            Assert.True(badge.HasValue);
+            var bounds = DeploymentOverlayElement.BadgeBounds(badge.Value);
+            Assert.True(new System.Windows.Rect(0, 0, 1920, 1080).Contains(bounds));
+            Assert.DoesNotContain(occupied, other => other.IntersectsWith(bounds));
+            Assert.DoesNotContain(targets, p => System.Windows.Rect.Inflate(bounds, 24, 24).Contains(p));
+            occupied.Add(bounds);
         }
-        Assert.False(occupied[2].IntersectsWith(occupied[3]));
+    }
+
+    [Fact]
+    public void IsolatedBadgesPreferShortVerticalLeaders()
+    {
+        System.Windows.Point[] targets = [new(450, 600), new(800, 600)];
+        var badges = DeploymentOverlayElement.Layout(targets);
+        for (var i = 0; i < targets.Length; i++)
+        {
+            Assert.True(badges[i].HasValue);
+            var offset = badges[i].GetValueOrDefault() - targets[i];
+            Assert.Equal(0, offset.X);
+            Assert.InRange(offset.Y, -100, -80);
+        }
     }
 
     private static ScriptInstructionDocument Place(string id, int x) => new()
