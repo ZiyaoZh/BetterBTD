@@ -476,12 +476,28 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
 
             ScriptExecutionOperations.ClickMouseAtScriptCoordinate(context, candidate, token,
                 clickCount: 1, precision: ScriptClickPrecision.Exact);
-            await Poll("PlacementOutcome", 6000, frame =>
+            // Cash can update before the co-op HUD exits placement. Once there is any
+            // evidence of a purchase, later income must never authorize another click.
+            var purchasePossible = false;
+            try
             {
-                if (frame.IsPlacingMonkey == false) return ++exits >= 2;
-                if (exits != 0 || !(frame.Gold >= balance)) throw Unknown();
-                return samples >= 5 && last - since >= TimeSpan.FromSeconds(2);
-            }).ConfigureAwait(false);
+                await Poll("PlacementOutcome", 6000, frame =>
+                {
+                    if (frame.IsPlacingMonkey == false)
+                    {
+                        purchasePossible = true;
+                        return ++exits >= 2;
+                    }
+
+                    exits = 0;
+                    purchasePossible |= !(frame.Gold >= balance);
+                    return !purchasePossible && samples >= 5 && last - since >= TimeSpan.FromSeconds(2);
+                }).ConfigureAwait(false);
+            }
+            catch (ScriptExecutionException ex) when (purchasePossible && ScriptInstructionHandlerSupport.IsWaitTimeout(ex))
+            {
+                throw Unknown();
+            }
             if (exits >= 2)
             {
                 MarkPlaced(context, instruction, selection, candidate);

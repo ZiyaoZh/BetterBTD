@@ -228,6 +228,55 @@ public sealed class DeploymentTests
     }
 
     [Fact]
+    public async Task DebitBeforePlacementExit_WaitsForTwoConsecutiveExitsWithoutAnotherClick()
+    {
+        var flow = Flow();
+        var run = Cooperate(DeploymentPlan.Build(flow));
+        var observations = 0;
+        GameStageStateSnapshot Observe()
+        {
+            if (_input.Clicks.Count == 0) return Frame(_input.PressedHotkeys.Count > 0, 450);
+            // The balance updates while cancelPlacement is still visible. A single
+            // pause frame between two placement frames must not end verification.
+            return ++observations switch
+            {
+                1 or 2 => Frame(true, 150),
+                3 => Frame(false, 150),
+                4 => Frame(true, 155),
+                _ => Frame(false, 155)
+            };
+        }
+        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1));
+        Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
+        Assert.True(observations >= 6);
+        Assert.Equal("Placed", Assert.Single(run.Snapshot().Objects).Status);
+        Assert.Single(_input.Clicks);
+        Assert.Single(_input.PressedHotkeys);
+        Assert.Empty(_input.PressedKeys);
+    }
+
+    [Fact]
+    public async Task IncomeAfterDebit_NeverReenablesAdjustmentOrYieldWhilePlacementRemainsActive()
+    {
+        var flow = Flow();
+        var run = Cooperate(DeploymentPlan.Build(flow));
+        var clicked = DateTimeOffset.MaxValue;
+        GameStageStateSnapshot Observe()
+        {
+            if (_input.Clicks.Count == 0) return Frame(_input.PressedHotkeys.Count > 0, 450);
+            if (clicked == DateTimeOffset.MaxValue) clicked = DateTimeOffset.UtcNow;
+            return Frame(true, DateTimeOffset.UtcNow - clicked < TimeSpan.FromSeconds(1) ? 150 : 500);
+        }
+        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1));
+        Assert.Equal(ScriptExecutionStatus.Failed, result.Status);
+        Assert.Equal("PlacementUncertain", Assert.IsType<ScriptExecutionException>(result.Exception).Checkpoint);
+        Assert.Empty(run.Snapshot().Objects);
+        Assert.Single(_input.Clicks);
+        Assert.Single(_input.PressedHotkeys);
+        Assert.Empty(_input.PressedKeys);
+    }
+
+    [Fact]
     public async Task LateExitIsPlacementAndFailedCleanupDoesNotYield()
     {
         var flow = Flow();
