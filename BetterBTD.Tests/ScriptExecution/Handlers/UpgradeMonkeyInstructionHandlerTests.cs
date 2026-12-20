@@ -61,8 +61,10 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
         ], input.PressedKeys);
     }
 
-    [Fact]
-    public async Task HandleAsync_TowerUpgrade_RetriesUnreadableLevelsBeforeAndAfterSingleUpgrade()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HandleAsync_TowerUpgrade_RetriesUnreadableLevelsOrMissingPanelWithoutReclicking(bool visibleAfterPress)
     {
         var input = new RecordingScriptInputService();
         var runtimeServices = new ScriptExecutionRuntimeServices
@@ -83,7 +85,7 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
                         BottomPathLevel = 0
                     }
                 },
-                new GameStageStateSnapshot { RightUpgradePanel = new GameStageUpgradePanelState { IsVisible = true } },
+                new GameStageStateSnapshot { RightUpgradePanel = new GameStageUpgradePanelState { IsVisible = visibleAfterPress } },
                 new GameStageStateSnapshot
                 {
                     RightUpgradePanel = new GameStageUpgradePanelState

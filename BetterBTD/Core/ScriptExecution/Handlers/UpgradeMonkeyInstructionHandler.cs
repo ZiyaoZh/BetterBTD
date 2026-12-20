@@ -257,12 +257,20 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                 experience = null;
                 policy = null;
                 lastMiss = null;
-                panelSnapshot = await ScriptInstructionHandlerSupport.WaitForUpgradePanelVisibleAsync(
+                // A single missed frame can occur during co-op synchronization. Clicking an
+                // already open tower would close its panel, so observe before reselecting.
+                panelSnapshot = await ScriptInstructionHandlerSupport.WaitForUpgradePanelVisibleWithoutClickingAsync(
                     context,
-                    targetCoordinate,
-                    UpgradePanelDetectionTimeoutMilliseconds,
-                    upgradeOperationIntervalMilliseconds,
-                    cancellationToken).ConfigureAwait(false);
+                    ScriptInstructionHandlerSupport.MonkeyPanelReuseGraceTimeoutMilliseconds,
+                    ScriptInstructionHandlerSupport.MonkeyPanelReuseGracePollIntervalMilliseconds,
+                    "upgrade panel recovery",
+                    cancellationToken).ConfigureAwait(false)
+                    ?? await ScriptInstructionHandlerSupport.WaitForUpgradePanelVisibleAsync(
+                        context,
+                        targetCoordinate,
+                        UpgradePanelDetectionTimeoutMilliseconds,
+                        upgradeOperationIntervalMilliseconds,
+                        cancellationToken).ConfigureAwait(false);
             }
 
             var (nextLevel, nextGold) = await ReadUpgradeLevelAsync(

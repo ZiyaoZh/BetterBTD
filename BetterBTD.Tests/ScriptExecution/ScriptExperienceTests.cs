@@ -142,7 +142,7 @@ public sealed class ScriptExperienceTests
     }
 
     [Fact]
-    public async Task LostPanelStopsPredictionAndDiscardsAmbiguousSample()
+    public async Task BriefPanelLossStopsPredictionWithoutReselectingOrTraining()
     {
         var session = Trained();
         var input = new RecordingScriptInputService();
@@ -150,7 +150,7 @@ public sealed class ScriptExperienceTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         await new UpgradeMonkeyInstructionHandler().HandleAsync(UpgradeContext(session, runtime, 1), timeout.Token);
         Assert.Single(input.PressedHotkeys);
-        Assert.Equal(2, input.Clicks.Count);
+        Assert.Single(input.Clicks);
         Assert.Equal(3, session.Data.Upgrades["0:Top:0"].Count);
     }
 
