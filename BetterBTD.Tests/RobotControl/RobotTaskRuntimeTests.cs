@@ -86,12 +86,14 @@ public sealed class RobotTaskRuntimeTests
         Assert.Null(stale.Round);
     }
 
-    [Fact]
-    public void RejoinPromptOnlyExposesExplicitChoices()
+    [Theory]
+    [InlineData("coop_rejoin_confirm")]
+    [InlineData("coop_abandon_confirm")]
+    public void RejoinPromptOnlyExposesExplicitChoices(string popup)
     {
         var now = DateTimeOffset.UtcNow;
         var game = RobotGameStateSnapshot.From(GameUiStateService.Observe(
-            new("recognized", "battle", "coop_rejoin_confirm",
+            new("recognized", "battle", popup,
                 [Control("message"), Control("cancel", clickable: true), Control("confirm", clickable: true)]),
             52, now, new() { CapturedAt = now, Gold = 800, Round = 4 }, now.AddSeconds(2)));
         Assert.True(game.IsCoop);

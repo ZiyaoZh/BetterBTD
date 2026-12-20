@@ -164,7 +164,7 @@ internal sealed class NavigationGraph
             var use = (popup.Id, control.Id) switch
             {
                 ("overwrite_save", "confirm") => EdgeUse.GoalAction,
-                ("exit_game_confirm" or "coop_exit_confirm" or "coop_rejoin_confirm", _) or (_, "confirm" or "unlock") => EdgeUse.Manual,
+                ("exit_game_confirm" or "coop_exit_confirm" or "coop_rejoin_confirm" or "coop_abandon_confirm", _) or (_, "confirm" or "unlock") => EdgeUse.Manual,
                 (_, "dismiss" or "cancel" or "advance" or "start") => EdgeUse.Recovery,
                 _ => EdgeUse.Manual
             };
@@ -173,14 +173,20 @@ internal sealed class NavigationGraph
                 continue;
             var target = (popup.Id, control.Id) switch
             {
-                ("coop_exit_confirm", "confirm") or ("coop_rejoin_confirm", "cancel") => "home",
+                ("coop_exit_confirm", "confirm") or ("coop_abandon_confirm", "confirm") => "home",
                 (_, "confirm") => "battle",
                 _ => page.Id
             };
             popupActions.Add(new(page.Id, control, target, use, [])
             {
                 PopupId = popup.Id,
-                Interruptions = popup.Id == "player_level_up" ? ["monkey_unlock", "hero_unlock"] : []
+                Interruptions = (popup.Id, control.Id) switch
+                {
+                    ("coop_rejoin_confirm", "cancel") => ["coop_abandon_confirm"],
+                    ("coop_abandon_confirm", "cancel") => ["coop_rejoin_confirm"],
+                    ("player_level_up", _) => ["monkey_unlock", "hero_unlock"],
+                    _ => []
+                }
             });
         }
     }

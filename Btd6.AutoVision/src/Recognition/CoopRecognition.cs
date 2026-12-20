@@ -110,6 +110,18 @@ internal sealed class CoopRecognition(string path)
 
     // Check both edges of the green panel, the hard hat and the separate exit button.
     // Avoid the animated spinner, timer and localized message.
+    private static bool AbandonPrompt(Frame f)
+    {
+        static bool Blue(Color c) => c is { R: > 64 and < 116, G: > 115 and < 170, B: > 193 and < 235 };
+        static bool Green(Color c) => c is { R: > 75 and < 150, G: > 195, B: < 45 };
+        return Blue(Pixel(f, 370, 320)) && Blue(Pixel(f, 910, 320)) &&
+            Blue(Pixel(f, 380, 480)) && Blue(Pixel(f, 890, 480)) &&
+            Green(Pixel(f, 510, 265)) && Green(Pixel(f, 760, 265)) &&
+            Pixel(f, 620, 145) is { R: > 170, G: < 55, B: < 55 } &&
+            Pixel(f, 620, 205) is { R: > 120 and < 185, G: < 85, B: < 50 } &&
+            Pixel(f, 470, 480) is { R: > 218, G: > 160, B: < 60 } && Green(Pixel(f, 700, 480));
+    }
+
     private static bool RejoinPrompt(Frame f)
     {
         // Both buttons, the red helmet and ribbon distinguish this from a generic confirmation.
@@ -142,6 +154,9 @@ internal sealed class CoopRecognition(string path)
         try
         {
             var f = new Frame(data);
+            if (AbandonPrompt(f))
+                return new("battle", "放弃重连", [Control("弹窗正文", 390, 321, 500, 105),
+                    Control("取消", 440, 463, 160, 45), Control("放弃重连", 676, 463, 160, 45)], "coop_abandon_confirm");
             if (RejoinPrompt(f))
                 return new("battle", "重新加入合作游戏", [Control("弹窗正文", 390, 310, 500, 112),
                     Control("取消", 465, 446, 151, 51), Control("重新加入", 660, 446, 151, 51)], "coop_rejoin_confirm");

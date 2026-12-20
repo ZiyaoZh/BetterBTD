@@ -193,6 +193,10 @@ internal sealed class Recognizer
             return new Detection("battle", playerLevelUp.Name, playerLevelUp.Definition.Controls, "player_level_up");
         var match = Match(frame, bitmap, profiles);
         var popup = match is not null && GamePages.Popups.ContainsKey(match.Id) ? ReadDetection(frame, bitmap, match) : null;
+        // The generic save prompt shares the green banner and button layout.
+        if (popup?.PopupId == GamePopups.Overwrite.Id &&
+            coop.Read(bitmap, maps) is { PopupId: "coop_abandon_confirm" } abandon)
+            return abandon;
         if (GamePopups.MapConfirmation.Read(bitmap, popup) is { } mapConfirmation)
             return mapConfirmation;
         if (popup is not null)
