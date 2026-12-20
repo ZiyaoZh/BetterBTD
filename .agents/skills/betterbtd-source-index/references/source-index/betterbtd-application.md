@@ -16,6 +16,7 @@ Application startup files, project definition, and source data assets.
 | --- | ---: |
 | `BetterBTD` | 8 |
 | `BetterBTD/Assets/Data/Rounds` | 1 |
+| `BetterBTD/Assets/Images/Deployment` | 1 |
 
 ## File Inventory
 
@@ -39,3 +40,9 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | File | Description |
 | --- | --- |
 | [default.json](../../../../../BetterBTD/Assets/Data/Rounds/default.json) | Application data, catalog, or configuration |
+
+### `BetterBTD/Assets/Images/Deployment`
+
+| File | Description |
+| --- | --- |
+| [LICENSE.txt](../../../../../BetterBTD/Assets/Images/Deployment/LICENSE.txt) | Application source code |

@@ -7,14 +7,6 @@ public sealed partial class LocalizationService
 {
     private static Dictionary<string, string> BuildZhCnGameElementsResources() => new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Deployment.Plan"] = "建议",
-        ["Deployment.Yielded"] = "已让出",
-        ["Deployment.PlaceMonkey"] = "放置",
-        ["Deployment.UpgradeMonkey"] = "升级",
-        ["Deployment.Next"] = "下一步",
-        ["Deployment.Observed"] = "实测",
-        ["Deployment.Expected"] = "预计",
-        ["Deployment.SellMonkey"] = "出售",
         ["GameElements.MapTier.Beginner"] = "新手",
         ["GameElements.MapTier.Intermediate"] = "中级",
         ["GameElements.MapTier.Advanced"] = "高级",
@@ -213,14 +205,6 @@ public sealed partial class LocalizationService
 
     private static Dictionary<string, string> BuildEnUsGameElementsResources() => new(StringComparer.OrdinalIgnoreCase)
     {
-        ["Deployment.Plan"] = "Plan",
-        ["Deployment.Yielded"] = "Yielded",
-        ["Deployment.PlaceMonkey"] = "Place",
-        ["Deployment.UpgradeMonkey"] = "Upgrade",
-        ["Deployment.Next"] = "Next",
-        ["Deployment.Observed"] = "Observed",
-        ["Deployment.Expected"] = "Expected",
-        ["Deployment.SellMonkey"] = "Sell",
         ["GameElements.MapTier.Beginner"] = "Beginner",
         ["GameElements.MapTier.Intermediate"] = "Intermediate",
         ["GameElements.MapTier.Advanced"] = "Advanced",

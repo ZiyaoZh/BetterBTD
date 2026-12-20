@@ -128,7 +128,7 @@ $state = Invoke-RestMethod "$base/operations/$($op.operationId)" -Headers $heade
 $state.data.deployment
 ```
 
-计划的 `referenceWidth=1920`、`referenceHeight=1080`，坐标与上文 screenshot 的 `gameArea` 映射一致。与游戏源一起裁剪、缩放。截图和识别帧不合成教程。图标可按 `iconKey` 查找授权素材，本机使用矢量猴子标记和本地化塔名。
+计划的 `referenceWidth=1920`、`referenceHeight=1080`，坐标与上文 screenshot 的 `gameArea` 映射一致。与游戏源一起裁剪、缩放。截图和识别帧不合成教程。图标可按 `iconKey` 查找授权素材，本机使用[Fluent Emoji 立体图标](https://github.com/microsoft/fluentui-emoji)表示各塔与英雄，未知类型使用猴脸。图标离线加载，随包附带 [MIT 许可](../../BetterBTD/Assets/Images/Deployment/LICENSE.txt)。
 
 - `towers[]` 按放置顺序给出 `bindingId, order, iconKey, placeIndex, x, y, sellIndex, finalLevels`。编号从 1 开始，步骤从 0 开始。没有出售时 sellIndex 为空。英雄和无法确定的路线不显示最终等级。
 - `steps[]` 保留步骤索引 `index`、`command`、绑定和放置或改坐标的 x/y。升级含 `path, before, after`，等级对象为 `{top,middle,bottom}`。独立等待含 `waitMode, waitTarget`（毫秒、金币或回合，颜色等待目标为空）。全局技能含 `ability`。未关联的步骤 bindingId 为空。`warnings[]` 给出 `index, code, blocking`。未知指令、无效引用、自由点击等需要人工处理。独立等待、全局技能、依赖出售收入等提示需结合实际策略审查。

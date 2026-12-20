@@ -3,6 +3,7 @@ using BetterBTD.Core.GameControl;
 using BetterBTD.Core.RobotControl;
 using BetterBTD.Core.ScriptExecution;
 using BetterBTD.Core.ScriptExecution.Humanization;
+using BetterBTD.Models.GameElements;
 using BetterBTD.Models.RobotControl;
 using BetterBTD.Models.ScriptEditor;
 using BetterBTD.Models.ScriptExecution;
@@ -16,6 +17,33 @@ public sealed class DeploymentTests
     private readonly RecordingScriptInputService _input = new();
     private readonly ScriptTaskFlowExecutor _executor = new(new GameControlLeaseCoordinator(), () => false);
     private long _sequence;
+
+    [Fact]
+    public void AllTowersAndHeroesHaveDistinctFrozenArtwork()
+    {
+        var keys = Enum.GetNames<MonkeyTowerType>().Select(name => $"Tower:{name}")
+            .Concat(Enum.GetNames<HeroType>().Select(name => $"Hero:{name}")).ToArray();
+        var images = keys.Select(DeploymentOverlayElement.TowerImage).ToArray();
+        Assert.Equal(keys.Length, images.Distinct().Count());
+        Assert.DoesNotContain(DeploymentOverlayElement.TowerImage("unknown"), images);
+        Assert.All(images, image => Assert.True(image.IsFrozen && image.PixelWidth > 0));
+        Assert.Same(images[0], DeploymentOverlayElement.TowerImage(keys[0].ToLowerInvariant()));
+    }
+
+    [Fact]
+    public void NearbyBadgesLeaveTargetCentersClearAndStayInsideCanvas()
+    {
+        System.Windows.Point[] targets = [new(0, 0), new(1919, 1079), new(640, 600), new(665, 600)];
+        var occupied = new List<System.Windows.Rect>();
+        foreach (var target in targets)
+        {
+            var badge = DeploymentOverlayElement.BadgePosition(target, targets, occupied);
+            Assert.InRange(badge.X, 42, 1878);
+            Assert.InRange(badge.Y, 40, 1040);
+            Assert.DoesNotContain(targets, p => occupied[^1].Contains(p));
+        }
+        Assert.False(occupied[2].IntersectsWith(occupied[3]));
+    }
 
     private static ScriptInstructionDocument Place(string id, int x) => new()
     {
