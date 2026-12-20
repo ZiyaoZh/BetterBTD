@@ -270,7 +270,7 @@ public sealed class RobotGameStateSnapshot
             Round = stage?.Round,
             IsPlacingMonkey = stage?.IsPlacingMonkey,
             IsPaused = page == "pause" ? true : battle ? false : null,
-            IsCoop = page is "coop_lobby" or "coop_maps" || vision?.PopupId is "coop_intro" or "coop_exit_confirm" or "coop_reconnecting" ||
+            IsCoop = page is "coop_lobby" or "coop_maps" || vision?.PopupId is "coop_intro" or "coop_exit_confirm" or "coop_reconnecting" or "coop_rejoin_confirm" ||
                 controls.Any(c => c.Id is "coopPanel" or "closeCoopPanel" or "giveCash" or "playerDisconnected")
                 ? true : null,
             Lobby = page == "coop_lobby" && snapshot.Vision?.PopupId is null ? RobotLobbySnapshot.From(controls) : null,

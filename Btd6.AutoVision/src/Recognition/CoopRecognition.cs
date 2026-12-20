@@ -110,6 +110,19 @@ internal sealed class CoopRecognition(string path)
 
     // Check both edges of the green panel, the hard hat and the separate exit button.
     // Avoid the animated spinner, timer and localized message.
+    private static bool RejoinPrompt(Frame f)
+    {
+        // Both buttons, the red helmet and ribbon distinguish this from a generic confirmation.
+        static bool Blue(Color c) => c is { R: > 64 and < 116, G: > 115 and < 170, B: > 193 and < 235 };
+        static bool Ribbon(Color c) => c is { R: > 218, G: > 55 and < 115, B: < 50 };
+        return Blue(Pixel(f, 380, 310)) && Blue(Pixel(f, 890, 310)) &&
+            Blue(Pixel(f, 380, 490)) && Blue(Pixel(f, 890, 490)) &&
+            Ribbon(Pixel(f, 510, 255)) && Ribbon(Pixel(f, 760, 255)) &&
+            Pixel(f, 620, 145) is { R: > 170, G: < 55, B: < 55 } &&
+            Pixel(f, 470, 470) is { R: > 180, G: < 120, B: < 50 } &&
+            Pixel(f, 680, 470) is { R: > 218, G: > 160, B: < 60 };
+    }
+
     private static bool Reconnecting(Frame f)
     {
         static bool Panel(Color c) => c is { R: < 60, G: > 115 and < 180, B: < 35 };
@@ -129,6 +142,9 @@ internal sealed class CoopRecognition(string path)
         try
         {
             var f = new Frame(data);
+            if (RejoinPrompt(f))
+                return new("battle", "重新加入合作游戏", [Control("弹窗正文", 390, 310, 500, 112),
+                    Control("取消", 465, 446, 151, 51), Control("重新加入", 660, 446, 151, 51)], "coop_rejoin_confirm");
             if (Reconnecting(f))
                 return new("battle", "多人重连", [Control("弹窗正文", 461, 299, 357, 122)], "coop_reconnecting");
             if (Distance(f, "social") < 38 && Distance(f, "join") < 42)

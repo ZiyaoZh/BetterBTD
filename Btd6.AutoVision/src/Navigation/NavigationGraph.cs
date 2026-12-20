@@ -164,7 +164,7 @@ internal sealed class NavigationGraph
             var use = (popup.Id, control.Id) switch
             {
                 ("overwrite_save", "confirm") => EdgeUse.GoalAction,
-                ("exit_game_confirm" or "coop_exit_confirm", _) or (_, "confirm" or "unlock") => EdgeUse.Manual,
+                ("exit_game_confirm" or "coop_exit_confirm" or "coop_rejoin_confirm", _) or (_, "confirm" or "unlock") => EdgeUse.Manual,
                 (_, "dismiss" or "cancel" or "advance" or "start") => EdgeUse.Recovery,
                 _ => EdgeUse.Manual
             };
@@ -173,7 +173,7 @@ internal sealed class NavigationGraph
                 continue;
             var target = (popup.Id, control.Id) switch
             {
-                ("coop_exit_confirm", "confirm") => "home",
+                ("coop_exit_confirm", "confirm") or ("coop_rejoin_confirm", "cancel") => "home",
                 (_, "confirm") => "battle",
                 _ => page.Id
             };
@@ -187,6 +187,7 @@ internal sealed class NavigationGraph
 
     private void DefineEvents()
     {
+        PopupEvents.Add(("battle", "重连失败", "coop_rejoin_confirm"));
         PopupEvents.Add(("battle", "多人连接中断", "coop_reconnecting"));
         PopupEvents.Add(("battle", "合作对局开始", "coop_intro"));
         PopupEvents.Add(("battle", "英雄解锁", "hero_unlock"));
