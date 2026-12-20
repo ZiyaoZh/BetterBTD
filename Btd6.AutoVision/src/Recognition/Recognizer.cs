@@ -185,6 +185,8 @@ internal sealed class Recognizer
         // A global dialog can leave the background page's anchors fully visible.
         if (Recognize(frame, bitmap, globalPopups) is { } globalPopup)
             return globalPopup;
+        if (coop.ConnectionError(bitmap) is { } connectionError)
+            return connectionError;
         if (ShowsDlcOffer(bitmap))
             return new Detection(null, "可下载内容特卖", [new("关闭特卖", new(215, 161, 30, 30), null)], "dlc_offer");
         if (ReadHeroUnlock(frame, bitmap) is { } reveal)

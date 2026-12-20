@@ -48,7 +48,7 @@
 - `hostEvidence` 列出可点击的更换地图、公开和栏位管理控件 ID，空数组无法判定身份。公开后准备按钮居中，按最新的 `ready` 控件判断可用性。发车前连续确认人数和准备状态，不要用单帧推断玩家持续在线。脚本运行时只读观测。
 多人房间加载地图时仍返回 `coop_lobby`，占位画面没有可操作控件。开局合作说明返回 `battle` 和 `coop_intro`，点击 `dismiss` 后重新观测，部分模式还会显示规则提示。重连倒计时返回 `battle` 和 `coop_reconnecting`，仅有只读的 `message`，此时 `isCoop=true`，金币、回合未知，请等待新帧。重连失败后蓝色双按钮提示返回 `coop_rejoin_confirm`，可用 `confirm` 请求重新加入或用 `cancel` 打开放弃重连二次确认 `coop_abandon_confirm`。二次确认的 `confirm` 退出，`cancel` 返回。两层均需明确操作，先停止正在执行的脚本，再按新帧确认结果。多人暂停沿用 `pause`，底部为 `store`、`home`、`resume`。点击 `home` 后的 `coop_exit_confirm` 提供 `cancel`（返回暂停）和 `confirm`（离开对局）。导航不会自动确认退局。
 
-网络不可用提示 `network_error` 是独立共享弹窗，页面 ID 始终为 `null`，即使刚刚识别到背景页面也不会继承。只提供只读的 `message` 区域和可点击的 `dismiss`，关闭后应重新读帧。支持共享弹窗处理的自动任务可关闭该提示，关闭不代表网络已经恢复。
+网络不可用提示 `network_error` 是独立共享弹窗，页面 ID 始终为 `null`，即使刚刚识别到背景页面也不会继承。只提供只读的 `message` 区域和可点击的 `dismiss`，关闭后应重新读帧。支持共享弹窗处理的自动任务可关闭该提示，关闭不代表网络已经恢复。无标题的中文“无法连接。请检查网络连接。”也使用该 ID，可用 pageId 空字符串、popupId 为 network_error 和 controlId 为 dismiss 校验操作。
 
 多人对局仍使用 `battle`。点击回合下方的 `coopPanel` 后重新观测，两人、三人和四人局分别最多显示 1、2、3 个打钱按钮，识别到“请求给钱”后停止扫描队友行。打钱控件根据玩家徽章、绿色按钮和金额符号 $ 识别，不依赖余额旁的金币图标。现金面板提供 `closeCoopPanel`。打钱时用 `giveCash` 和队友的 `instanceId`（如 `P3`）指定收款人。面板跳过自己，行号不能用作玩家编号。每次金额会随余额变化，点击后应核对余额。
 

@@ -37,6 +37,7 @@ public sealed class AutoVisionFrameTests
     [Theory]
     [InlineData("coop_intro", "battle", "coop_intro", GameUiStateId.StageHint)]
     [InlineData("coop_exit_confirm", "pause", "coop_exit_confirm", GameUiStateId.ConfirmDialog)]
+    [InlineData("connection-zh", null, "network_error", GameUiStateId.NetworkUnavailableDialog)]
     [InlineData("network_error", null, "network_error", GameUiStateId.NetworkUnavailableDialog)]
     public void CoOpFlowPopupsHideBackgroundControls(string file, string? page, string popup, GameUiStateId state)
     {

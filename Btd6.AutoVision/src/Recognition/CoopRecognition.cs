@@ -105,6 +105,23 @@ internal sealed class CoopRecognition(string path)
         finally { image.UnlockBits(data); }
     }
 
+    public Detection? ConnectionError(Bitmap image)
+    {
+        var data = Lock(image);
+        try
+        {
+            var f = new Frame(data);
+            // A compact, untitled notice. Never accept a generic green OK button alone.
+            if (Pixel(f, 580, 451) is not { G: > 170, B: < 80, R: < 175 } ||
+                Pixel(f, 696, 451) is not { G: > 170, B: < 80, R: < 175 } ||
+                Distance(f, "connectionOk") > 36 || Distance(f, "connectionTextZh") > 21)
+                return null;
+            return new(null, "无法连接", [Control("弹窗正文", 490, 328, 300, 36),
+                Control("OK", 562, 434, 154, 38)], GamePopups.NetworkError.Id);
+        }
+        finally { image.UnlockBits(data); }
+    }
+
     private static BitmapData Lock(Bitmap image) => image.LockBits(new Rectangle(Point.Empty, image.Size),
         ImageLockMode.ReadOnly, PixelFormat.Format32bppRgb);
 
