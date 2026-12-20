@@ -346,9 +346,13 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
             {
                 // Co-op placement may still be synchronizing when the first click selects a nearby hero.
                 // Never toggle a normal panel just because one route is temporarily unreadable.
+                var wrongPanel = panel is { IsVisible: true } &&
+                    (panel.IsHeroPanel || panel is { TopPathLevel: null, MiddlePathLevel: null, BottomPathLevel: null });
+                // The first reselect may only dismiss the hero panel. A missing observation is not a closed panel.
+                var closedAfterReselect = reselections > 0 &&
+                    panelSnapshot is { LeftUpgradePanel.IsVisible: false, RightUpgradePanel.IsVisible: false };
                 if (ready && panelSnapshot is { IsInLevel: true, IsPlacingMonkey: false } &&
-                    panel is { IsVisible: true } && reselections < maxReselections &&
-                    (panel.IsHeroPanel || panel is { TopPathLevel: null, MiddlePathLevel: null, BottomPathLevel: null }))
+                    reselections < maxReselections && (wrongPanel || closedAfterReselect))
                 {
                     await ScriptExecutionOperations.CheckpointAsync(
                         context, "UpgradeMonkeySelectRetry",

@@ -16,7 +16,9 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
     [InlineData(true, true)]
     [InlineData(false, true)]
     [InlineData(true, false)]
-    public async Task TowerUpgradeWaitsForPlacementAndReselectsWithoutUpgradingHero(bool hero, bool recovers)
+    [InlineData(true, true, true)]
+    public async Task TowerUpgradeWaitsForPlacementAndReselectsWithoutUpgradingHero(
+        bool hero, bool recovers, bool firstClickClosesPanel = false)
     {
         var input = new RecordingScriptInputService();
         var time = DateTimeOffset.UtcNow;
@@ -35,10 +37,22 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
         var frames = new List<GameStageStateSnapshot> { new() };
         for (var i = 0; i < (recovers ? 11 : 32); i++)
             frames.Add(Panel(i, hero ? 0 : null, true));
+        if (firstClickClosesPanel)
+        {
+            for (var i = 11; i < 21; i++)
+                frames.Add(new GameStageStateSnapshot
+                {
+                    CapturedAt = time.AddMilliseconds(i * 100),
+                    IsInLevel = true,
+                    IsPlacingMonkey = false,
+                    LeftUpgradePanel = new() { IsVisible = false },
+                    RightUpgradePanel = new() { IsVisible = false }
+                });
+        }
         if (recovers)
         {
-            frames.Add(Panel(12, 0, false));
-            frames.Add(Panel(13, 1, false));
+            frames.Add(Panel(22, 0, false));
+            frames.Add(Panel(23, 1, false));
         }
         var services = new ScriptExecutionRuntimeServices
         {
@@ -64,7 +78,7 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
         {
             await handler.HandleAsync(context, CancellationToken.None);
             Assert.Single(input.PressedHotkeys);
-            Assert.Equal(2, input.Clicks.Count);
+            Assert.Equal(firstClickClosesPanel ? 3 : 2, input.Clicks.Count);
         }
         else
         {
