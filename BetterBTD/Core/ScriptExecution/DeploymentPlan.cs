@@ -140,6 +140,8 @@ internal sealed class DeploymentRun(DeploymentPlan plan, IReadOnlyDictionary<str
     public string? PlacementPhase { get; set; }
     public DeploymentPlan Plan => plan;
     public bool Cooperative => minimumGold != null;
+    // Evidence applies only while the same tower panel is reused, never to a saved binding.
+    public bool CurrentPanelUpgradeConfirmed { get; set; }
     public ScriptExecutionState State { get; private init; } = new();
 
     // The executor already replayed the prefix for manual starts. It is not live evidence.
@@ -162,6 +164,7 @@ internal sealed class DeploymentRun(DeploymentPlan plan, IReadOnlyDictionary<str
         if (_inFlight || start != _cursor || plan.PlanRevision != DeploymentPlan.Revision(flow) ||
             (Cooperative && !plan.CooperativeCompatible))
             throw new InvalidOperationException("Invalid deployment checkpoint.");
+        CurrentPanelUpgradeConfirmed = false;
         if (start == 0) State.SeedMonkeyStates(flow.Document.MonkeyObjects);
     }
 

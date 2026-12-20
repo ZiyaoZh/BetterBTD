@@ -318,6 +318,8 @@ internal static class ScriptInstructionHandlerSupport
     {
         ArgumentNullException.ThrowIfNull(context);
 
+        if (context.Options.Deployment is { Cooperative: true } run)
+            run.CurrentPanelUpgradeConfirmed = false;
         await ScriptExecutionOperations.CheckpointAsync(
             context,
             "UpgradePanelClose",
@@ -512,6 +514,8 @@ internal static class ScriptInstructionHandlerSupport
             }
 
             selectionAttempt++;
+            if (context.Options.Deployment is { Cooperative: true } run)
+                run.CurrentPanelUpgradeConfirmed = false;
 
             await ScriptExecutionOperations.CheckpointAsync(
                 context,

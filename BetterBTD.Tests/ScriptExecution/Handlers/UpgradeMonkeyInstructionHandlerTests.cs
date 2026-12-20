@@ -13,6 +13,60 @@ namespace BetterBTD.Tests.ScriptExecution.Handlers;
 public sealed class UpgradeMonkeyInstructionHandlerTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ConfirmedUpgrade_DoesNotReselectDuringFurtherPressesOnSamePanel(bool split)
+    {
+        var input = new RecordingScriptInputService();
+        var run = new DeploymentRun(new("test", "v1", [], [], []), new Dictionary<string, int>());
+        var services = new ScriptExecutionRuntimeServices
+        {
+            Capture = new NullScriptCaptureService(), Input = input,
+            GameStageState = new QueueGameStageStateService([])
+            {
+                SnapshotFactory = () => new GameStageStateSnapshot
+                {
+                    IsInLevel = true, IsPlacingMonkey = false,
+                    LeftUpgradePanel = new() { IsVisible = false },
+                    RightUpgradePanel = new()
+                    {
+                        IsVisible = input.Clicks.Count > input.PressedKeys.Count,
+                        TopPathLevel = input.PressedHotkeys.Count switch
+                        {
+                            0 => 0,
+                            >= 8 when !split => 2,
+                            _ => 1
+                        },
+                        BottomPathLevel = input.PressedHotkeys.Count >= 8 ? 1 : 0
+                    }
+                }
+            }
+        };
+        ScriptInstructionDocument Upgrade(string path, int count) => new()
+        {
+            CommandType = "UpgradeMonkey", TargetMonkeyBindingId = "tower", UpgradePath = path,
+            UpgradeCount = count, UpgradeOperationIntervalMilliseconds = 50
+        };
+        ScriptInstructionDocument[] instructions = split
+            ? [Upgrade("Top", 1), Upgrade("Bottom", 1)]
+            : [Upgrade("Top", 2)];
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var handler = new UpgradeMonkeyInstructionHandler();
+        for (var index = 0; index < instructions.Length; index++)
+        {
+            var context = TestScriptExecutionContextFactory.Create(instructions, index, services,
+                [new ScriptMonkeyObjectDocument { BindingId = "tower", ObjectId = "Tower:Druid", SelectionCode = "Druid" }],
+                deployment: run);
+            context.State.UpsertMonkeyState("tower", "Tower:Druid", "Druid", 1).LastKnownCoordinate = new WpfPoint(124, 240);
+            await handler.HandleAsync(context, timeout.Token);
+            Assert.Equal(index + 1 < instructions.Length, run.CurrentPanelUpgradeConfirmed);
+        }
+        Assert.Equal(8, input.PressedHotkeys.Count);
+        Assert.Single(input.Clicks);
+        Assert.Single(input.PressedKeys);
+    }
+
+    [Theory]
     [InlineData(true, 5, 2)]
     [InlineData(false, 6, 1)]
     public async Task UnchangedReadablePanel_ReselectsRuntimePointOnlyInCooperativeMode(

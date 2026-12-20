@@ -224,7 +224,8 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
         int? lastMiss = null;
         const int pressesBeforeReselect = 5;
         var unchangedPresses = 0;
-        var cooperative = context.Options.Deployment?.Cooperative == true;
+        var deployment = context.Options.Deployment;
+        var cooperative = deployment?.Cooperative == true;
         var started = System.Diagnostics.Stopwatch.StartNew();
         while (currentLevel < targetLevel)
         {
@@ -283,10 +284,18 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
 
             var (nextLevel, nextGold, reselected) = await ReadUpgradeLevelAsync(
                 context, instruction, panelSnapshot, targetCoordinate, upgradePath, cancellationToken).ConfigureAwait(false);
-            if (lostPanel || reselected || nextLevel != currentLevel)
-                unchangedPresses = 0;
-            else if (cooperative && observationDelay == 0)
-                unchangedPresses++;
+            if (deployment is { Cooperative: true })
+            {
+                // A successful hotkey verifies this selection. Later presses may simply
+                // be waiting for more cash, even across adjacent upgrade instructions.
+                if (!lostPanel && !reselected && observationDelay == 0 && nextLevel > currentLevel)
+                    deployment.CurrentPanelUpgradeConfirmed = true;
+
+                if (deployment.CurrentPanelUpgradeConfirmed || lostPanel || reselected || nextLevel != currentLevel)
+                    unchangedPresses = 0;
+                else if (observationDelay == 0)
+                    unchangedPresses++;
+            }
 
             if (cooperative && unchangedPresses >= pressesBeforeReselect &&
                 panelSnapshot is { IsInLevel: true, IsPlacingMonkey: false } &&
@@ -400,6 +409,8 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                         $"No tower paths detected. Selecting {ScriptInstructionHandlerSupport.FormatPoint(targetCoordinate)} again.",
                         cancellationToken).ConfigureAwait(false);
                     ScriptExecutionOperations.ClickMouseAtScriptCoordinate(context, targetCoordinate, cancellationToken, clickCount: 1);
+                    if (context.Options.Deployment is { Cooperative: true } run)
+                        run.CurrentPanelUpgradeConfirmed = false;
                     previousSelection = panelSnapshot.CapturedAt;
                     reselections++;
                     attempt = 0;
