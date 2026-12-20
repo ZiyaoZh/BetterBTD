@@ -1407,7 +1407,8 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
             (viewModel, startStepIndex) => StartScriptExecutionAsync(viewModel, scriptDocumentSnapshot, sourceFilePath, startStepIndex),
             StopScriptExecution,
             _configurationService.GetScriptExecutionWindowSettings(),
-            _configurationService.SaveScriptExecutionWindowSettings);
+            _configurationService.SaveScriptExecutionWindowSettings,
+            _configurationService);
         var runtimeWindow = new ScriptExecutionWindow(runtimeWindowViewModel);
         runtimeWindow.Closed += OnScriptExecutionWindowClosed;
 

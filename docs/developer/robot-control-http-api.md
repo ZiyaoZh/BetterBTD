@@ -100,7 +100,7 @@ GET /api/robot-task/scripts?taskKey=loopstage&map=MonkeyMeadow&difficulty=Easy&m
 | `GET scripts/{scriptId}/deployment-plan` | 只读托管脚本。无需战场或游戏输入，未知 ID 返回 404 |
 | `POST scripts/{scriptId}/deployment-preview` | 无请求体，开启或替换本机攻略遮罩。返回 `enabled` 和 `planRevision`。有运行任务时返回 409。只在识别到无弹窗的战场后绘制 |
 | `DELETE deployment-preview` | 关闭预览，不取消脚本，也不清空其他遮罩 |
-| `POST actions/run_script/start` | 传 `parameters.scriptId`。默认 `executionMode=normal`、`overlay=false`。两种模式都可加 `overlay: true`，执行结束自动清理。启动脚本会替换已有预览 |
+| `POST actions/run_script/start` | 传 `parameters.scriptId`。默认 `executionMode=normal`。两种模式省略 `overlay` 都跟随本机 `ScriptOverlayEnabled`（初始关闭）。显式布尔值只覆盖当次运行，执行结束自动清理。启动脚本会替换已有预览 |
 | `GET operations/{operationId}` | 轮询运行中和终态的 `data.deployment`。刚受理或尚未进入执行器时可能没有该字段 |
 
 计划的 `scriptId`、`planRevision`（规范化文档摘要）和运行响应外层的 `operationId` 分别标识脚本、内容和本次运行。普通模式也可提供版本锁。预检和执行前都会拒绝不匹配的版本。协作模式必须提供版本和 `minimumGold` 对象，键为每只普通塔的 bindingId，值为本局放置时至少需要的正整数金币。按实际难度、费用和折扣配置，免费塔可保守填 1。BetterBTD 没有本局精确价格表，低估门槛会削弱保护，高估会延迟放置。英雄走原有必放流程。未知模式、错误类型、缺少普通塔的门槛或阻断警告会拒绝协作。
@@ -128,7 +128,7 @@ $state = Invoke-RestMethod "$base/operations/$($op.operationId)" -Headers $heade
 $state.data.deployment
 ```
 
-计划的 `referenceWidth=1920`、`referenceHeight=1080`，坐标与上文 screenshot 的 `gameArea` 映射一致。与游戏源一起裁剪、缩放。截图和识别帧不合成教程。图标可按 `iconKey` 查找授权素材，本机使用[Fluent Emoji 立体图标](https://github.com/microsoft/fluentui-emoji)表示各塔与英雄，未知类型使用猴脸。图标离线加载，随包附带 [MIT 许可](../../BetterBTD/Assets/Images/Deployment/LICENSE.txt)。
+计划的 `referenceWidth=1920`、`referenceHeight=1080`，坐标与上文 screenshot 的 `gameArea` 映射一致。与游戏源一起裁剪、缩放。截图和识别帧不合成教程。本机按 `iconKey` 加载离线 BTD6 图标，未知类型使用通用猴子图标。见[素材来源与权属](../../BetterBTD/Assets/Images/Deployment/NOTICE.txt)。
 
 - `towers[]` 按放置顺序给出 `bindingId, order, iconKey, placeIndex, x, y, sellIndex, finalLevels`。编号从 1 开始，步骤从 0 开始。没有出售时 sellIndex 为空。英雄和无法确定的路线不显示最终等级。
 - `steps[]` 保留步骤索引 `index`、`command`、绑定和放置或改坐标的 x/y。升级含 `path, before, after`，等级对象为 `{top,middle,bottom}`。独立等待含 `waitMode, waitTarget`（毫秒、金币或回合，颜色等待目标为空）。全局技能含 `ability`。未关联的步骤 bindingId 为空。`warnings[]` 给出 `index, code, blocking`。未知指令、无效引用、自由点击等需要人工处理。独立等待、全局技能、依赖出售收入等提示需结合实际策略审查。

@@ -45,4 +45,4 @@ Paths are relative to the repository root. Open the linked file and verify curre
 
 | File | Description |
 | --- | --- |
-| [LICENSE.txt](../../../../../BetterBTD/Assets/Images/Deployment/LICENSE.txt) | Application source code |
+| [NOTICE.txt](../../../../../BetterBTD/Assets/Images/Deployment/NOTICE.txt) | Application source code |

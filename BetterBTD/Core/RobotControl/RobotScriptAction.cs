@@ -69,6 +69,14 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
         IsSafeId(id) && library.TryGetManagedScriptFilePath(id, out var path)
             ? DeploymentPlan.Build(ScriptTaskFlowService.Instance.BuildPreview(ScriptDocumentService.Instance.Load(path))) : null;
 
+    internal static bool? OverlayOverride(RobotActionRequest request) =>
+        request.Parameters.GetValueOrDefault("overlay") switch
+        {
+            bool enabled => enabled,
+            JsonElement { ValueKind: JsonValueKind.True or JsonValueKind.False } json => json.GetBoolean(),
+            _ => null
+        };
+
     internal static DeploymentRun? Prepare(DeploymentPlan plan, RobotActionRequest request)
     {
         var parameters = request.Parameters;
@@ -245,12 +253,9 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
         }
 
         DeploymentOverlay.ClearPreview();
-        using var overlay = request.Parameters.GetValueOrDefault("overlay") is true or JsonElement { ValueKind: JsonValueKind.True }
-            ? DeploymentOverlay.Open(run.Plan, preview: false) : null;
         void ReportProgress(object? sender, ScriptExecutionProgressSnapshot state)
         {
             var snapshot = run.Snapshot();
-            overlay?.Update(snapshot, state.RunState != ScriptExecutionRunState.Running);
             progress.Report(new RobotActionProgress
             {
                 OperationId = context.OperationId,
@@ -283,7 +288,7 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
         executor.ProgressChanged += ReportProgress;
         try
         {
-            var options = new ScriptExecutionOptions { Deployment = run, RuntimeServices = runtimeServices };
+            var options = new ScriptExecutionOptions { Deployment = run, Overlay = OverlayOverride(request), RuntimeServices = runtimeServices };
             var result = await executor.ExecuteAsync(flow, options, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             context.ObservedSnapshot = await context.GameUiState.CaptureSnapshotAsync(cancellationToken).ConfigureAwait(false);

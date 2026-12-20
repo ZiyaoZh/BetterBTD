@@ -11,6 +11,35 @@ namespace BetterBTD.Tests.ViewModels;
 public sealed class SettingsPageViewModelRuntimeLogsTests
 {
     [Fact]
+    public void ScriptGuideIsSharedAndSurvivesUnrelatedSettingsChanges()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(root.FullName, "appsettings.json");
+            File.WriteAllText(path, "{}");
+            var service = new ConfigurationService(path);
+            using var settings = new SettingsPageViewModel(service, LocalizationService.Instance,
+                ThemeService.Instance, ApplicationUpdateService.Instance,
+                new RuntimeLogManagementService(root.FullName, _ => { }), _ => AppDialogResult.Close);
+            var window = new ScriptExecutionWindowViewModel(LocalizationService.Instance, "test", "test", [],
+                static (_, _) => Task.CompletedTask, static () => { }, configurationService: service);
+            Assert.False(window.ScriptOptions.ScriptOverlayEnabled);
+            Assert.PropertyChanged(settings.ScriptOptions, nameof(ConfigurationService.ScriptOverlayEnabled),
+                () => window.ScriptOptions.ScriptOverlayEnabled = true);
+            settings.RuntimeLoggingEnabled = false;
+            Assert.True(new ConfigurationService(path).ScriptOverlayEnabled);
+            settings.ScriptOptions.ScriptOverlayEnabled = false;
+            Assert.False(window.ScriptOptions.ScriptOverlayEnabled);
+            Assert.False(new ConfigurationService(path).ScriptOverlayEnabled);
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
+    [Fact]
     public void RuntimeLogs_ToggleExpandClearAndOpenActionsWork()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), "BetterBTD.Tests", Guid.NewGuid().ToString("N"));

@@ -1,0 +1,6 @@
+Bloons TD 6 artwork belongs to Ninja Kiwi. BetterBTD is an unofficial fan project.
+Source: BTD6 API Explorer by HalfHydra
+https://btd6apiexplorer.github.io/
+https://github.com/BTD6APIExplorer/BTD6APIExplorer.github.io/tree/4ef61804b85e177076488803fca3e4b4d79bdd3f/Assets
+Unmodified WebP files from TowerIcon (000), HeroIconCircle and UI.
+The BetterBTD source code license does not grant rights to this artwork.

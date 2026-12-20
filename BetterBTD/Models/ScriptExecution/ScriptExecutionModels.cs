@@ -57,6 +57,8 @@ public sealed class ScriptExecutionWindowSettings
 
 public sealed class ScriptExecutionOptions
 {
+    public bool? Overlay { get; init; }
+
     internal BetterBTD.Core.ScriptExecution.DeploymentRun? Deployment { get; init; }
 
     public int StartStepIndex { get; init; }
@@ -226,6 +228,8 @@ public sealed class ScriptExecutionState
 
 public sealed class ScriptInstructionExecutionContext
 {
+    internal BetterBTD.Core.ScriptExecution.DeploymentRun? Deployment { get; init; }
+
     public required ScriptTaskFlow TaskFlow { get; init; }
 
     public required ScriptTaskFlowStep Step { get; init; }

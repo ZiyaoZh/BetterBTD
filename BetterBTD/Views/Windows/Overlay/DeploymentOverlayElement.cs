@@ -22,7 +22,7 @@ internal sealed record DeploymentMarker(DeploymentTower Tower, DeploymentObject?
             var upcoming = snapshot?.Next?.BindingId == tower.BindingId;
             if (obj?.Status == "Sold" || (tower.SellIndex is int end && snapshot != null && (snapshot.Current?.Index ?? int.MaxValue) > end)) continue;
             if (!occupied.Add((tower.X, tower.Y)) && active == null) continue;
-            if (obj?.Status == "Placed" && active == null && !upcoming) continue;
+            if (obj?.Status is ("Placed" or "Assumed") && active == null && !upcoming) continue;
             yield return new(tower, obj, active, upcoming);
         }
     }
@@ -31,76 +31,48 @@ internal sealed record DeploymentMarker(DeploymentTower Tower, DeploymentObject?
 internal sealed class DeploymentOverlayElement(Guid id, DeploymentMarker[] markers, int width, int height)
     : MaskOverlayElement(id)
 {
-    // Microsoft Fluent Emoji, MIT. Keep the stable public icon keys independent of filenames.
-    private static readonly Dictionary<string, string> Artwork = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["Tower:DartMonkey"] = "bullseye_3d",
-        ["Tower:BoomerangMonkey"] = "boomerang_3d",
-        ["Tower:BombShooter"] = "bomb_3d",
-        ["Tower:TackShooter"] = "pushpin_3d",
-        ["Tower:IceMonkey"] = "ice_3d",
-        ["Tower:GlueGunner"] = "honey_pot_3d",
-        ["Tower:Desperado"] = "cowboy_hat_face_3d",
-        ["Tower:SniperMonkey"] = "telescope_3d",
-        ["Tower:MonkeySub"] = "diving_mask_3d",
-        ["Tower:MonkeyBuccaneer"] = "pirate_flag_3d",
-        ["Tower:MonkeyAce"] = "airplane_3d",
-        ["Tower:HeliPilot"] = "helicopter_3d",
-        ["Tower:MortarMonkey"] = "rocket_3d",
-        ["Tower:DartlingGunner"] = "water_pistol_3d",
-        ["Tower:WizardMonkey"] = "magic_wand_3d",
-        ["Tower:SuperMonkey"] = "high_voltage_3d",
-        ["Tower:NinjaMonkey"] = "ninja_3d_default",
-        ["Tower:Alchemist"] = "test_tube_3d",
-        ["Tower:Druid"] = "herb_3d",
-        ["Tower:MerMonkey"] = "trident_emblem_3d",
-        ["Tower:Skywarden"] = "eagle_3d",
-        ["Tower:BananaFarm"] = "banana_3d",
-        ["Tower:SpikeFactory"] = "factory_3d",
-        ["Tower:MonkeyVillage"] = "hut_3d",
-        ["Tower:EngineerMonkey"] = "hammer_and_wrench_3d",
-        ["Tower:BeastHandler"] = "paw_prints_3d",
-        ["Tower:Bloonscrapper"] = "magnet_3d",
-        ["Hero:Quincy"] = "bow_and_arrow_3d",
-        ["Hero:Gwendolin"] = "fire_3d",
-        ["Hero:StrikerJones"] = "military_helmet_3d",
-        ["Hero:ObynGreenfoot"] = "evergreen_tree_3d",
-        ["Hero:Rosalia"] = "gear_3d",
-        ["Hero:CaptainChurchill"] = "shield_3d",
-        ["Hero:Benjamin"] = "laptop_3d",
-        ["Hero:PatFusty"] = "gorilla_3d",
-        ["Hero:Ezili"] = "crystal_ball_3d",
-        ["Hero:Adora"] = "sun_3d",
-        ["Hero:Etienne"] = "flying_saucer_3d",
-        ["Hero:Sauda"] = "crossed_swords_3d",
-        ["Hero:AdmiralBrickell"] = "anchor_3d",
-        ["Hero:Psi"] = "brain_3d",
-        ["Hero:Geraldo"] = "backpack_3d",
-        ["Hero:Corvus"] = "bat_3d",
-        ["Hero:Silas"] = "snowflake_3d",
-        ["Hero:Dan"] = "boxing_glove_3d",
-    };
+    private static readonly Dictionary<string, string> Artwork = typeof(DeploymentOverlayElement).Assembly
+        .GetManifestResourceNames()
+        .Where(name => name.StartsWith("Deployment.", StringComparison.Ordinal) && name.EndsWith(".webp", StringComparison.Ordinal))
+        .ToDictionary(name => name["Deployment.".Length..^5], StringComparer.OrdinalIgnoreCase);
 
     private static readonly ConcurrentDictionary<string, BitmapSource> Images = new();
     private static readonly Typeface Numbers = new(new FontFamily("Segoe UI"), FontStyles.Normal,
         FontWeights.Bold, FontStretches.Normal);
 
-    internal static BitmapSource TowerImage(string iconKey) =>
-        Image(Artwork.GetValueOrDefault(iconKey, "monkey_face_3d"));
-
-    private static BitmapSource Image(string name) => Images.GetOrAdd(name, static key =>
+    internal static BitmapSource TowerImage(string iconKey)
     {
-        using var stream = typeof(DeploymentOverlayElement).Assembly.GetManifestResourceStream($"Deployment.{key}.png")
-            ?? throw new InvalidDataException($"Missing deployment image: {key}");
-        var bitmap = new BitmapImage();
-        bitmap.BeginInit();
-        bitmap.CacheOption = BitmapCacheOption.OnLoad;
-        bitmap.StreamSource = stream;
-        bitmap.DecodePixelWidth = 96;
-        bitmap.EndInit();
+        var name = iconKey.Replace("Tower:", "000-", StringComparison.OrdinalIgnoreCase)
+            .Replace("Hero:", "HeroIcon", StringComparison.OrdinalIgnoreCase);
+        if (name.Equals("000-WizardMonkey", StringComparison.OrdinalIgnoreCase)) name = "000-Wizard";
+        if (name.Equals("HeroIconDan", StringComparison.OrdinalIgnoreCase)) name = "HeroIconDanDMonke";
+        return Image(Artwork.ContainsKey(name) ? name : "PatchNotesMonkeyIcon");
+    }
+
+    private static BitmapSource Image(string name) => Images.GetOrAdd(Artwork[name], static resource =>
+    {
+        using var stream = typeof(DeploymentOverlayElement).Assembly.GetManifestResourceStream(resource)
+            ?? throw new InvalidDataException($"Missing deployment image: {resource}");
+        using var bytes = new MemoryStream();
+        stream.CopyTo(bytes);
+        using var source = OpenCvSharp.Cv2.ImDecode(bytes.ToArray(), OpenCvSharp.ImreadModes.Unchanged);
+        using var thumbnail = new OpenCvSharp.Mat();
+        var scale = 128d / Math.Max(source.Width, source.Height);
+        OpenCvSharp.Cv2.Resize(source, thumbnail, default, scale, scale, OpenCvSharp.InterpolationFlags.Area);
+        var stride = (int)thumbnail.Step();
+        var bitmap = BitmapSource.Create(thumbnail.Width, thumbnail.Height, 96, 96, PixelFormats.Bgra32,
+            null, thumbnail.Data, stride * thumbnail.Height, stride);
         bitmap.Freeze();
         return bitmap;
     });
+
+    private static void DrawIcon(DrawingContext dc, BitmapSource icon, Point center, double size)
+    {
+        var scale = size / Math.Max(icon.PixelWidth, icon.PixelHeight);
+        var width = icon.PixelWidth * scale;
+        var height = icon.PixelHeight * scale;
+        dc.DrawImage(icon, new Rect(center.X - width / 2, center.Y - height / 2, width, height));
+    }
 
     internal static Point BadgePosition(Point target, IReadOnlyList<Point> targets, List<Rect> occupied)
     {
@@ -152,7 +124,7 @@ internal sealed class DeploymentOverlayElement(Guid id, DeploymentMarker[] marke
             dc.DrawLine(new Pen(accent, 2), center, badge);
             dc.DrawEllipse(face, new Pen(ink, 5), badge, 28, 28);
             dc.DrawEllipse(null, pen, badge, 27, 27);
-            dc.DrawImage(TowerImage(tower.IconKey), new Rect(badge.X - 22, badge.Y - 23, 44, 44));
+            DrawIcon(dc, TowerImage(tower.IconKey), badge + new Vector(0, -4), 49);
 
             var order = badge + new Vector(-23, -22);
             dc.DrawEllipse(accent, new Pen(ink, 2), order, 14, 14);
@@ -162,8 +134,7 @@ internal sealed class DeploymentOverlayElement(Guid id, DeploymentMarker[] marke
             if (yielded || active?.Command == "SellMonkey")
             {
                 dc.DrawEllipse(accent, new Pen(ink, 2), status, 15, 15);
-                dc.DrawImage(Image(yielded ? "busts_in_silhouette_3d" : "money_bag_3d"),
-                    new Rect(status.X - 13, status.Y - 13, 26, 26));
+                DrawIcon(dc, Image(yielded ? "Coop2PlayerIcon" : "CoinIcon"), status, 26);
             }
             else if (active?.Command is "PlaceMonkey" or "UpgradeMonkey" || active == null && upcoming)
             {
@@ -174,7 +145,7 @@ internal sealed class DeploymentOverlayElement(Guid id, DeploymentMarker[] marke
             if (tower.FinalLevels is { } route)
             {
                 var levels = route.ToDisplayString();
-                if (!yielded && obj?.Status == "Placed")
+                if (!yielded && obj?.Status is ("Placed" or "Assumed"))
                 {
                     var actual = obj.ObservedLevels ?? obj.ExpectedLevels;
                     var prefix = obj.ObservedLevels == null ? "≈" : "✓";

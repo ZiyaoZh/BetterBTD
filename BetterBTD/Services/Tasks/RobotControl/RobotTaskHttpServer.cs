@@ -409,7 +409,7 @@ public sealed class RobotTaskHttpServer
             var plan = RobotScriptAction.Plan(_library ?? ManagedScriptLibraryService.Instance,
                 Uri.UnescapeDataString(pathSegments[3]));
             var enabled = plan != null && _coordinator.GetStatusSnapshot().CurrentOperation == null &&
-                DeploymentOverlay.Open(plan, preview: true) != null;
+                DeploymentOverlay.OpenPreview(plan) != null;
             await WriteJsonAsync(context, plan == null ? HttpStatusCode.NotFound :
                 enabled ? HttpStatusCode.OK : HttpStatusCode.Conflict,
                 new { enabled, plan?.PlanRevision }, cancellationToken).ConfigureAwait(false);

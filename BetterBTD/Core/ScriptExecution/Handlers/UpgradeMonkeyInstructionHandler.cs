@@ -344,7 +344,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                 ScriptInstructionHandlerSupport.GetUpgradeLevel(panelSnapshot, panelSide.Value, upgradePath) is int level)
             {
                 if (panel is { TopPathLevel: int top, MiddlePathLevel: int middle, BottomPathLevel: int bottom })
-                    context.Options.Deployment?.Observe(context.Step.Instruction.TargetMonkeyBindingId, new(top, middle, bottom));
+                    context.Deployment?.Observe(context.Step.Instruction.TargetMonkeyBindingId, new(top, middle, bottom));
                 return (level, panelSnapshot.IsInLevel == true ? panelSnapshot.Gold : null, reselections > 0);
             }
 

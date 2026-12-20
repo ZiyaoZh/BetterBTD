@@ -1,4 +1,5 @@
 using System.Windows;
+using BetterBTD.Models.ScriptExecution;
 using System.Windows.Threading;
 using BetterBTD.Core.ScriptExecution;
 using BetterBTD.Services.Tasks.CaptureAnalysis;
@@ -13,41 +14,40 @@ internal sealed class DeploymentOverlay : IDisposable
     private readonly Guid _id = Guid.NewGuid();
     private readonly DeploymentPlan _plan;
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(200) };
-    private volatile DeploymentSnapshot? _snapshot;
-    private volatile bool _paused;
+    private readonly DeploymentRun? _run;
+    private readonly ScriptExecutionSession? _execution;
     private bool _reading;
     private bool _entered;
     private long? _session;
-    private readonly bool _preview;
 
-    private DeploymentOverlay(DeploymentPlan plan, bool preview)
+    private DeploymentOverlay(DeploymentPlan plan, DeploymentRun? run, ScriptExecutionSession? execution)
     {
         _plan = plan;
-        _preview = preview;
+        _run = run;
+        _execution = execution;
         _timer.Tick += Refresh;
         _timer.Start();
     }
 
-    public static DeploymentOverlay? Open(DeploymentPlan plan, bool preview)
+    public static DeploymentOverlay? OpenPreview(DeploymentPlan plan) => Open(plan, null, null);
+
+    public static DeploymentOverlay? Follow(DeploymentRun run, ScriptExecutionSession execution) =>
+        Open(run.Plan, run, execution);
+
+    private static DeploymentOverlay? Open(DeploymentPlan plan, DeploymentRun? run, ScriptExecutionSession? execution)
     {
         return Application.Current?.Dispatcher.Invoke(() =>
         {
-            if (preview && _current is { _preview: false }) return null;
+            if (run == null && _current?._run != null) return null;
             _current?.Dispose();
-            return _current = new DeploymentOverlay(plan, preview);
+            return _current = new DeploymentOverlay(plan, run, execution);
         });
     }
 
     public static void ClearPreview() => Application.Current?.Dispatcher.Invoke(() =>
     {
-        if (_current is { _preview: true }) _current.Dispose();
+        if (_current is { _run: null }) _current.Dispose();
     });
-
-    public void Update(DeploymentSnapshot snapshot, bool paused)
-    {
-        _snapshot = snapshot;
-        _paused = paused;
-    }
 
     private async void Refresh(object? sender, EventArgs args)
     {
@@ -70,7 +70,8 @@ internal sealed class DeploymentOverlay : IDisposable
                 Dispose();
                 return;
             }
-            if (_paused || vision is not { Status: "recognized", PageId: "battle", PopupId: null } ||
+            if (_execution is { RunState: not ScriptExecutionRunState.Running } ||
+                 vision is not { Status: "recognized", PageId: "battle", PopupId: null } ||
                 info.ValidUntil <= DateTimeOffset.UtcNow || !mask.TryShowTargetOverlay(out Models.GameWindowInfo window) ||
                 !GameCaptureService.Instance.TryGetCurrentWindowInfo(out var captured) || captured.Handle != window.Handle)
             {
@@ -78,7 +79,7 @@ internal sealed class DeploymentOverlay : IDisposable
                 return;
             }
             _entered = true;
-            mask.ShowElement(new DeploymentOverlayElement(_id, DeploymentMarker.Build(_plan, _snapshot).ToArray(),
+            mask.ShowElement(new DeploymentOverlayElement(_id, DeploymentMarker.Build(_plan, _run?.Snapshot()).ToArray(),
                 window.ClientWidth, window.ClientHeight));
         }
         finally

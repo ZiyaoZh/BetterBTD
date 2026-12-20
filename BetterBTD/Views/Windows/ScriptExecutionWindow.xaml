@@ -96,6 +96,13 @@
                               AutomationProperties.Name="{Binding HumanizationProfileLabel}"
                               SelectedItem="{Binding SelectedHumanizationProfile, Mode=TwoWay}" />
                 </DockPanel>
+                <DockPanel Margin="0,6,0,0" ToolTip="{Binding ScriptOverlaySubtitle}">
+                    <ui:ToggleSwitch DockPanel.Dock="Right"
+                                     AutomationProperties.Name="{Binding ScriptOverlayTitle}"
+                                     IsEnabled="{Binding CanChangeOverlay}"
+                                     IsChecked="{Binding ScriptOptions.ScriptOverlayEnabled, Mode=TwoWay}" />
+                    <TextBlock Text="{Binding ScriptOverlayTitle}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                </DockPanel>
             </StackPanel>
 
             <ContentPresenter Grid.Row="2" Content="{Binding}" ContentTemplate="{StaticResource RuntimeHudTemplate}" />

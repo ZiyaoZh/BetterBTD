@@ -7,6 +7,7 @@ using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.ScriptEditor;
 using BetterBTD.Models.ScriptExecution;
 using BetterBTD.Services;
+using BetterBTD.Services.ChildSession;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -77,13 +78,15 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
         Func<ScriptExecutionWindowViewModel, int, Task> startExecutionAsync,
         Action requestStop,
         ScriptExecutionWindowSettings? initialSettings = null,
-        Action<ScriptExecutionWindowSettings>? persistSettings = null)
+        Action<ScriptExecutionWindowSettings>? persistSettings = null,
+        ConfigurationService? configurationService = null)
     {
         _localizationService = localizationService ?? throw new ArgumentNullException(nameof(localizationService));
         _dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
         _startExecutionAsync = startExecutionAsync ?? throw new ArgumentNullException(nameof(startExecutionAsync));
         _requestStop = requestStop ?? throw new ArgumentNullException(nameof(requestStop));
         _persistSettings = persistSettings;
+        ScriptOptions = configurationService ?? ConfigurationService.Instance;
         _hudFields = RuntimeHudField.FromSnapshot(_localizationService, null, out _);
 
         _scriptDisplayName = string.IsNullOrWhiteSpace(scriptDisplayName)
@@ -200,6 +203,7 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
                 return;
             }
 
+            OnPropertyChanged(nameof(CanChangeOverlay));
             StartCommand.NotifyCanExecuteChanged();
             StopCommand.NotifyCanExecuteChanged();
         }
@@ -281,6 +285,10 @@ public sealed class ScriptExecutionWindowViewModel : ObservableObject
 
     public string IntervalStrategyLabel => _localizationService.T("Editor.Runtime.IntervalStrategy");
 
+    public ConfigurationService ScriptOptions { get; }
+    public string ScriptOverlayTitle => _localizationService.T("Settings.ScriptOverlay.Title");
+    public string ScriptOverlaySubtitle => _localizationService.T("Settings.ScriptOverlay.Subtitle");
+    public bool CanChangeOverlay => !IsRunning && ChildSessionRuntimeState.CanPersistSharedData;
     public string HumanizationProfileLabel => _localizationService.T("Editor.Runtime.HumanizationProfile");
 
     public IReadOnlyList<RuntimeHudField> HudFields => _hudFields;

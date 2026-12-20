@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using CommunityToolkit.Mvvm.ComponentModel;
 using System.IO;
 using System.Text.Json;
 using BetterBTD.Core.ScriptExecution.Humanization;
@@ -9,7 +10,7 @@ using BetterBTD.Services.ChildSession;
 
 namespace BetterBTD.Services.Settings;
 
-public sealed class ConfigurationService
+public sealed class ConfigurationService : ObservableObject
 {
     private static readonly Lazy<ConfigurationService> InstanceHolder = new(() => new ConfigurationService());
 
@@ -40,6 +41,18 @@ public sealed class ConfigurationService
     public static ConfigurationService Instance => InstanceHolder.Value;
 
     public AppConfiguration Current { get; }
+
+    public bool ScriptOverlayEnabled
+    {
+        get => Current.ScriptOverlayEnabled;
+        set
+        {
+            if (!ChildSessionRuntimeState.CanPersistSharedData || value == Current.ScriptOverlayEnabled) return;
+            Current.ScriptOverlayEnabled = value;
+            Save(Current);
+            OnPropertyChanged();
+        }
+    }
 
     public ScriptExperienceMode ExperienceMode => ParseExperienceMode(Current.ScriptExperienceModeName);
 
@@ -76,6 +89,11 @@ public sealed class ConfigurationService
             configuration.ScriptExecutionCommonOperationIntervalMs);
         Current.ScriptExecutionHumanizationProfileName = NormalizeScriptExecutionHumanizationProfileName(
             configuration.ScriptExecutionHumanizationProfileName);
+        if (Current.ScriptOverlayEnabled != configuration.ScriptOverlayEnabled)
+        {
+            Current.ScriptOverlayEnabled = configuration.ScriptOverlayEnabled;
+            OnPropertyChanged(nameof(ScriptOverlayEnabled));
+        }
         Current.ScriptExperienceModeName = ParseExperienceMode(configuration.ScriptExperienceModeName).ToString();
         Current.AutoTaskMaxConsecutiveNavigationFailures = NormalizeAutoTaskNavigationFailureLimit(
             configuration.AutoTaskMaxConsecutiveNavigationFailures);

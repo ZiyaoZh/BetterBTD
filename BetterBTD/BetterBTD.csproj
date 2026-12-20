@@ -59,8 +59,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Assets\Images\Deployment\*.png" LogicalName="Deployment.%(Filename)%(Extension)" />
-    <Content Include="Assets\Images\Deployment\LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Assets\Images\Deployment\*.webp" LogicalName="Deployment.%(Filename)%(Extension)" />
+    <Content Include="Assets\Images\Deployment\NOTICE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Resource Include="Assets\Images\Start\EziliSmudgeCatBanner.jpg" />
     <Content Include="Assets\AppIcon.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

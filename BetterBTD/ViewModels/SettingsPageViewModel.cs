@@ -396,6 +396,9 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
     public string KeyboardMouseSimulationTitle => _localizationService.T("Settings.InputSimulation.Title");
     public string KeyboardMouseSimulationSubtitle => _localizationService.T("Settings.InputSimulation.Subtitle");
 
+    public ConfigurationService ScriptOptions => _configurationService;
+    public string ScriptOverlayTitle => _localizationService.T("Settings.ScriptOverlay.Title");
+    public string ScriptOverlaySubtitle => _localizationService.T("Settings.ScriptOverlay.Subtitle");
     public string ScriptExperienceTitle => _localizationService.T("Settings.Experience.Title");
     public string ScriptExperienceSubtitle => _localizationService.T("Settings.Experience.Subtitle");
     public ObservableCollection<ScriptExperienceOption> ScriptExperienceOptions { get; } = [];
@@ -531,6 +534,7 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
             GameStopHotkey = GameStopHotkey,
             ScriptExecutionIntervalStrategyName = current.ScriptExecutionIntervalStrategyName,
             ScriptExecutionCommonOperationIntervalMs = current.ScriptExecutionCommonOperationIntervalMs,
+            ScriptOverlayEnabled = current.ScriptOverlayEnabled,
             ScriptExperienceModeName = (SelectedScriptExperienceOption?.Mode ?? _configurationService.ExperienceMode).ToString(),
             ScriptExecutionHumanizationProfileName =
                 (SelectedScriptHumanizationOption?.Profile ?? ScriptHumanizationPolicy.ParseProfile(current.ScriptExecutionHumanizationProfileName)).ToString(),
@@ -664,6 +668,8 @@ public sealed class SettingsPageViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ThemeSubtitle));
         OnPropertyChanged(nameof(KeyboardMouseSimulationTitle));
         OnPropertyChanged(nameof(KeyboardMouseSimulationSubtitle));
+        OnPropertyChanged(nameof(ScriptOverlayTitle));
+        OnPropertyChanged(nameof(ScriptOverlaySubtitle));
         OnPropertyChanged(nameof(ScriptExperienceTitle));
         OnPropertyChanged(nameof(ScriptExperienceSubtitle));
         OnPropertyChanged(nameof(ScriptHumanizationTitle));

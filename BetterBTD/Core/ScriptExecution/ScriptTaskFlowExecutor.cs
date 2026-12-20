@@ -7,6 +7,7 @@ using BetterBTD.Core.GameControl;
 using BetterBTD.Services.ChildSession;
 using BetterBTD.Services.Diagnostics;
 using BetterBTD.Services.Settings;
+using BetterBTD.Services.Start.Capture;
 using System.Diagnostics;
 using System.Linq;
 
@@ -200,6 +201,12 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
                     .ConfigureAwait(false);
             }
 
+            var drawOverlay = options.Overlay ?? ConfigurationService.Instance.ScriptOverlayEnabled;
+            if (drawOverlay)
+                deployment ??= DeploymentRun.ForOverlay(taskFlow, state, normalizedStartStepIndex);
+            using var overlay = drawOverlay && deployment != null
+                ? DeploymentOverlay.Follow(deployment, executionSession) : null;
+
             foreach (var step in taskFlow.Steps
                          .Skip(normalizedStartStepIndex)
                          .TakeWhile(step => step.Index < normalizedEndStepIndexExclusive))
@@ -217,6 +224,7 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
                     Step = step,
                     State = state,
                     Options = options,
+                    Deployment = deployment,
                     RuntimeServices = runtimeServices,
                     ExecutionSession = executionSession,
                     Experience = experience,

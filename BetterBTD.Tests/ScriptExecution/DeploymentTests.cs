@@ -68,6 +68,41 @@ public sealed class DeploymentTests
         ]
     });
 
+    [Fact]
+    public void ManualOverlayUsesReplayedStateWithoutClaimingMeasurements()
+    {
+        var flow = Flow();
+        var state = new ScriptExecutionState();
+        state.SeedMonkeyStates(flow.Document.MonkeyObjects);
+        ScriptExecutionRuntimeContextBuilder.Build(flow, state, 9);
+        var run = DeploymentRun.ForOverlay(flow, state, 9);
+        Assert.Same(state, run.State);
+        var snap = run.Snapshot();
+        Assert.Equal("A", snap.Current?.BindingId);
+        Assert.Equal("C", snap.Next?.BindingId);
+        var b = Assert.Single(snap.Objects, o => o.BindingId == "B");
+        Assert.Equal(910d, b.X);
+        Assert.Null(b.ObservedLevels);
+        Assert.DoesNotContain(DeploymentMarker.Build(run.Plan, snap), m => m.Tower.BindingId == "B");
+        Assert.False(run.Begin());
+        run.Complete(flow.Steps[9], false);
+        Assert.Equal("C", Assert.Single(DeploymentMarker.Build(run.Plan, run.Snapshot())).Tower.BindingId);
+    }
+
+    [Fact]
+    public void OverlayOverridePreservesAbsentAndExplicitFalse()
+    {
+        var args = new Dictionary<string, object?>();
+        var request = new RobotActionRequest { Parameters = args };
+        Assert.Null(RobotScriptAction.OverlayOverride(request));
+        args["overlay"] = JsonSerializer.SerializeToElement(false);
+        Assert.False(RobotScriptAction.OverlayOverride(request));
+        args["overlay"] = true;
+        Assert.True(RobotScriptAction.OverlayOverride(request));
+        args["overlay"] = "true";
+        Assert.Null(RobotScriptAction.Prepare(DeploymentPlan.Build(Flow()), request));
+    }
+
     private static DeploymentRun Cooperate(DeploymentPlan plan) =>
         new(plan, new Dictionary<string, int> { ["A"] = 200, ["B"] = 200, ["C"] = 200 });
 

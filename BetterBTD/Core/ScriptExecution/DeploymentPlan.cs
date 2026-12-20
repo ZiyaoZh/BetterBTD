@@ -140,7 +140,21 @@ internal sealed class DeploymentRun(DeploymentPlan plan, IReadOnlyDictionary<str
     public string? PlacementPhase { get; set; }
     public DeploymentPlan Plan => plan;
     public bool Cooperative => minimumGold != null;
-    public ScriptExecutionState State { get; } = new();
+    public ScriptExecutionState State { get; private init; } = new();
+
+    // The executor already replayed the prefix for manual starts. It is not live evidence.
+    public static DeploymentRun ForOverlay(ScriptTaskFlow flow, ScriptExecutionState state, int start)
+    {
+        var run = new DeploymentRun(DeploymentPlan.Build(flow), null) { State = state, _cursor = start };
+        foreach (var tower in run.Plan.Towers.Where(t => t.PlaceIndex < start))
+        {
+            if (state.TryGetMonkeyState(tower.BindingId, out var monkey) && monkey.LastKnownCoordinate is { } p)
+                run._objects[tower.BindingId] = new(tower.BindingId, "Assumed", p.X, p.Y, monkey.ExpectedUpgradeLevels);
+        }
+        run.Publish();
+        return run;
+    }
+
     public int MinimumGold(string id) => minimumGold?[id] ?? throw new InvalidOperationException();
 
     public void Restore(ScriptTaskFlow flow, int start)
