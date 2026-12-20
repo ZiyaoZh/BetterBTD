@@ -681,6 +681,14 @@ internal static class ScriptInstructionHandlerSupport
             },
             async innerToken =>
             {
+                if (context.Options.Deployment is { Cooperative: true })
+                {
+                    // A teammate dialog can interrupt placement between offsets.
+                    var current = await context.RuntimeServices.GameStageState
+                        .CaptureSnapshotAsync(innerToken).ConfigureAwait(false);
+                    if (current is not { IsInLevel: true, IsPlacingMonkey: not null }) return false;
+                    if (IsPlacementModeActive(current)) return true;
+                }
                 pressCount++;
 
                 await ScriptExecutionOperations.CheckpointAsync(
@@ -694,7 +702,8 @@ internal static class ScriptInstructionHandlerSupport
                 var snapshot = await context.RuntimeServices.GameStageState
                     .CaptureSnapshotAsync(innerToken)
                     .ConfigureAwait(false);
-                return IsPlacementModeActive(snapshot);
+                return IsPlacementModeActive(snapshot) &&
+                       (context.Options.Deployment?.Cooperative != true || snapshot?.IsInLevel == true);
             },
             cancellationToken).ConfigureAwait(false);
     }

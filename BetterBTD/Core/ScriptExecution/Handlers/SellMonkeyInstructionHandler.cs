@@ -53,7 +53,7 @@ public sealed class SellMonkeyInstructionHandler : ScriptInstructionHandlerBase
             DefaultOperationIntervalMilliseconds);
         var sellDetectionEnabled = ScriptInstructionHandlerSupport.ResolveSellDetectionEnabled(
             monkeyState.ObjectId,
-            context.Options.Deployment?.Cooperative == true || instruction.SellDetectionEnabled != false);
+            instruction.SellDetectionEnabled != false);
         var shouldSelectMonkey = ScriptInstructionHandlerSupport.ShouldSelectMonkeyForPanelInteraction(context);
 
         await ScriptInstructionHandlerSupport

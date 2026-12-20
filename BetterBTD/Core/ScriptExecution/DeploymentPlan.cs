@@ -127,7 +127,7 @@ internal sealed record DeploymentSnapshot(int SchemaVersion, string PlanRevision
 }
 
 // One writer (the executor). Pause requests and progress callbacks may read from other threads.
-internal sealed class DeploymentRun(DeploymentPlan plan, IReadOnlyDictionary<string, int>? minimumGold)
+internal sealed class DeploymentRun(DeploymentPlan plan, bool cooperative)
 {
     private readonly Dictionary<string, DeploymentObject> _objects = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<int> _skipped = [];
@@ -135,11 +135,11 @@ internal sealed class DeploymentRun(DeploymentPlan plan, IReadOnlyDictionary<str
     private int _successful;
     private bool _inFlight;
     private volatile DeploymentSnapshot _published = new(plan.SchemaVersion, plan.PlanRevision,
-        minimumGold == null ? "normal" : "cooperative", plan.Steps.FirstOrDefault(),
+        cooperative ? "cooperative" : "normal", plan.Steps.FirstOrDefault(),
         plan.Steps.ElementAtOrDefault(1), [], []);
     public string? PlacementPhase { get; set; }
     public DeploymentPlan Plan => plan;
-    public bool Cooperative => minimumGold != null;
+    public bool Cooperative => cooperative;
     // Evidence applies only while the same tower panel is reused, never to a saved binding.
     public bool CurrentPanelUpgradeConfirmed { get; set; }
     public ScriptExecutionState State { get; private init; } = new();
@@ -147,7 +147,7 @@ internal sealed class DeploymentRun(DeploymentPlan plan, IReadOnlyDictionary<str
     // The executor already replayed the prefix for manual starts. It is not live evidence.
     public static DeploymentRun ForOverlay(ScriptTaskFlow flow, ScriptExecutionState state, int start)
     {
-        var run = new DeploymentRun(DeploymentPlan.Build(flow), null) { State = state, _cursor = start };
+        var run = new DeploymentRun(DeploymentPlan.Build(flow), cooperative: false) { State = state, _cursor = start };
         foreach (var tower in run.Plan.Towers.Where(t => t.PlaceIndex < start))
         {
             if (state.TryGetMonkeyState(tower.BindingId, out var monkey) && monkey.LastKnownCoordinate is { } p)
@@ -156,8 +156,6 @@ internal sealed class DeploymentRun(DeploymentPlan plan, IReadOnlyDictionary<str
         run.Publish();
         return run;
     }
-
-    public int MinimumGold(string id) => minimumGold?[id] ?? throw new InvalidOperationException();
 
     public void Restore(ScriptTaskFlow flow, int start)
     {
@@ -203,7 +201,7 @@ internal sealed class DeploymentRun(DeploymentPlan plan, IReadOnlyDictionary<str
                 var hero = ScriptEditorInstructionService.IsHeroSelectionCode(tower.SelectionCode);
                 var status = previous?.Status ?? "Unverified";
                 if (step.CommandType == PlaceMonkey)
-                    status = Cooperative || hero || step.Instruction.PlacementDetectionEnabled != false
+                    status = hero || step.Instruction.PlacementDetectionEnabled != false
                         ? "Placed" : "Unverified";
                 _objects[id] = new(id, status, p.X, p.Y, hero ? null : tower.ExpectedUpgradeLevels,
                     ObservedLevels: previous?.ObservedLevels);

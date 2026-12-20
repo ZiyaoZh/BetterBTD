@@ -69,7 +69,7 @@ public sealed class DeploymentTests
     private static ScriptInstructionDocument Place(string id, int x) => new()
     {
         CommandType = "PlaceMonkey", MonkeyBindingId = id, SelectedMonkeyTower = "DartMonkey",
-        PositionX = x, PositionY = 400, PlacementDetectionEnabled = false
+        PositionX = x, PositionY = 400, PlacementDetectionEnabled = true
     };
 
     private static ScriptTaskFlow Flow() => ScriptTaskFlowService.Instance.Build(new ScriptDocument
@@ -125,7 +125,7 @@ public sealed class DeploymentTests
     }
 
     private static DeploymentRun Cooperate(DeploymentPlan plan) =>
-        new(plan, new Dictionary<string, int> { ["A"] = 200, ["B"] = 200, ["C"] = 200 });
+        new(plan, cooperative: true);
 
     private ScriptExecutionOptions Options(DeploymentRun run, Func<GameStageStateSnapshot?> frames,
         int start = 0, int? end = null) => new()
@@ -195,13 +195,62 @@ public sealed class DeploymentTests
         var final = run.Snapshot();
         Assert.Equal([2, 3, 4, 5, 9], final.SkippedIndices);
         Assert.Equal("BindingYielded", final.SkipReason);
-        Assert.Equal([200d, 204d, 200d, 196d, 200d, 800d, 200d], _input.Clicks.Select(c => c.Coordinate.X));
+        Assert.Equal([200d, 201d, 201d, 200d, 199d, 800d, 200d], _input.Clicks.Select(c => c.Coordinate.X));
         Assert.Equal(910, final.Objects.Single(o => o.BindingId == "B").X);
         Assert.Equal("Placed", final.Objects.Single(o => o.BindingId == "C").Status);
         Assert.Single(_input.PressedKeys);
         Assert.Equal(4, _input.PressedHotkeys.Count);
         Assert.Equal(1, snapshot.YieldedCount);
         Assert.Empty(snapshot.SkippedIndices);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PlacementRetriesUntilSelectedRegardlessOfGold(bool cooperative)
+    {
+        var flow = Flow();
+        var run = new DeploymentRun(DeploymentPlan.Build(flow), cooperative);
+        GameStageStateSnapshot Observe() => new()
+        {
+            IsInLevel = true, SourceFrameSequence = ++_sequence,
+            IsPlacingMonkey = _input.PressedHotkeys.Count >= 7 && _input.Clicks.Count == 0,
+            Gold = _sequence % 2 == 0 ? null : 0
+        };
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1), stop.Token);
+        Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
+        Assert.Equal(7, _input.PressedHotkeys.Count);
+        Assert.Single(_input.Clicks);
+        Assert.Equal("Placed", Assert.Single(run.Snapshot().Objects).Status);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisabledDetectionUsesSingleUncheckedClick(bool cooperative)
+    {
+        var flow = Flow();
+        flow.Steps[0].Instruction.PlacementDetectionEnabled = false;
+        var run = new DeploymentRun(DeploymentPlan.Build(flow), cooperative);
+        var result = await _executor.ExecuteAsync(flow, Options(run, () => Frame(false, 0), end: 1));
+        Assert.Equal(ScriptExecutionStatus.Completed, result.Status);
+        Assert.Single(_input.PressedHotkeys);
+        Assert.Single(_input.Clicks);
+        Assert.Equal("Unverified", Assert.Single(run.Snapshot().Objects).Status);
+    }
+
+    [Fact]
+    public async Task DisabledAdjustmentRetriesOnlyOriginalPointBeforeYielding()
+    {
+        var flow = Flow();
+        flow.Steps[0].Instruction.PlacementFailureAdjustmentEnabled = false;
+        var run = Cooperate(DeploymentPlan.Build(flow));
+        GameStageStateSnapshot Observe() => Frame(_input.PressedHotkeys.Count > _input.PressedKeys.Count);
+        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1));
+        Assert.Equal(ScriptExecutionStatus.Completed, result.Status);
+        Assert.Equal([200d, 200d, 200d], _input.Clicks.Select(c => c.Coordinate.X));
+        Assert.Equal(1, run.Snapshot().YieldedCount);
     }
 
     [Fact]
@@ -212,6 +261,8 @@ public sealed class DeploymentTests
         var adjustmentFrames = 0;
         GameStageStateSnapshot Observe()
         {
+            if (run.PlacementPhase == "PlacementOutcome" && _input.Clicks.Count == 1)
+                return Frame(false, battle: false);
             if (run.PlacementPhase == "PlacementAdjustment")
             {
                 adjustmentFrames++;
@@ -222,79 +273,9 @@ public sealed class DeploymentTests
         var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1));
         Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
         Assert.Equal(2, _input.PressedHotkeys.Count);
-        Assert.Equal([200d, 204d], _input.Clicks.Select(c => c.Coordinate.X));
-        Assert.Equal(204, Assert.Single(run.Snapshot().Objects).X);
+        Assert.Equal([200d, 201d], _input.Clicks.Select(c => c.Coordinate.X));
+        Assert.Equal(201, Assert.Single(run.Snapshot().Objects).X);
         Assert.Equal(0, run.Snapshot().YieldedCount);
-    }
-
-    [Fact]
-    public async Task DebitBeforePlacementExit_WaitsForTwoConsecutiveExitsWithoutAnotherClick()
-    {
-        var flow = Flow();
-        var run = Cooperate(DeploymentPlan.Build(flow));
-        var observations = 0;
-        GameStageStateSnapshot Observe()
-        {
-            if (_input.Clicks.Count == 0) return Frame(_input.PressedHotkeys.Count > 0, 450);
-            // The balance updates while cancelPlacement is still visible. A single
-            // pause frame between two placement frames must not end verification.
-            return ++observations switch
-            {
-                1 or 2 => Frame(true, 150),
-                3 => Frame(false, 150),
-                4 => Frame(true, 155),
-                _ => Frame(false, 155)
-            };
-        }
-        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1));
-        Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
-        Assert.True(observations >= 6);
-        Assert.Equal("Placed", Assert.Single(run.Snapshot().Objects).Status);
-        Assert.Single(_input.Clicks);
-        Assert.Single(_input.PressedHotkeys);
-        Assert.Empty(_input.PressedKeys);
-    }
-
-    [Fact]
-    public async Task IncomeAfterDebit_NeverReenablesAdjustmentOrYieldWhilePlacementRemainsActive()
-    {
-        var flow = Flow();
-        var run = Cooperate(DeploymentPlan.Build(flow));
-        var clicked = DateTimeOffset.MaxValue;
-        GameStageStateSnapshot Observe()
-        {
-            if (_input.Clicks.Count == 0) return Frame(_input.PressedHotkeys.Count > 0, 450);
-            if (clicked == DateTimeOffset.MaxValue) clicked = DateTimeOffset.UtcNow;
-            return Frame(true, DateTimeOffset.UtcNow - clicked < TimeSpan.FromSeconds(1) ? 150 : 500);
-        }
-        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1));
-        Assert.Equal(ScriptExecutionStatus.Failed, result.Status);
-        Assert.Equal("PlacementUncertain", Assert.IsType<ScriptExecutionException>(result.Exception).Checkpoint);
-        Assert.Empty(run.Snapshot().Objects);
-        Assert.Single(_input.Clicks);
-        Assert.Single(_input.PressedHotkeys);
-        Assert.Empty(_input.PressedKeys);
-    }
-
-    [Fact]
-    public async Task LateExitIsPlacementAndFailedCleanupDoesNotYield()
-    {
-        var flow = Flow();
-        var plan = DeploymentPlan.Build(flow);
-        var run = Cooperate(plan);
-        var postClick = 0;
-        var result = await _executor.ExecuteAsync(flow, Options(run, () =>
-            Frame(_input.PressedHotkeys.Count > 0 && (_input.Clicks.Count == 0 || ++postClick < 6)), end: 1));
-        Assert.Equal(ScriptExecutionStatus.Completed, result.Status);
-        Assert.Equal("Placed", Assert.Single(run.Snapshot().Objects).Status);
-        Assert.Empty(_input.PressedKeys);
-
-        var second = Cooperate(plan);
-        var failure = await _executor.ExecuteAsync(flow, Options(second, () =>
-            Frame(_input.PressedHotkeys.Count > 1, battle: _input.PressedKeys.Count == 0), end: 1));
-        Assert.Equal(ScriptExecutionStatus.Failed, failure.Status);
-        Assert.Single(_input.PressedKeys);
-        Assert.Empty(second.Snapshot().Objects);
     }
 
     [Fact]
@@ -318,41 +299,21 @@ public sealed class DeploymentTests
         Assert.Throws<System.IO.InvalidDataException>(() => ScriptTaskFlowService.Instance.Build(document));
     }
 
-    [Theory]
-    [InlineData("funds")]
-    [InlineData("inactive")]
-    [InlineData("network")]
-    [InlineData("expired")]
-    [InlineData("duplicate")]
-    [InlineData("spent")]
-    public async Task InsufficientEvidence_NeverYieldsOrRepeatsPurchase(string reason)
+    [Fact]
+    public async Task CancellationWhileWaitingForSelectionNeverYieldsOrClicks()
     {
         var flow = Flow();
         var run = Cooperate(DeploymentPlan.Build(flow));
-        var frozen = Frame(true);
-        GameStageStateSnapshot Observe()
-        {
-            if (reason == "funds") return Frame(false, 199);
-            if (_input.Clicks.Count == 0) return Frame(reason != "inactive" && _input.PressedHotkeys.Count > 0);
-            return reason switch
-            {
-                "network" => Frame(true, battle: false),
-                "spent" => Frame(true, 100),
-                "expired" => new() { SourceFrameSequence = ++_sequence, IsInLevel = true, IsPlacingMonkey = true,
-                    Gold = 500, ValidUntil = DateTimeOffset.UtcNow.AddSeconds(-1) },
-                _ => frozen
-            };
-        }
-        using var stop = new CancellationTokenSource(900);
-        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1), stop.Token);
+        using var stop = new CancellationTokenSource(500);
+        var result = await _executor.ExecuteAsync(flow, Options(run, () => Frame(false, 0), end: 1), stop.Token);
         Assert.NotEqual(ScriptExecutionStatus.Completed, result.Status);
         Assert.Empty(run.Snapshot().Objects);
-        Assert.Equal(reason is "funds" or "inactive" ? 0 : 1, _input.Clicks.Count);
+        Assert.Empty(_input.Clicks);
         Assert.Throws<InvalidOperationException>(() => run.Restore(flow, 0));
     }
 
     [Fact]
-    public void Contract_RequiresMatchingRevisionAndPrices_RejectsUnsafeCommands()
+    public void Contract_RequiresMatchingRevision_RejectsUnsafeCommands()
     {
         var flow = Flow();
         var plan = DeploymentPlan.Build(flow);
@@ -362,10 +323,13 @@ public sealed class DeploymentTests
         args["executionMode"] = "coop";
         Assert.Null(RobotScriptAction.Prepare(plan, request));
         args["executionMode"] = "cooperative";
-        args["planRevision"] = plan.PlanRevision;
         Assert.Null(RobotScriptAction.Prepare(plan, request));
-        args["minimumGold"] = JsonSerializer.SerializeToElement(new { A = 170, B = 170, C = 170 });
+        args["planRevision"] = plan.PlanRevision;
+        Assert.DoesNotContain(new RobotScriptAction().Metadata.Parameters, p => p.Key == "minimumGold");
         Assert.True(RobotScriptAction.Prepare(plan, request)?.Cooperative);
+        args["minimumGold"] = JsonSerializer.SerializeToElement(new { A = 170, B = 170, C = 170 });
+        Assert.Null(RobotScriptAction.Prepare(plan, request));
+        args.Remove("minimumGold");
         flow.Document.Instructions[0].PositionX++;
         Assert.Null(RobotScriptAction.Prepare(DeploymentPlan.Build(flow), request));
         flow.Document.Instructions.Add(new() { CommandType = "MouseClick" });

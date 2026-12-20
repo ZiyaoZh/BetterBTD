@@ -103,7 +103,7 @@ GET /api/robot-task/scripts?taskKey=loopstage&map=MonkeyMeadow&difficulty=Easy&m
 | `POST actions/run_script/start` | 传 `parameters.scriptId`。默认 `executionMode=normal`。两种模式省略 `overlay` 都跟随本机 `ScriptOverlayEnabled`（初始关闭）。显式布尔值只覆盖当次运行，执行结束自动清理。启动脚本会替换已有预览 |
 | `GET operations/{operationId}` | 轮询运行中和终态的 `data.deployment`。刚受理或尚未进入执行器时可能没有该字段 |
 
-计划的 `scriptId`、`planRevision`（规范化文档摘要）和运行响应外层的 `operationId` 分别标识脚本、内容和本次运行。普通模式也可提供版本锁。预检和执行前都会拒绝不匹配的版本。协作模式必须提供版本和 `minimumGold` 对象，键为每只普通塔的 bindingId，值为本局放置时至少需要的正整数金币。按实际难度、费用和折扣配置，免费塔可保守填 1。BetterBTD 没有本局精确价格表，低估门槛会削弱保护，高估会延迟放置。英雄走原有必放流程。未知模式、错误类型、缺少普通塔的门槛或阻断警告会拒绝协作。
+计划的 `scriptId`、`planRevision`（规范化文档摘要）和运行响应外层的 `operationId` 分别标识脚本、内容和本次运行。普通模式也可提供版本锁。预检和执行前都会拒绝不匹配的版本。协作模式必须提供计划版本。客户端不计算或传入塔价。此前的 `minimumGold` 参数已移除，旧客户端仍发送该参数时请求会被拒绝，请同步更新客户端和服务端。放置检测和微调遵循脚本设置，详见[脚本引擎](reference/script-engine.md)。
 
 以下 PowerShell 示例沿用本页的 `$base` 和 `$headers`，仅用于已确认每只普通飞镖猴 170 金币足够的脚本。根据实际战场调整价格。单独预览可只执行前两次脚本请求和 DELETE。
 
@@ -116,13 +116,8 @@ $plan = Invoke-RestMethod "$base/scripts/$id/deployment-plan" -Headers $headers
 Invoke-RestMethod "$base/scripts/$id/deployment-preview" -Method Post -Headers $headers
 Invoke-RestMethod "$base/deployment-preview" -Method Delete -Headers $headers
 if ($plan.schemaVersion -ne 1 -or !$plan.cooperativeCompatible) { throw '检查计划警告' }
-$funds = @{}
-foreach ($tower in $plan.towers) {
-    if ($tower.iconKey -ne 'Tower:DartMonkey') { throw '请为其他塔型核定费用' }
-    $funds[$tower.bindingId] = 170
-}
 $body = @{ parameters = @{ scriptId = $id; executionMode = 'cooperative'; overlay = $true
-    planRevision = $plan.planRevision; minimumGold = $funds } } | ConvertTo-Json -Depth 5
+    planRevision = $plan.planRevision } } | ConvertTo-Json -Depth 5
 $op = Invoke-RestMethod "$base/actions/run_script/start" -Method Post -Headers $headers -ContentType application/json -Body $body
 $state = Invoke-RestMethod "$base/operations/$($op.operationId)" -Headers $headers
 $state.data.deployment
@@ -132,7 +127,7 @@ $state.data.deployment
 
 - `towers[]` 按放置顺序给出 `bindingId, order, iconKey, placeIndex, x, y, sellIndex, finalLevels`。编号从 1 开始，步骤从 0 开始。没有出售时 sellIndex 为空。英雄和无法确定的路线不显示最终等级。
 - `steps[]` 保留步骤索引 `index`、`command`、绑定和放置或改坐标的 x/y。升级含 `path, before, after`，等级对象为 `{top,middle,bottom}`。独立等待含 `waitMode, waitTarget`（毫秒、金币或回合，颜色等待目标为空）。全局技能含 `ability`。未关联的步骤 bindingId 为空。`warnings[]` 给出 `index, code, blocking`。未知指令、无效引用、自由点击等需要人工处理。独立等待、全局技能、依赖出售收入等提示需结合实际策略审查。
-- 运行中保留原进度字段，并附加 `stepIndex` 和 `placementPhase`。以下是 `data.deployment` 的字段节选。运行期间按绑定合并 `objects` 和计划，已放置点用运行坐标替代计划坐标，`current` 为首个未完成步骤，`next` 为紧随其后的脚本步骤，均与计划的步骤结构一致。完成后两者为空。普通模式未检测的放置记为 `Unverified`。
+- 运行中保留原进度字段，并附加 `stepIndex` 和 `placementPhase`。以下是 `data.deployment` 的字段节选。运行期间按绑定合并 `objects` 和计划，已放置点用运行坐标替代计划坐标，`current` 为首个未完成步骤，`next` 为紧随其后的脚本步骤，均与计划的步骤结构一致。完成后两者为空。两种模式下未检测的普通塔放置记为 `Unverified`。
 
 ```json
 {

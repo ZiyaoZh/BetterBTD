@@ -35,7 +35,6 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
                 DisplayName = "Execution mode", AllowedValues = ["normal", "cooperative"] },
             new() { Key = "planRevision", DisplayName = "Deployment revision", IsRequired = false },
             new() { Key = "overlay", DisplayName = "Deployment overlay", Type = RobotActionParameterType.Boolean, IsRequired = false },
-            new() { Key = "minimumGold", DisplayName = "Gold by binding", Type = RobotActionParameterType.Object, IsRequired = false }
         ],
         AllowedUiStates = [GameUiStateId.InLevel],
         TimeoutMs = 6 * 60 * 60 * 1000
@@ -80,7 +79,7 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
     internal static DeploymentRun? Prepare(DeploymentPlan plan, RobotActionRequest request)
     {
         var parameters = request.Parameters;
-        if (parameters.Keys.Any(k => k is not ("scriptId" or "executionMode" or "planRevision" or "minimumGold" or "overlay")))
+        if (parameters.Keys.Any(k => k is not ("scriptId" or "executionMode" or "planRevision" or "overlay")))
             return null;
         string? Read(string key, string? fallback) => !parameters.TryGetValue(key, out var value) ? fallback :
             value switch
@@ -94,18 +93,8 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
         var mode = Read("executionMode", "normal");
         if (Read("planRevision", mode == "normal" ? plan.PlanRevision : null) != plan.PlanRevision)
             return null;
-        if (mode == "normal") return parameters.ContainsKey("minimumGold") ? null : new(plan, null);
-        if (mode != "cooperative" || !plan.CooperativeCompatible ||
-            !parameters.TryGetValue("minimumGold", out var raw) ||
-            raw is not JsonElement { ValueKind: JsonValueKind.Object } map) return null;
-        var prices = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (var entry in map.EnumerateObject())
-        {
-            if (entry.Value.ValueKind != JsonValueKind.Number || !entry.Value.TryGetInt32(out var amount) ||
-                amount <= 0 || !prices.TryAdd(entry.Name, amount)) return null;
-        }
-        return plan.Towers.All(t => t.IconKey.StartsWith("Hero:", StringComparison.OrdinalIgnoreCase) ||
-            prices.ContainsKey(t.BindingId)) ? new(plan, prices) : null;
+        if (mode == "normal") return new(plan, cooperative: false);
+        return mode == "cooperative" && plan.CooperativeCompatible ? new(plan, cooperative: true) : null;
     }
 
     internal static object? Detail(ManagedScriptLibraryService library, string id)
@@ -216,7 +205,7 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
             run = Prepare(DeploymentPlan.Build(flow), request);
             return run != null ? RobotActionPrecheckResult.Success() :
                 RobotActionPrecheckResult.Reject(RobotActionErrorCodes.InvalidParameter,
-                    "Check executionMode, planRevision, minimumGold and deployment warnings.");
+                    "Check executionMode, planRevision and deployment warnings.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
             or JsonException or ArgumentException or KeyNotFoundException or InvalidOperationException)

@@ -40,7 +40,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
         var upgradeHotkey = ScriptExecutionKeyBindingResolver.ResolveUpgradeHotkey(upgradePath);
         var upgradeCount = Math.Max(1, instruction.UpgradeCount);
         var targetLevel = monkeyState.GetExpectedUpgradeLevel(upgradePath) + upgradeCount;
-        var upgradeDetectionEnabled = context.Options.Deployment?.Cooperative == true || instruction.UpgradeDetectionEnabled != false;
+        var upgradeDetectionEnabled = instruction.UpgradeDetectionEnabled != false;
         var upgradeOperationIntervalMilliseconds = ScriptInstructionHandlerSupport.ResolveOperationIntervalMilliseconds(
             context.Options,
             instruction.UpgradeOperationIntervalMilliseconds,
@@ -226,12 +226,8 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
         var unchangedPresses = 0;
         var deployment = context.Options.Deployment;
         var cooperative = deployment?.Cooperative == true;
-        var started = System.Diagnostics.Stopwatch.StartNew();
         while (currentLevel < targetLevel)
         {
-            if (cooperative && started.Elapsed >= TimeSpan.FromMinutes(10))
-                throw ScriptInstructionHandlerSupport.CreateExecutionException(context, "UpgradeTimeout",
-                    "Cooperative upgrade did not reach the target level.");
             var observationDelay = policy?.NextObservationDelay(gold, upgradeOperationIntervalMilliseconds) ?? 0;
             if (observationDelay > 0)
             {

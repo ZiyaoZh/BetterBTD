@@ -71,7 +71,7 @@ public sealed class RobotTaskRuntimeTests
             var response = await client.PostAsJsonAsync("actions/run_script/start", new
             {
                 parameters = new { scriptId = script.ScriptId, executionMode = "cooperative",
-                    planRevision = revision, minimumGold = new { A = 200 } }
+                    planRevision = revision }
             });
             Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
             var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("operationId").GetString();

@@ -18,7 +18,7 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
     public async Task ConfirmedUpgrade_DoesNotReselectDuringFurtherPressesOnSamePanel(bool split)
     {
         var input = new RecordingScriptInputService();
-        var run = new DeploymentRun(new("test", "v1", [], [], []), new Dictionary<string, int>());
+        var run = new DeploymentRun(new("test", "v1", [], [], []), cooperative: true);
         var services = new ScriptExecutionRuntimeServices
         {
             Capture = new NullScriptCaptureService(), Input = input,
@@ -97,7 +97,7 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
         };
         var context = TestScriptExecutionContextFactory.Create(instruction, services,
             [new ScriptMonkeyObjectDocument { BindingId = "tower", ObjectId = "Tower:Druid", SelectionCode = "Druid" }],
-            deployment: cooperative ? new DeploymentRun(new("test", "v1", [], [], []), new Dictionary<string, int>()) : null);
+            deployment: cooperative ? new DeploymentRun(new("test", "v1", [], [], []), cooperative: true) : null);
         var target = new WpfPoint(124, 240);
         context.State.UpsertMonkeyState("tower", "Tower:Druid", "Druid", 1).LastKnownCoordinate = target;
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
@@ -309,8 +309,10 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
         Assert.Equal(5, ((QueueGameStageStateService)runtimeServices.GameStageState).CaptureSnapshotCallCount);
     }
 
-    [Fact]
-    public async Task HandleAsync_TowerUpgradeDetectionDisabled_ClicksOnceThenPressesUpgradeHotkeyAndClosesPanel()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task HandleAsync_TowerUpgradeDetectionDisabled_ClicksOnceThenPressesUpgradeHotkeyAndClosesPanel(bool cooperative)
     {
         var input = new RecordingScriptInputService();
         var runtimeServices = new ScriptExecutionRuntimeServices
@@ -342,7 +344,8 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
             }
         };
 
-        var context = TestScriptExecutionContextFactory.Create(instruction, runtimeServices, monkeyObjects);
+        var context = TestScriptExecutionContextFactory.Create(instruction, runtimeServices, monkeyObjects,
+            deployment: cooperative ? new DeploymentRun(new("test", "v1", [], [], []), cooperative: true) : null);
         context.State.UpsertMonkeyState("dart-bind", "Tower:DartMonkey", "DartMonkey", 1).LastKnownCoordinate =
             new WpfPoint(120, 240);
 

@@ -1,4 +1,5 @@
 using BetterBTD.Core.Config;
+using BetterBTD.Core.ScriptExecution;
 using BetterBTD.Core.ScriptExecution.Handlers;
 using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Models.ScriptEditor;
@@ -961,8 +962,10 @@ public sealed class MonkeyPanelInteractionHandlerTests
         Assert.Equal(1, gameStageState.CaptureSnapshotCallCount);
     }
 
-    [Fact]
-    public async Task SellMonkey_SellDetectionDisabled_PressesOnceWithoutPanelCloseVerification()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SellMonkey_SellDetectionDisabled_PressesOnceWithoutPanelCloseVerification(bool cooperative)
     {
         var input = new RecordingScriptInputService();
         var gameStageState = new QueueGameStageStateService(
@@ -1001,7 +1004,8 @@ public sealed class MonkeyPanelInteractionHandlerTests
             }
         };
 
-        var context = TestScriptExecutionContextFactory.Create(instruction, runtimeServices, monkeyObjects);
+        var context = TestScriptExecutionContextFactory.Create(instruction, runtimeServices, monkeyObjects,
+            deployment: cooperative ? new DeploymentRun(new("test", "v1", [], [], []), cooperative: true) : null);
         context.State.UpsertMonkeyState("dart-bind", "Tower:DartMonkey", "DartMonkey", 1).LastKnownCoordinate =
             new WpfPoint(120, 240);
 
