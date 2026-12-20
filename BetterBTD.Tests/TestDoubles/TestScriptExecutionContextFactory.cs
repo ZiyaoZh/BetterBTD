@@ -15,7 +15,8 @@ internal static class TestScriptExecutionContextFactory
         int stepIndex = 0,
         string sourceFilePath = "[Test Script]",
         IScriptHumanizationPolicy? humanizationPolicy = null,
-        ScriptExperienceSession? experience = null)
+        ScriptExperienceSession? experience = null,
+        DeploymentRun? deployment = null)
     {
         ArgumentNullException.ThrowIfNull(instruction);
 
@@ -27,7 +28,7 @@ internal static class TestScriptExecutionContextFactory
             startingStepIndex: stepIndex,
             sourceFilePath,
             humanizationPolicy,
-            experience);
+            experience, deployment);
     }
 
     public static ScriptInstructionExecutionContext Create(
@@ -38,7 +39,8 @@ internal static class TestScriptExecutionContextFactory
         int startingStepIndex = 0,
         string sourceFilePath = "[Test Script]",
         IScriptHumanizationPolicy? humanizationPolicy = null,
-        ScriptExperienceSession? experience = null)
+        ScriptExperienceSession? experience = null,
+        DeploymentRun? deployment = null)
     {
         ArgumentNullException.ThrowIfNull(instructions);
         ArgumentNullException.ThrowIfNull(runtimeServices);
@@ -102,6 +104,7 @@ internal static class TestScriptExecutionContextFactory
             State = state,
             Options = new ScriptExecutionOptions
             {
+                Deployment = deployment,
                 RequireCaptureService = false,
                 RequireTargetWindow = false,
                 HumanizationProfile = effectivePolicy.Profile,

@@ -407,6 +407,13 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             {
                 var frame = await context.RuntimeServices.GameStageState.CaptureSnapshotAsync(ct).ConfigureAwait(false);
                 var now = DateTimeOffset.UtcNow;
+                if (phase == "PlacementAdjustment" && frame is not { IsInLevel: true, IsPlacingMonkey: not null })
+                {
+                    // No purchase is pending between candidates. Wait out overlays without sending input.
+                    samples = 0;
+                    since = now;
+                    return false;
+                }
                 // HUD controls briefly disappear while the cancel/pause button animates.
                 if (frame is { IsInLevel: not false, IsPlacingMonkey: null } &&
                     now - since < TimeSpan.FromMilliseconds(350) && samples == 0) return false;
@@ -442,19 +449,44 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             return true;
         }).ConfigureAwait(false);
 
-        // A single exact click. Never retry a purchase after an ambiguous observation.
-        ScriptExecutionOperations.ClickMouseAtScriptCoordinate(context, point, token,
-            clickCount: 1, precision: ScriptClickPrecision.Exact);
-        await Poll("PlacementOutcome", 6000, frame =>
+        // Only move on after a full no-purchase observation at the preceding point.
+        foreach (var candidate in CooperativeCandidates(point))
         {
-            if (frame.IsPlacingMonkey == false) return ++exits >= 2;
-            if (exits != 0 || !(frame.Gold >= balance)) throw Unknown();
-            return samples >= 5 && last - since >= TimeSpan.FromSeconds(2);
-        }).ConfigureAwait(false);
-        if (exits >= 2)
-        {
-            MarkPlaced(context, instruction, selection, point);
-            return;
+            if (candidate != point)
+            {
+                var lastPress = DateTimeOffset.MinValue;
+                await Poll("PlacementAdjustment", 15000, frame =>
+                {
+                    if (!(frame.Gold >= balance)) throw Unknown();
+                    if (frame.IsPlacingMonkey == false)
+                    {
+                        if (DateTimeOffset.UtcNow - last <= TimeSpan.FromMilliseconds(500) &&
+                            last - lastPress >= TimeSpan.FromSeconds(1))
+                        {
+                            ScriptExecutionOperations.PressHotkey(context, hotkey, token);
+                            lastPress = DateTimeOffset.UtcNow;
+                        }
+                        return false;
+                    }
+                    if (last <= lastPress) return false;
+                    balance = frame.Gold;
+                    return true;
+                }).ConfigureAwait(false);
+            }
+
+            ScriptExecutionOperations.ClickMouseAtScriptCoordinate(context, candidate, token,
+                clickCount: 1, precision: ScriptClickPrecision.Exact);
+            await Poll("PlacementOutcome", 6000, frame =>
+            {
+                if (frame.IsPlacingMonkey == false) return ++exits >= 2;
+                if (exits != 0 || !(frame.Gold >= balance)) throw Unknown();
+                return samples >= 5 && last - since >= TimeSpan.FromSeconds(2);
+            }).ConfigureAwait(false);
+            if (exits >= 2)
+            {
+                MarkPlaced(context, instruction, selection, candidate);
+                return;
+            }
         }
 
         ScriptExecutionOperations.PressKey(context, KeyId.Escape, token);
@@ -466,6 +498,17 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             return false;
         }).ConfigureAwait(false);
         run.Yield(instruction.MonkeyBindingId);
+    }
+
+    private static IEnumerable<WpfPoint> CooperativeCandidates(WpfPoint point)
+    {
+        yield return point;
+        foreach (var (dx, dy) in new[] { (4, 0), (0, 4), (-4, 0), (0, -4) })
+        {
+            var candidate = new WpfPoint(point.X + dx, point.Y + dy);
+            if (candidate.X is >= 0 and < 1920 && candidate.Y is >= 0 and < 1080)
+                yield return candidate;
+        }
     }
 
     private static void MarkPlaced(

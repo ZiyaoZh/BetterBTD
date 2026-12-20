@@ -13,6 +13,47 @@ namespace BetterBTD.Tests.ScriptExecution.Handlers;
 public sealed class UpgradeMonkeyInstructionHandlerTests
 {
     [Theory]
+    [InlineData(true, 5, 2)]
+    [InlineData(false, 6, 1)]
+    public async Task UnchangedReadablePanel_ReselectsRuntimePointOnlyInCooperativeMode(
+        bool cooperative, int presses, int clicks)
+    {
+        var input = new RecordingScriptInputService();
+        var services = new ScriptExecutionRuntimeServices
+        {
+            Capture = new NullScriptCaptureService(), Input = input,
+            GameStageState = new QueueGameStageStateService([])
+            {
+                SnapshotFactory = () => new GameStageStateSnapshot
+                {
+                    IsInLevel = true, IsPlacingMonkey = false,
+                    LeftUpgradePanel = new() { IsVisible = false },
+                    RightUpgradePanel = new()
+                    {
+                        IsVisible = input.Clicks.Count > input.PressedKeys.Count,
+                        TopPathLevel = input.Clicks.Count >= 2 || input.PressedHotkeys.Count >= 6 ? 1 : 0
+                    }
+                }
+            }
+        };
+        var instruction = new ScriptInstructionDocument
+        {
+            CommandType = "UpgradeMonkey", TargetMonkeyBindingId = "tower", UpgradePath = "Top",
+            UpgradeCount = 1, UpgradeOperationIntervalMilliseconds = 50
+        };
+        var context = TestScriptExecutionContextFactory.Create(instruction, services,
+            [new ScriptMonkeyObjectDocument { BindingId = "tower", ObjectId = "Tower:Druid", SelectionCode = "Druid" }],
+            deployment: cooperative ? new DeploymentRun(new("test", "v1", [], [], []), new Dictionary<string, int>()) : null);
+        var target = new WpfPoint(124, 240);
+        context.State.UpsertMonkeyState("tower", "Tower:Druid", "Druid", 1).LastKnownCoordinate = target;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await new UpgradeMonkeyInstructionHandler().HandleAsync(context, timeout.Token);
+        Assert.Equal(presses, input.PressedHotkeys.Count);
+        Assert.Equal(clicks, input.Clicks.Count);
+        Assert.All(input.Clicks, c => Assert.Equal(target, c.Coordinate));
+    }
+
+    [Theory]
     [InlineData(true, true)]
     [InlineData(false, true)]
     [InlineData(true, false)]

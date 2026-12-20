@@ -164,8 +164,8 @@ public sealed class DeploymentTests
             return Frame(presses switch
             {
                 1 => _input.PressedKeys.Count == 0,
-                2 => _input.Clicks.Count < 2,
-                4 => _input.Clicks.Count < 3,
+                2 => _input.Clicks.Count < 6,
+                4 => _input.Clicks.Count < 7,
                 _ => false
             });
         }
@@ -195,13 +195,36 @@ public sealed class DeploymentTests
         var final = run.Snapshot();
         Assert.Equal([2, 3, 4, 5, 9], final.SkippedIndices);
         Assert.Equal("BindingYielded", final.SkipReason);
-        Assert.Equal([200d, 800d, 200d], _input.Clicks.Select(c => c.Coordinate.X));
+        Assert.Equal([200d, 204d, 200d, 196d, 200d, 800d, 200d], _input.Clicks.Select(c => c.Coordinate.X));
         Assert.Equal(910, final.Objects.Single(o => o.BindingId == "B").X);
         Assert.Equal("Placed", final.Objects.Single(o => o.BindingId == "C").Status);
         Assert.Single(_input.PressedKeys);
         Assert.Equal(4, _input.PressedHotkeys.Count);
         Assert.Equal(1, snapshot.YieldedCount);
         Assert.Empty(snapshot.SkippedIndices);
+    }
+
+    [Fact]
+    public async Task AdjustmentAfterInterruptedPlacement_RearmsOnceAndRecordsActualPoint()
+    {
+        var flow = Flow();
+        var run = Cooperate(DeploymentPlan.Build(flow));
+        var adjustmentFrames = 0;
+        GameStageStateSnapshot Observe()
+        {
+            if (run.PlacementPhase == "PlacementAdjustment")
+            {
+                adjustmentFrames++;
+                return Frame(_input.PressedHotkeys.Count == 2, battle: adjustmentFrames > 2);
+            }
+            return Frame(_input.PressedHotkeys.Count > 0 && _input.Clicks.Count < 2);
+        }
+        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1));
+        Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
+        Assert.Equal(2, _input.PressedHotkeys.Count);
+        Assert.Equal([200d, 204d], _input.Clicks.Select(c => c.Coordinate.X));
+        Assert.Equal(204, Assert.Single(run.Snapshot().Objects).X);
+        Assert.Equal(0, run.Snapshot().YieldedCount);
     }
 
     [Fact]

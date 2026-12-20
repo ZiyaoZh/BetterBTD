@@ -222,10 +222,13 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
 
         var policy = CreatePolicy(currentLevel);
         int? lastMiss = null;
+        const int pressesBeforeReselect = 5;
+        var unchangedPresses = 0;
+        var cooperative = context.Options.Deployment?.Cooperative == true;
         var started = System.Diagnostics.Stopwatch.StartNew();
         while (currentLevel < targetLevel)
         {
-            if (context.Options.Deployment?.Cooperative == true && started.Elapsed >= TimeSpan.FromMinutes(10))
+            if (cooperative && started.Elapsed >= TimeSpan.FromMinutes(10))
                 throw ScriptInstructionHandlerSupport.CreateExecutionException(context, "UpgradeTimeout",
                     "Cooperative upgrade did not reach the target level.");
             var observationDelay = policy?.NextObservationDelay(gold, upgradeOperationIntervalMilliseconds) ?? 0;
@@ -280,6 +283,38 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
 
             var (nextLevel, nextGold, reselected) = await ReadUpgradeLevelAsync(
                 context, instruction, panelSnapshot, targetCoordinate, upgradePath, cancellationToken).ConfigureAwait(false);
+            if (lostPanel || reselected || nextLevel != currentLevel)
+                unchangedPresses = 0;
+            else if (cooperative && observationDelay == 0)
+                unchangedPresses++;
+
+            if (cooperative && unchangedPresses >= pressesBeforeReselect &&
+                panelSnapshot is { IsInLevel: true, IsPlacingMonkey: false } &&
+                !(panelSnapshot.ValidUntil <= DateTimeOffset.UtcNow))
+            {
+                // A readable panel can belong to a nearby teammate's tower. Break the
+                // selection and confirm closure before targeting the runtime point again.
+                await ScriptInstructionHandlerSupport.CloseUpgradePanelAsync(context, cancellationToken).ConfigureAwait(false);
+                var closedAfter = DateTimeOffset.UtcNow;
+                await ScriptExecutionOperations.WaitUntilAsync(context, new ScriptWaitOptions
+                {
+                    TimeoutMilliseconds = 10000, PollIntervalMilliseconds = 100,
+                    Description = "multiplayer panel closed before reselection"
+                }, async token =>
+                {
+                    var frame = await context.RuntimeServices.GameStageState.CaptureSnapshotAsync(token).ConfigureAwait(false);
+                    return frame is { IsInLevel: true, IsPlacingMonkey: false,
+                               LeftUpgradePanel.IsVisible: false, RightUpgradePanel.IsVisible: false } &&
+                           frame.CapturedAt > closedAfter && !(frame.ValidUntil <= DateTimeOffset.UtcNow);
+                }, cancellationToken).ConfigureAwait(false);
+                panelSnapshot = await ScriptInstructionHandlerSupport.WaitForUpgradePanelVisibleAsync(
+                    context, targetCoordinate, UpgradePanelDetectionTimeoutMilliseconds,
+                    upgradeOperationIntervalMilliseconds, cancellationToken).ConfigureAwait(false);
+                (nextLevel, nextGold, _) = await ReadUpgradeLevelAsync(
+                    context, instruction, panelSnapshot, targetCoordinate, upgradePath, cancellationToken).ConfigureAwait(false);
+                unchangedPresses = 0;
+                reselected = true;
+            }
             if (reselected)
             {
                 experience = null;
