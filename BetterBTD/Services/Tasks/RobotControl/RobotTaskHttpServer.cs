@@ -1,4 +1,5 @@
 using System.Net;
+using BetterBTD.Services.Start.Capture;
 using System.Threading.Channels;
 using BetterBTD.Services.MyScripts;
 using System.Security.Cryptography;
@@ -172,6 +173,7 @@ public sealed class RobotTaskHttpServer
             await Task.WhenAll(requestTasks.Select(IgnoreRequestShutdownExceptionsAsync)).ConfigureAwait(false);
         }
 
+        DeploymentOverlay.ClearPreview();
         cancellationSource?.Dispose();
     }
 
@@ -391,6 +393,36 @@ public sealed class RobotTaskHttpServer
         {
             var state = await _coordinator.ObserveAsync(cancellationToken).ConfigureAwait(false);
             await WriteJsonAsync(context, HttpStatusCode.OK, state, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (request.HttpMethod == "DELETE" && IsPath(pathSegments, "api", "robot-task", "deployment-preview"))
+        {
+            DeploymentOverlay.ClearPreview();
+            await WriteJsonAsync(context, HttpStatusCode.OK, new { enabled = false }, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (request.HttpMethod == "POST" && pathSegments.Length == 5 && pathSegments[4] == "deployment-preview" &&
+            IsPathPrefix(pathSegments, "api", "robot-task", "scripts"))
+        {
+            var plan = RobotScriptAction.Plan(_library ?? ManagedScriptLibraryService.Instance,
+                Uri.UnescapeDataString(pathSegments[3]));
+            var enabled = plan != null && _coordinator.GetStatusSnapshot().CurrentOperation == null &&
+                DeploymentOverlay.Open(plan, preview: true) != null;
+            await WriteJsonAsync(context, plan == null ? HttpStatusCode.NotFound :
+                enabled ? HttpStatusCode.OK : HttpStatusCode.Conflict,
+                new { enabled, plan?.PlanRevision }, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        if (request.HttpMethod == "GET" && pathSegments.Length == 5 && pathSegments[4] == "deployment-plan" &&
+            IsPathPrefix(pathSegments, "api", "robot-task", "scripts"))
+        {
+            var plan = RobotScriptAction.Plan(_library ?? ManagedScriptLibraryService.Instance,
+                Uri.UnescapeDataString(pathSegments[3]));
+            await WriteJsonAsync(context, plan is null ? HttpStatusCode.NotFound : HttpStatusCode.OK,
+                plan, cancellationToken).ConfigureAwait(false);
             return;
         }
 

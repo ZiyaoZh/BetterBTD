@@ -31,7 +31,7 @@ WPF pages, windows, controls, ViewModels, and presentation support.
 | `BetterBTD/Views/Pages` | 12 |
 | `BetterBTD/Views/Theming` | 2 |
 | `BetterBTD/Views/Windows` | 36 |
-| `BetterBTD/Views/Windows/Overlay` | 6 |
+| `BetterBTD/Views/Windows/Overlay` | 7 |
 
 ## File Inventory
 
@@ -246,6 +246,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 
 | File | Description |
 | --- | --- |
+| [DeploymentOverlayElement.cs](../../../../../BetterBTD/Views/Windows/Overlay/DeploymentOverlayElement.cs) | WPF windows, dialogs, and overlays; primary symbols: DeploymentMarker, DeploymentOverlayElement |
 | [MaskOverlayAnchorElement.cs](../../../../../BetterBTD/Views/Windows/Overlay/MaskOverlayAnchorElement.cs) | WPF windows, dialogs, and overlays; primary symbols: MaskOverlayAnchorElement |
 | [MaskOverlayElement.cs](../../../../../BetterBTD/Views/Windows/Overlay/MaskOverlayElement.cs) | WPF windows, dialogs, and overlays; primary symbols: MaskOverlayElement |
 | [MaskOverlayLineElement.cs](../../../../../BetterBTD/Views/Windows/Overlay/MaskOverlayLineElement.cs) | WPF windows, dialogs, and overlays; primary symbols: MaskOverlayLineElement |

@@ -20,7 +20,8 @@ public sealed class GameStageStateService : IGameStageStateService
 
     public bool IsAvailable => true;
 
-    internal static GameStageStateSnapshot FromVision(VisionSnapshot vision, DateTimeOffset capturedAt)
+    internal static GameStageStateSnapshot FromVision(VisionSnapshot vision, DateTimeOffset capturedAt,
+        long sequence = 0, DateTimeOffset? validUntil = null)
     {
         if (vision.PageId != "battle" || vision.PopupId is not null || vision.Status != "recognized")
         {
@@ -48,6 +49,8 @@ public sealed class GameStageStateService : IGameStageStateService
         return new GameStageStateSnapshot
         {
             CapturedAt = capturedAt,
+            SourceFrameSequence = sequence,
+            ValidUntil = validUntil,
             IsInLevel = true,
             Gold = ReadNumber(controls.FirstOrDefault(control => control.Id == "cash")?.Value),
             Round = currentRound,
@@ -100,7 +103,7 @@ public sealed class GameStageStateService : IGameStageStateService
         }
 
         var debug = ExecutionObservationScope.Current;
-        var snapshot = FromVision(vision, info.CapturedAt);
+        var snapshot = FromVision(vision, info.CapturedAt, info.Sequence, info.ValidUntil);
         SnapshotObserved?.Invoke(GameUiStateService.Observe(vision, info.Sequence, info.CapturedAt, snapshot, info.ValidUntil));
         debug?.Describe($"{vision.Status} page={vision.PageId} popup={vision.PopupId} gold={snapshot.Gold} round={snapshot.Round} placing={snapshot.IsPlacingMonkey}");
         return Task.FromResult<GameStageStateSnapshot?>(snapshot);

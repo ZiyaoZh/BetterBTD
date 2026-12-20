@@ -33,6 +33,13 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             instruction.PlacementAdjustmentAttemptIntervalMilliseconds,
             defaultIntervalMilliseconds: 200);
 
+        if (!isHeroPlacement && context.Options.Deployment is { Cooperative: true } run)
+        {
+            await PlaceCooperativelyAsync(context, run, placementHotkey, selectionCode, requestedCoordinate,
+                cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         await ScriptInstructionHandlerSupport.CancelPlacementModeIfActiveAsync(context, cancellationToken).ConfigureAwait(false);
 
         await ScriptExecutionOperations.RetryAsync(
@@ -370,6 +377,95 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             {
             }
         }
+    }
+
+    private static async Task PlaceCooperativelyAsync(ScriptInstructionExecutionContext context,
+        DeploymentRun run, HotkeyBinding hotkey, string selection, WpfPoint point, CancellationToken token)
+    {
+        var instruction = context.Step.Instruction;
+        var minimum = run.MinimumGold(instruction.MonkeyBindingId);
+        long sequence = 0;
+        var since = DateTimeOffset.UtcNow;
+        var last = since;
+        int? balance = null;
+        int samples = 0;
+        var exits = 0;
+        DateTimeOffset? expires = null;
+
+        ScriptExecutionException Unknown() => ScriptInstructionHandlerSupport.CreateExecutionException(
+            context, "PlacementUncertain", "Cannot confirm cooperative placement.");
+
+        async Task Poll(string phase, int timeout, Func<GameStageStateSnapshot, bool> accept)
+        {
+            run.PlacementPhase = phase;
+            since = DateTimeOffset.UtcNow;
+            samples = 0;
+            await ScriptExecutionOperations.WaitUntilAsync(context, new ScriptWaitOptions
+            {
+                Description = phase, TimeoutMilliseconds = timeout, PollIntervalMilliseconds = 100
+            }, async ct =>
+            {
+                var frame = await context.RuntimeServices.GameStageState.CaptureSnapshotAsync(ct).ConfigureAwait(false);
+                var now = DateTimeOffset.UtcNow;
+                // HUD controls briefly disappear while the cancel/pause button animates.
+                if (frame is { IsInLevel: not false, IsPlacingMonkey: null } &&
+                    now - since < TimeSpan.FromMilliseconds(350) && samples == 0) return false;
+                if (frame == null || frame.IsInLevel != true || frame.IsPlacingMonkey == null ||
+                    frame.SourceFrameSequence <= 0 || frame.CapturedAt > now.AddMilliseconds(50) ||
+                    now - frame.CapturedAt > TimeSpan.FromSeconds(1) || frame.ValidUntil <= now)
+                    throw Unknown();
+                if (frame.SourceFrameSequence == sequence || frame.CapturedAt <= since.AddMilliseconds(50)) return false;
+                if (frame.SourceFrameSequence < sequence || frame.CapturedAt <= last ||
+                    (samples > 0 && frame.CapturedAt - last > TimeSpan.FromSeconds(1))) throw Unknown();
+                sequence = frame.SourceFrameSequence;
+                last = frame.CapturedAt;
+                expires = frame.ValidUntil;
+                samples++;
+                return accept(frame);
+            }, token).ConfigureAwait(false);
+            // A pause at WaitSatisfied must not authorize input based on an old frame.
+            if (DateTimeOffset.UtcNow >= expires || DateTimeOffset.UtcNow - last > TimeSpan.FromMilliseconds(500))
+                throw Unknown();
+        }
+
+        await Poll("PlacementFunds", 60000, frame =>
+        {
+            if (frame.IsPlacingMonkey != false) throw Unknown();
+            return frame.Gold >= minimum;
+        }).ConfigureAwait(false);
+        ScriptExecutionOperations.MoveMouseToScriptCoordinate(context, point, token);
+        ScriptExecutionOperations.PressHotkey(context, hotkey, token);
+        await Poll("PlacementActivation", 5000, frame =>
+        {
+            if (frame.IsPlacingMonkey != true || !(frame.Gold >= minimum)) return false;
+            balance = frame.Gold;
+            return true;
+        }).ConfigureAwait(false);
+
+        // A single exact click. Never retry a purchase after an ambiguous observation.
+        ScriptExecutionOperations.ClickMouseAtScriptCoordinate(context, point, token,
+            clickCount: 1, precision: ScriptClickPrecision.Exact);
+        await Poll("PlacementOutcome", 6000, frame =>
+        {
+            if (frame.IsPlacingMonkey == false) return ++exits >= 2;
+            if (exits != 0 || !(frame.Gold >= balance)) throw Unknown();
+            return samples >= 5 && last - since >= TimeSpan.FromSeconds(2);
+        }).ConfigureAwait(false);
+        if (exits >= 2)
+        {
+            MarkPlaced(context, instruction, selection, point);
+            return;
+        }
+
+        ScriptExecutionOperations.PressKey(context, KeyId.Escape, token);
+        await Poll("PlacementCleanup", 3000, frame =>
+        {
+            if (!(frame.Gold >= balance)) throw Unknown();
+            if (frame.IsPlacingMonkey == false) return ++exits >= 2;
+            if (exits != 0) throw Unknown();
+            return false;
+        }).ConfigureAwait(false);
+        run.Yield(instruction.MonkeyBindingId);
     }
 
     private static void MarkPlaced(

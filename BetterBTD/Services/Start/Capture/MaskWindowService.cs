@@ -123,6 +123,9 @@ public sealed class MaskWindowService
         return result.Success;
     }
 
+    internal void ShowElement(MaskOverlayElement element) =>
+        ExecuteOnUiThread(() => EnsureMaskWindow().RegisterElement(element));
+
     public Guid RegisterRectangle(Rect bounds, Color strokeColor, double strokeThickness = 2, Color? fillColor = null, double cornerRadius = 0)
     {
         return ExecuteOnUiThread(() =>

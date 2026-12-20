@@ -2,6 +2,7 @@ using System.Net;
 using System.IO;
 using System.Net.Http.Json;
 using BetterBTD.Models;
+using BetterBTD.Tests.TestDoubles;
 using BetterBTD.Models.GameElements;
 using BetterBTD.Models.ScriptEditor;
 using BetterBTD.Services.MyScripts;
@@ -22,6 +23,90 @@ namespace BetterBTD.Tests.RobotControl;
 
 public sealed class RobotTaskRuntimeTests
 {
+    [Fact]
+    public async Task ManagedPlanAndRunningOperationShareRevisionAndTargets()
+    {
+        using var root = new RobotScriptActionTests.TemporaryLibrary();
+        var path = Path.Combine(root.Path, "demo.btd");
+        ScriptDocumentService.Instance.Save(path, new ScriptDocument
+        {
+            Instructions =
+            [
+                new() { CommandType = "Wait", WaitMode = "Time", WaitTimeMilliseconds = 900 },
+                new() { CommandType = "PlaceMonkey", MonkeyBindingId = "A", SelectedMonkeyTower = "DartMonkey",
+                    PositionX = 600, PositionY = 300 }
+            ]
+        });
+        var script = root.Library.ImportScript(path);
+        var input = new RecordingScriptInputService { HasTarget = true };
+        long sequence = 0;
+        var action = new RobotScriptAction(root.Library, new()
+        {
+            Input = input, Capture = new NullScriptCaptureService(),
+            GameStageState = new QueueGameStageStateService([])
+            {
+                SnapshotFactory = () => new()
+                {
+                    SourceFrameSequence = ++sequence, IsInLevel = true, Gold = 600,
+                    IsPlacingMonkey = input.PressedHotkeys.Count > 0 && input.Clicks.Count == 0
+                }
+            }
+        });
+        var coordinator = new RobotTaskCoordinator(new RobotActionRegistry([action]), [],
+            new StaticGameUiStateService(), GameCaptureService.Instance,
+            ScriptInputSimulationService.Instance, CoordinateTransformService.Instance);
+        var runtime = new RobotTaskRuntime(coordinator, new RobotTaskHttpServer(coordinator, root.Library),
+            new GameControlLeaseCoordinator(), () => { });
+        var token = RobotTaskConstants.GenerateDefaultAccessToken();
+        var url = $"http://127.0.0.1:{ReservePort()}/";
+        await runtime.StartAsync(new RobotTaskRuntimeOptions { ListenUrl = url, AccessToken = token });
+        try
+        {
+            using var client = new HttpClient { BaseAddress = new Uri(url + "api/robot-task/") };
+            client.DefaultRequestHeaders.Authorization = new("Bearer", token);
+            var plan = await client.GetFromJsonAsync<JsonElement>($"scripts/{script.ScriptId}/deployment-plan");
+            var revision = plan.GetProperty("planRevision").GetString();
+            Assert.Empty(input.Clicks);
+            Assert.Empty(input.PressedHotkeys);
+            var response = await client.PostAsJsonAsync("actions/run_script/start", new
+            {
+                parameters = new { scriptId = script.ScriptId, executionMode = "cooperative",
+                    planRevision = revision, minimumGold = new { A = 200 } }
+            });
+            Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+            var id = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("operationId").GetString();
+            var sawWait = false;
+            using var timeout = new CancellationTokenSource(10000);
+            while (true)
+            {
+                await Task.Delay(50, timeout.Token);
+                var op = await client.GetFromJsonAsync<JsonElement>("operations/" + id, timeout.Token);
+                if (!op.GetProperty("data").TryGetProperty("deployment", out var live)) continue;
+                Assert.Equal(revision, live.GetProperty("planRevision").GetString());
+                if (op.GetProperty("status").GetString() == "Running")
+                {
+                    if (live.GetProperty("next").ValueKind == JsonValueKind.Object)
+                    {
+                        Assert.Equal("A", live.GetProperty("next").GetProperty("bindingId").GetString());
+                        sawWait = true;
+                    }
+                    continue;
+                }
+                Assert.Equal("Completed", op.GetProperty("status").GetString());
+                Assert.True(sawWait);
+                var tower = live.GetProperty("objects")[0];
+                Assert.Equal("Placed", tower.GetProperty("status").GetString());
+                Assert.Equal(plan.GetProperty("towers")[0].GetProperty("x").GetDouble(), tower.GetProperty("x").GetDouble());
+                Assert.Single(input.Clicks);
+                break;
+            }
+        }
+        finally
+        {
+            await runtime.StopAsync();
+        }
+    }
+
     [Theory]
     [InlineData(RobotActionExecutionStatus.Failed)]
     [InlineData(RobotActionExecutionStatus.TimedOut)]
@@ -254,7 +339,7 @@ public sealed class RobotTaskRuntimeTests
                 RequiredScriptSlotIds = ["goldballoon/MonkeyMeadow"]
             },
             (request, _) => { prepared = request; return Task.CompletedTask; });
-        var coordinator = new RobotTaskCoordinator(new RobotActionRegistry([new PreparedTaskProbe()]), [],
+        var coordinator = new RobotTaskCoordinator(new RobotActionRegistry([new PreparedTaskProbe(), new RobotScriptAction(root.Library)]), [],
             new StaticGameUiStateService(), GameCaptureService.Instance,
             ScriptInputSimulationService.Instance, CoordinateTransformService.Instance);
         var runtime = new RobotTaskRuntime(coordinator, new RobotTaskHttpServer(coordinator, root.Library),
@@ -280,6 +365,27 @@ public sealed class RobotTaskRuntimeTests
             Assert.DoesNotContain(script.ScriptId, await client.GetStringAsync("scripts?page=2&pageSize=1"));
             Assert.Contains("MonkeyMeadow", await client.GetStringAsync("scripts/filters"));
             Assert.Contains("stepCount", await client.GetStringAsync("scripts/" + script.ScriptId));
+            Assert.Contains("cooperative", await client.GetStringAsync("actions"));
+            foreach (var mode in new[] { "unsupported", "cooperative" })
+            {
+                var invalid = await client.PostAsJsonAsync("actions/run_script/start", new
+                {
+                    parameters = new { scriptId = script.ScriptId, executionMode = mode, planRevision = "stale" }
+                });
+                Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+                Assert.Contains("InvalidParameter", await invalid.Content.ReadAsStringAsync());
+            }
+            var planPath = $"scripts/{script.ScriptId}/deployment-plan";
+            var plan = await client.GetFromJsonAsync<JsonElement>(planPath);
+            Assert.Equal(1, plan.GetProperty("schemaVersion").GetInt32());
+            Assert.Equal(1920, plan.GetProperty("referenceWidth").GetInt32());
+            Assert.Equal(64, plan.GetProperty("planRevision").GetString()?.Length);
+            Assert.Equal(0, plan.GetProperty("steps").GetArrayLength());
+            Assert.DoesNotContain(root.Path, plan.ToString());
+            Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("scripts/unknown/deployment-plan")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsync("scripts/unknown/deployment-preview", null)).StatusCode);
+            Assert.Equal(HttpStatusCode.OK, (await client.DeleteAsync("deployment-preview")).StatusCode);
+            Assert.Null(runtime.CurrentStatus.CurrentOperation);
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("scripts/unknown")).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("scripts?pageSize=0")).StatusCode);
             var rejected = await client.PostAsJsonAsync("actions/run_auto_task/start", new { parameters = new { taskKey = "loopstage" } });

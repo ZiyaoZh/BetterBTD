@@ -40,7 +40,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
         var upgradeHotkey = ScriptExecutionKeyBindingResolver.ResolveUpgradeHotkey(upgradePath);
         var upgradeCount = Math.Max(1, instruction.UpgradeCount);
         var targetLevel = monkeyState.GetExpectedUpgradeLevel(upgradePath) + upgradeCount;
-        var upgradeDetectionEnabled = instruction.UpgradeDetectionEnabled ?? true;
+        var upgradeDetectionEnabled = context.Options.Deployment?.Cooperative == true || instruction.UpgradeDetectionEnabled != false;
         var upgradeOperationIntervalMilliseconds = ScriptInstructionHandlerSupport.ResolveOperationIntervalMilliseconds(
             context.Options,
             instruction.UpgradeOperationIntervalMilliseconds,
@@ -222,8 +222,12 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
 
         var policy = CreatePolicy(currentLevel);
         int? lastMiss = null;
+        var started = System.Diagnostics.Stopwatch.StartNew();
         while (currentLevel < targetLevel)
         {
+            if (context.Options.Deployment?.Cooperative == true && started.Elapsed >= TimeSpan.FromMinutes(10))
+                throw ScriptInstructionHandlerSupport.CreateExecutionException(context, "UpgradeTimeout",
+                    "Cooperative upgrade did not reach the target level.");
             var observationDelay = policy?.NextObservationDelay(gold, upgradeOperationIntervalMilliseconds) ?? 0;
             if (observationDelay > 0)
             {
@@ -339,6 +343,8 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
             if (ready && panelSnapshot is not null && panelSide.HasValue && panel?.IsHeroPanel == false &&
                 ScriptInstructionHandlerSupport.GetUpgradeLevel(panelSnapshot, panelSide.Value, upgradePath) is int level)
             {
+                if (panel is { TopPathLevel: int top, MiddlePathLevel: int middle, BottomPathLevel: int bottom })
+                    context.Options.Deployment?.Observe(context.Step.Instruction.TargetMonkeyBindingId, new(top, middle, bottom));
                 return (level, panelSnapshot.IsInLevel == true ? panelSnapshot.Gold : null, reselections > 0);
             }
 

@@ -19,7 +19,7 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | `BetterBTD.Tests/Core/Simulator` | 1 |
 | `BetterBTD.Tests/GameControl` | 2 |
 | `BetterBTD.Tests/RobotControl` | 6 |
-| `BetterBTD.Tests/ScriptExecution` | 10 |
+| `BetterBTD.Tests/ScriptExecution` | 11 |
 | `BetterBTD.Tests/ScriptExecution/Handlers` | 9 |
 | `BetterBTD.Tests/Services` | 26 |
 | `BetterBTD.Tests/Settings` | 1 |
@@ -96,6 +96,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | File | Description |
 | --- | --- |
 | [AutoVisionScriptObservationTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/AutoVisionScriptObservationTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: AutoVisionScriptObservationTests |
+| [DeploymentTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/DeploymentTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: DeploymentTests |
 | [ScriptExecutionIntervalStrategyTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptExecutionIntervalStrategyTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptExecutionIntervalStrategyTests |
 | [ScriptExperienceTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptExperienceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptExperienceTests |
 | [ScriptFailureLocalizationTests.cs](../../../../../BetterBTD.Tests/ScriptExecution/ScriptFailureLocalizationTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptFailureLocalizationTests |

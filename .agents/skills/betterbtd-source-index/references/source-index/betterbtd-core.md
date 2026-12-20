@@ -20,7 +20,7 @@ UI-independent execution, automatic tasks, simulation, control leases, and helpe
 | `BetterBTD/Core/Config` | 2 |
 | `BetterBTD/Core/GameControl` | 2 |
 | `BetterBTD/Core/RobotControl` | 6 |
-| `BetterBTD/Core/ScriptExecution` | 11 |
+| `BetterBTD/Core/ScriptExecution` | 12 |
 | `BetterBTD/Core/ScriptExecution/Handlers` | 18 |
 | `BetterBTD/Core/ScriptExecution/Handlers/Support` | 2 |
 | `BetterBTD/Core/ScriptExecution/Humanization` | 3 |
@@ -98,6 +98,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 
 | File | Description |
 | --- | --- |
+| [DeploymentPlan.cs](../../../../../BetterBTD/Core/ScriptExecution/DeploymentPlan.cs) | UI-independent script execution, sessions, and scheduling; primary symbols: DeploymentStep, DeploymentTower, DeploymentWarning, DeploymentPlan, DeploymentObject |
 | [ScriptExecutionKeyBindingResolver.cs](../../../../../BetterBTD/Core/ScriptExecution/ScriptExecutionKeyBindingResolver.cs) | UI-independent script execution, sessions, and scheduling; primary symbols: ScriptExecutionKeyBindingResolver |
 | [ScriptExecutionOperations.cs](../../../../../BetterBTD/Core/ScriptExecution/ScriptExecutionOperations.cs) | UI-independent script execution, sessions, and scheduling; primary symbols: ScriptRetryOptions, ScriptWaitOptions, ScriptExecutionException, ScriptExecutionOperations |
 | [ScriptExecutionRuntimeContextBuilder.cs](../../../../../BetterBTD/Core/ScriptExecution/ScriptExecutionRuntimeContextBuilder.cs) | UI-independent script execution, sessions, and scheduling; primary symbols: struct, ScriptExecutionRuntimeContextBuilder |

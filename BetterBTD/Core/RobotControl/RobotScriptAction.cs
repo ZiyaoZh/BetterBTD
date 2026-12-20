@@ -1,8 +1,10 @@
 using System.Collections.Specialized;
 using System.IO;
+using BetterBTD.Services.Start.Capture;
 using System.Text.Json;
 using BetterBTD.Core.ScriptExecution;
 using BetterBTD.Core.ScriptExecution.Handlers;
+using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.GameElements;
 using BetterBTD.Models.MyScripts;
@@ -13,8 +15,11 @@ using BetterBTD.Services.Shell.Localization;
 
 namespace BetterBTD.Core.RobotControl;
 
-internal sealed class RobotScriptAction : IRobotGameAction
+internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = null,
+    ScriptExecutionRuntimeServices? runtimeServices = null) : IRobotGameAction
 {
+    private ManagedScriptLibraryService Library => library ?? ManagedScriptLibraryService.Instance;
+
     internal sealed record ScriptInfo(string ScriptId, string Name, string Map, string Difficulty, string Mode, string Hero, string[] TaskKeys, bool Available = true);
 
     public string Key => Metadata.Key;
@@ -23,7 +28,15 @@ internal sealed class RobotScriptAction : IRobotGameAction
     {
         Key = "run_script",
         DisplayName = "Run managed script",
-        Parameters = [new() { Key = "scriptId", DisplayName = "Script ID" }],
+        Parameters =
+        [
+            new() { Key = "scriptId", DisplayName = "Script ID" },
+            new() { Key = "executionMode", Type = RobotActionParameterType.Enum, IsRequired = false,
+                DisplayName = "Execution mode", AllowedValues = ["normal", "cooperative"] },
+            new() { Key = "planRevision", DisplayName = "Deployment revision", IsRequired = false },
+            new() { Key = "overlay", DisplayName = "Deployment overlay", Type = RobotActionParameterType.Boolean, IsRequired = false },
+            new() { Key = "minimumGold", DisplayName = "Gold by binding", Type = RobotActionParameterType.Object, IsRequired = false }
+        ],
         AllowedUiStates = [GameUiStateId.InLevel],
         TimeoutMs = 6 * 60 * 60 * 1000
     };
@@ -51,6 +64,41 @@ internal sealed class RobotScriptAction : IRobotGameAction
 
     internal static ScriptInfo[] GetScripts(ManagedScriptLibraryService library) =>
         library.GetScriptIndex().Where(Available).Select(Describe).ToArray();
+
+    internal static DeploymentPlan? Plan(ManagedScriptLibraryService library, string id) =>
+        IsSafeId(id) && library.TryGetManagedScriptFilePath(id, out var path)
+            ? DeploymentPlan.Build(ScriptTaskFlowService.Instance.BuildPreview(ScriptDocumentService.Instance.Load(path))) : null;
+
+    internal static DeploymentRun? Prepare(DeploymentPlan plan, RobotActionRequest request)
+    {
+        var parameters = request.Parameters;
+        if (parameters.Keys.Any(k => k is not ("scriptId" or "executionMode" or "planRevision" or "minimumGold" or "overlay")))
+            return null;
+        string? Read(string key, string? fallback) => !parameters.TryGetValue(key, out var value) ? fallback :
+            value switch
+            {
+                string text => text,
+                JsonElement { ValueKind: JsonValueKind.String } json => json.GetString(),
+                _ => null
+            };
+        if (parameters.TryGetValue("overlay", out var overlay) &&
+            overlay is not (bool or JsonElement { ValueKind: JsonValueKind.True or JsonValueKind.False })) return null;
+        var mode = Read("executionMode", "normal");
+        if (Read("planRevision", mode == "normal" ? plan.PlanRevision : null) != plan.PlanRevision)
+            return null;
+        if (mode == "normal") return parameters.ContainsKey("minimumGold") ? null : new(plan, null);
+        if (mode != "cooperative" || !plan.CooperativeCompatible ||
+            !parameters.TryGetValue("minimumGold", out var raw) ||
+            raw is not JsonElement { ValueKind: JsonValueKind.Object } map) return null;
+        var prices = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in map.EnumerateObject())
+        {
+            if (entry.Value.ValueKind != JsonValueKind.Number || !entry.Value.TryGetInt32(out var amount) ||
+                amount <= 0 || !prices.TryAdd(entry.Name, amount)) return null;
+        }
+        return plan.Towers.All(t => t.IconKey.StartsWith("Hero:", StringComparison.OrdinalIgnoreCase) ||
+            prices.ContainsKey(t.BindingId)) ? new(plan, prices) : null;
+    }
 
     internal static object? Detail(ManagedScriptLibraryService library, string id)
     {
@@ -143,7 +191,30 @@ internal sealed class RobotScriptAction : IRobotGameAction
         RobotActionContext context, RobotActionRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(Resolve(context.CurrentSnapshot, request, ManagedScriptLibraryService.Instance, out _, out _));
+        var check = Resolve(context.CurrentSnapshot, request, Library, out _, out var path);
+        if (check.CanExecute && request.Parameters.Count > 1)
+            check = PrepareFlow(path, request, out _, out _);
+        return Task.FromResult(check);
+    }
+
+    private static RobotActionPrecheckResult PrepareFlow(string path, RobotActionRequest request,
+        out ScriptTaskFlow? flow, out DeploymentRun? run)
+    {
+        flow = null;
+        run = null;
+        try
+        {
+            flow = ScriptTaskFlowService.Instance.LoadFromFile(path);
+            run = Prepare(DeploymentPlan.Build(flow), request);
+            return run != null ? RobotActionPrecheckResult.Success() :
+                RobotActionPrecheckResult.Reject(RobotActionErrorCodes.InvalidParameter,
+                    "Check executionMode, planRevision, minimumGold and deployment warnings.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
+            or JsonException or ArgumentException or KeyNotFoundException or InvalidOperationException)
+        {
+            return RobotActionPrecheckResult.Reject(RobotActionErrorCodes.InvalidParameter, "Cannot load the managed script.");
+        }
     }
 
     public async Task<RobotActionResult> ExecuteAsync(
@@ -151,16 +222,16 @@ internal sealed class RobotScriptAction : IRobotGameAction
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var check = Resolve(context.CurrentSnapshot, request, ManagedScriptLibraryService.Instance, out var id, out var path);
+        var check = Resolve(context.CurrentSnapshot, request, Library, out var id, out var path);
         if (!check.CanExecute)
         {
             return RobotActionResult.Failed(check.Code, check.Message);
         }
 
-        ScriptTaskFlow flow;
+        check = PrepareFlow(path, request, out var flow, out var run);
+        if (flow == null || run == null) return RobotActionResult.Failed(check.Code, check.Message);
         try
         {
-            flow = ScriptTaskFlowService.Instance.LoadFromFile(path);
             foreach (var step in flow.Steps)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -173,8 +244,13 @@ internal sealed class RobotScriptAction : IRobotGameAction
             return RobotActionResult.Failed(RobotActionErrorCodes.InvalidParameter, "Cannot load or validate the managed script.");
         }
 
+        DeploymentOverlay.ClearPreview();
+        using var overlay = request.Parameters.GetValueOrDefault("overlay") is true or JsonElement { ValueKind: JsonValueKind.True }
+            ? DeploymentOverlay.Open(run.Plan, preview: false) : null;
         void ReportProgress(object? sender, ScriptExecutionProgressSnapshot state)
         {
+            var snapshot = run.Snapshot();
+            overlay?.Update(snapshot, state.RunState != ScriptExecutionRunState.Running);
             progress.Report(new RobotActionProgress
             {
                 OperationId = context.OperationId,
@@ -182,6 +258,9 @@ internal sealed class RobotScriptAction : IRobotGameAction
                 Data = new Dictionary<string, object?>
                 {
                     ["scriptId"] = id,
+                    ["deployment"] = snapshot,
+                    ["stepIndex"] = state.CurrentStepIndex,
+                    ["placementPhase"] = run.PlacementPhase,
                     ["runState"] = state.RunState,
                     ["completedStepCount"] = state.CompletedStepCount,
                     ["totalSteps"] = flow.Steps.Count,
@@ -204,10 +283,11 @@ internal sealed class RobotScriptAction : IRobotGameAction
         executor.ProgressChanged += ReportProgress;
         try
         {
-            var result = await executor.ExecuteAsync(flow, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var options = new ScriptExecutionOptions { Deployment = run, RuntimeServices = runtimeServices };
+            var result = await executor.ExecuteAsync(flow, options, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             context.ObservedSnapshot = await context.GameUiState.CaptureSnapshotAsync(cancellationToken).ConfigureAwait(false);
-            return ToActionResult(id, result);
+            return ToActionResult(id, result, run);
         }
         finally
         {
@@ -215,7 +295,7 @@ internal sealed class RobotScriptAction : IRobotGameAction
         }
     }
 
-    internal static RobotActionResult ToActionResult(string id, ScriptExecutionResult result)
+    internal static RobotActionResult ToActionResult(string id, ScriptExecutionResult result, DeploymentRun? run = null)
     {
         var data = new Dictionary<string, object?>
         {
@@ -226,6 +306,7 @@ internal sealed class RobotScriptAction : IRobotGameAction
             ["commandType"] = result.Failure?.CommandType,
             ["checkpoint"] = result.Failure?.Checkpoint
         };
+        if (run != null) data["deployment"] = run.Snapshot();
         return result.Status switch
         {
             ScriptExecutionStatus.Completed => RobotActionResult.Completed("Script completed.", data),

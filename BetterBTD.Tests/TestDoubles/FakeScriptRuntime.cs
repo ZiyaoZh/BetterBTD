@@ -44,10 +44,12 @@ internal sealed class RecordingScriptInputService : IScriptInputService
 
     public Exception? ReleaseAllKeysException { get; set; }
 
+    public bool HasTarget { get; init; }
+
     public bool TryGetTargetWindowInfo(out GameWindowInfo windowInfo)
     {
-        windowInfo = default!;
-        return false;
+        windowInfo = default;
+        return HasTarget;
     }
 
     public WpfPoint ConvertScriptToScreenCoordinate(WpfPoint scriptCoordinate)
@@ -145,6 +147,8 @@ internal sealed class QueueGameStageStateService : IGameStageStateService
 
     public bool IsAvailable => true;
 
+    public Func<GameStageStateSnapshot?>? SnapshotFactory { get; init; }
+
     public int CaptureSnapshotCallCount { get; private set; }
 
     public Task<bool?> GetIsInLevelAsync(CancellationToken cancellationToken = default)
@@ -222,6 +226,7 @@ internal sealed class QueueGameStageStateService : IGameStageStateService
     {
         CaptureSnapshotCallCount++;
 
+        if (SnapshotFactory != null) return Task.FromResult(SnapshotFactory());
         if (_snapshots.Count > 0)
         {
             _lastSnapshot = _snapshots.Dequeue();

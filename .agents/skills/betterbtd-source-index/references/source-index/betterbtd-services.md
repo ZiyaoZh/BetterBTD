@@ -23,7 +23,7 @@ Capture, recognition, persistence, settings, editor, task adapters, and protocol
 | `BetterBTD/Services/Shared` | 4 |
 | `BetterBTD/Services/Shell/Localization` | 17 |
 | `BetterBTD/Services/Start` | 1 |
-| `BetterBTD/Services/Start/Capture` | 4 |
+| `BetterBTD/Services/Start/Capture` | 5 |
 | `BetterBTD/Services/Tasks/AutoTasks` | 9 |
 | `BetterBTD/Services/Tasks/CaptureAnalysis` | 3 |
 | `BetterBTD/Services/Tasks/Input` | 3 |
@@ -139,6 +139,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | File | Description |
 | --- | --- |
 | [CaptureTestStageStateDisplayService.cs](../../../../../BetterBTD/Services/Start/Capture/CaptureTestStageStateDisplayService.cs) | Target-window discovery, capture sessions, and capture diagnostics; primary symbols: CaptureTestStageStateDisplayService |
+| [DeploymentOverlay.cs](../../../../../BetterBTD/Services/Start/Capture/DeploymentOverlay.cs) | Target-window discovery, capture sessions, and capture diagnostics; primary symbols: DeploymentOverlay |
 | [GameCaptureService.cs](../../../../../BetterBTD/Services/Start/Capture/GameCaptureService.cs) | Target-window discovery, capture sessions, and capture diagnostics; primary symbols: struct, GameCaptureService |
 | [GameWindowInfoService.cs](../../../../../BetterBTD/Services/Start/Capture/GameWindowInfoService.cs) | Target-window discovery, capture sessions, and capture diagnostics; primary symbols: GameWindowInfoService |
 | [MaskWindowService.cs](../../../../../BetterBTD/Services/Start/Capture/MaskWindowService.cs) | Target-window discovery, capture sessions, and capture diagnostics; primary symbols: MaskWindowService |
@@ -178,7 +179,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | File | Description |
 | --- | --- |
 | [RobotAutoTaskAction.cs](../../../../../BetterBTD/Services/Tasks/RobotControl/RobotAutoTaskAction.cs) | Robot-control service adapters; primary symbols: RobotAutoTaskAction |
-| [RobotTaskHttpServer.cs](../../../../../BetterBTD/Services/Tasks/RobotControl/RobotTaskHttpServer.cs) | Robot-control service adapters; primary symbols: RobotTaskHttpServer, RobotActionHttpRequestPayload |
+| [RobotTaskHttpServer.cs](../../../../../BetterBTD/Services/Tasks/RobotControl/RobotTaskHttpServer.cs) | Robot-control service adapters; primary symbols: RobotTaskHttpServer, AlertFilter, RobotActionHttpRequestPayload |
 | [RobotTaskRuntime.cs](../../../../../BetterBTD/Services/Tasks/RobotControl/RobotTaskRuntime.cs) | Robot-control service adapters; primary symbols: RobotTaskRuntime |
 
 ### `BetterBTD/Services/Tasks/ScriptExecution`

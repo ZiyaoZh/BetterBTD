@@ -16,6 +16,7 @@ public sealed class WaitInstructionHandler : ScriptInstructionHandlerBase
     {
         var instruction = context.Step.Instruction;
         var waitMode = instruction.WaitMode;
+        var timeout = context.Options.Deployment?.Cooperative == true ? 600000 : IndefiniteWaitTimeoutMilliseconds;
 
         switch (waitMode)
         {
@@ -32,7 +33,7 @@ public sealed class WaitInstructionHandler : ScriptInstructionHandlerBase
                     context,
                     new ScriptWaitOptions
                     {
-                        TimeoutMilliseconds = IndefiniteWaitTimeoutMilliseconds,
+                        TimeoutMilliseconds = timeout,
                         PollIntervalMilliseconds = WaitPollIntervalMilliseconds,
                         Description = $"gold >= {instruction.WaitGoldAmount}"
                     },
@@ -50,7 +51,7 @@ public sealed class WaitInstructionHandler : ScriptInstructionHandlerBase
                     context,
                     new ScriptWaitOptions
                     {
-                        TimeoutMilliseconds = IndefiniteWaitTimeoutMilliseconds,
+                        TimeoutMilliseconds = timeout,
                         PollIntervalMilliseconds = WaitPollIntervalMilliseconds,
                         Description = $"round >= {instruction.WaitRoundCount}"
                     },
@@ -80,7 +81,7 @@ public sealed class WaitInstructionHandler : ScriptInstructionHandlerBase
                     context,
                     new ScriptWaitOptions
                     {
-                        TimeoutMilliseconds = IndefiniteWaitTimeoutMilliseconds,
+                        TimeoutMilliseconds = timeout,
                         PollIntervalMilliseconds = WaitPollIntervalMilliseconds,
                         Description = $"color at {ScriptInstructionHandlerSupport.FormatPoint(targetCoordinate)} matches {instruction.WaitColorHex}"
                     },

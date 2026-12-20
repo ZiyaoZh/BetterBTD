@@ -25,7 +25,12 @@ public sealed class ScriptTaskFlowService
         return Build(document, filePath);
     }
 
-    public ScriptTaskFlow Build(ScriptDocument document, string? sourceFilePath = null)
+    public ScriptTaskFlow Build(ScriptDocument document, string? sourceFilePath = null) =>
+        BuildCore(document, sourceFilePath, preview: false);
+
+    internal ScriptTaskFlow BuildPreview(ScriptDocument document) => BuildCore(document, null, preview: true);
+
+    private static ScriptTaskFlow BuildCore(ScriptDocument document, string? sourceFilePath, bool preview)
     {
         ArgumentNullException.ThrowIfNull(document);
 
@@ -39,6 +44,14 @@ public sealed class ScriptTaskFlowService
             var instruction = document.Instructions[index];
             if (!Enum.TryParse<ScriptCommandType>(instruction.CommandType, true, out var commandType))
             {
+                if (preview)
+                {
+                    steps.Add(new ScriptTaskFlowStep
+                    {
+                        Index = index, CommandType = (ScriptCommandType)(-1), Instruction = instruction
+                    });
+                    continue;
+                }
                 throw ScriptExecutionException.WithLocalization(
                     new InvalidDataException($"Unsupported script command type '{instruction.CommandType}' at index {index}."),
                     "Editor.Runtime.Error.UnsupportedCommand",

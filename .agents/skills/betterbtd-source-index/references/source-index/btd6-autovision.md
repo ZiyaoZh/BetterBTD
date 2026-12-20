@@ -55,7 +55,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | --- | --- |
 | [BasicPage.cs](../../../../../Btd6.AutoVision/src/Pages/BasicPage.cs) | Page, popup, and observable control definitions; primary symbols: BasicPage, RewardPage |
 | [BattleMenus.cs](../../../../../Btd6.AutoVision/src/Pages/BattleMenus.cs) | Page, popup, and observable control definitions; primary symbols: PausePage, VictoryStatsPage, VictoryRewardsPage, MapReviewPage, GameOverStatsPage |
-| [BattlePage.cs](../../../../../Btd6.AutoVision/src/Pages/BattlePage.cs) | Page, popup, and observable control definitions; primary symbols: BattlePage |
+| [BattlePage.cs](../../../../../Btd6.AutoVision/src/Pages/BattlePage.cs) | Page, popup, and observable control definitions; primary symbols: BattlePage, TeammateControl |
 | [CoopPages.cs](../../../../../Btd6.AutoVision/src/Pages/CoopPages.cs) | Page, popup, and observable control definitions; primary symbols: CoopMapsPage, CoopMapInfo, CoopMapCard, CoopLobbyPage |
 | [EntryPages.cs](../../../../../Btd6.AutoVision/src/Pages/EntryPages.cs) | Page, popup, and observable control definitions; primary symbols: HomePage |
 | [GameControls.cs](../../../../../Btd6.AutoVision/src/Pages/GameControls.cs) | Page, popup, and observable control definitions; primary symbols: ControlAvailability, GameControl, ObservedControl, Button, TextLabel |

@@ -59,6 +59,8 @@ public partial class MaskWindow : Window
         Height = bounds.Height / safeScaleFactor;
     }
 
+    internal Guid RegisterElement(MaskOverlayElement element) => OverlaySurface.AddElement(element);
+
     public Guid RegisterRectangle(Rect bounds, Color strokeColor, double strokeThickness = 2, Color? fillColor = null, double cornerRadius = 0)
     {
         return OverlaySurface.AddElement(new MaskOverlayRectangleElement(Guid.NewGuid(), bounds, strokeColor, strokeThickness, fillColor, cornerRadius));

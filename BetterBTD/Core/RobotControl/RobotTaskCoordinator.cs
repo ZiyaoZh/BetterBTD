@@ -343,6 +343,7 @@ public sealed class RobotTaskCoordinator
                 {
                     Status = RobotActionExecutionStatus.TimedOut,
                     Code = RobotActionErrorCodes.TimedOut,
+                    Data = GetStatusSnapshot().CurrentOperation?.Data ?? new Dictionary<string, object?>(),
                     Message = $"Action '{action.Key}' timed out after {timeoutMs} ms."
                 };
             }

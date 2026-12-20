@@ -91,6 +91,64 @@ GET /api/robot-task/scripts?taskKey=loopstage&map=MonkeyMeadow&difficulty=Easy&m
 - 列表项包含 `scriptId`、`name`、`map`、`difficulty`、`mode`、`hero`、`available`、`taskKeys`。候选任务按元数据推断。循环刷关可选全部托管脚本，竞速检索只列出带 `race` 标签的脚本，金气球按初级地图、黑框按难度模式、猴子经验按地图及简单标准昆西筛选。候选结果不能保证通关或符合当期竞速。启动竞速时可明确指定未贴标签的脚本。
 - `GET scripts/{scriptId}` 返回单个列表项及 `description`、`tags`、`scriptVersion`、`formatVersion`、`stepCount`。未知或不可用的 ID 返回 404。接口不接受文件路径。
 
+### 部署教程和协作执行 v1
+
+以下路由共用机器人鉴权。先从 `GET actions` 找到 `run_script`，确认 `isImplemented` 为真且 `parameters` 中 `executionMode.allowedValues` 含 `cooperative`。然后获取计划并检查 `schemaVersion == 1`、`cooperativeCompatible`、地图和各项警告。任何一项不满足时停止协作启动。旧服务器可能忽略新增参数，不能只检查动作名。
+
+| 请求 | 效果 |
+|---|---|
+| `GET scripts/{scriptId}/deployment-plan` | 只读托管脚本。无需战场或游戏输入，未知 ID 返回 404 |
+| `POST scripts/{scriptId}/deployment-preview` | 无请求体，开启或替换本机攻略遮罩。返回 `enabled` 和 `planRevision`。有运行任务时返回 409。只在识别到无弹窗的战场后绘制 |
+| `DELETE deployment-preview` | 关闭预览，不取消脚本，也不清空其他遮罩 |
+| `POST actions/run_script/start` | 传 `parameters.scriptId`。默认 `executionMode=normal`、`overlay=false`。两种模式都可加 `overlay: true`，执行结束自动清理。启动脚本会替换已有预览 |
+| `GET operations/{operationId}` | 轮询运行中和终态的 `data.deployment`。刚受理或尚未进入执行器时可能没有该字段 |
+
+计划的 `scriptId`、`planRevision`（规范化文档摘要）和运行响应外层的 `operationId` 分别标识脚本、内容和本次运行。普通模式也可提供版本锁。预检和执行前都会拒绝不匹配的版本。协作模式必须提供版本和 `minimumGold` 对象，键为每只普通塔的 bindingId，值为本局放置时至少需要的正整数金币。按实际难度、费用和折扣配置，免费塔可保守填 1。BetterBTD 没有本局精确价格表，低估门槛会削弱保护，高估会延迟放置。英雄走原有必放流程。未知模式、错误类型、缺少普通塔的门槛或阻断警告会拒绝协作。
+
+以下 PowerShell 示例沿用本页的 `$base` 和 `$headers`，仅用于已确认每只普通飞镖猴 170 金币足够的脚本。根据实际战场调整价格。单独预览可只执行前两次脚本请求和 DELETE。
+
+```powershell
+$action = (Invoke-RestMethod "$base/actions" -Headers $headers).actions | Where-Object key -eq run_script
+$mode = $action.parameters | Where-Object key -eq executionMode
+if (!$action.isImplemented -or 'cooperative' -notin $mode.allowedValues) { throw '需要支持协作的服务端' }
+$id = '替换成托管脚本ID'
+$plan = Invoke-RestMethod "$base/scripts/$id/deployment-plan" -Headers $headers
+Invoke-RestMethod "$base/scripts/$id/deployment-preview" -Method Post -Headers $headers
+Invoke-RestMethod "$base/deployment-preview" -Method Delete -Headers $headers
+if ($plan.schemaVersion -ne 1 -or !$plan.cooperativeCompatible) { throw '检查计划警告' }
+$funds = @{}
+foreach ($tower in $plan.towers) {
+    if ($tower.iconKey -ne 'Tower:DartMonkey') { throw '请为其他塔型核定费用' }
+    $funds[$tower.bindingId] = 170
+}
+$body = @{ parameters = @{ scriptId = $id; executionMode = 'cooperative'; overlay = $true
+    planRevision = $plan.planRevision; minimumGold = $funds } } | ConvertTo-Json -Depth 5
+$op = Invoke-RestMethod "$base/actions/run_script/start" -Method Post -Headers $headers -ContentType application/json -Body $body
+$state = Invoke-RestMethod "$base/operations/$($op.operationId)" -Headers $headers
+$state.data.deployment
+```
+
+计划的 `referenceWidth=1920`、`referenceHeight=1080`，坐标与上文 screenshot 的 `gameArea` 映射一致。与游戏源一起裁剪、缩放。截图和识别帧不合成教程。图标可按 `iconKey` 查找授权素材，本机使用矢量猴子标记和本地化塔名。
+
+- `towers[]` 按放置顺序给出 `bindingId, order, iconKey, placeIndex, x, y, sellIndex, finalLevels`。编号从 1 开始，步骤从 0 开始。没有出售时 sellIndex 为空。英雄和无法确定的路线不显示最终等级。
+- `steps[]` 保留步骤索引 `index`、`command`、绑定和放置或改坐标的 x/y。升级含 `path, before, after`，等级对象为 `{top,middle,bottom}`。独立等待含 `waitMode, waitTarget`（毫秒、金币或回合，颜色等待目标为空）。全局技能含 `ability`。未关联的步骤 bindingId 为空。`warnings[]` 给出 `index, code, blocking`。未知指令、无效引用、自由点击等需要人工处理。独立等待、全局技能、依赖出售收入等提示需结合实际策略审查。
+- 运行中保留原进度字段，并附加 `stepIndex` 和 `placementPhase`。以下是 `data.deployment` 的字段节选。运行期间按绑定合并 `objects` 和计划，已放置点用运行坐标替代计划坐标，`current` 为首个未完成步骤，`next` 为紧随其后的脚本步骤，均与计划的步骤结构一致。完成后两者为空。普通模式未检测的放置记为 `Unverified`。
+
+```json
+{
+  "schemaVersion": 1, "executionMode": "cooperative",
+  "objects": [
+    {"bindingId":"A","status":"Yielded","reason":"PositionUnavailable","observedLevels":null},
+    {"bindingId":"B","status":"Placed","x":954,"y":450,
+     "expectedLevels":{"top":1,"middle":0,"bottom":0},"observedLevels":{"top":1,"middle":0,"bottom":0}}
+  ],
+  "successfulCount":2, "yieldedCount":1, "skippedCount":2,
+  "skippedIndices":[2,4], "skipReason":"BindingYielded"
+}
+```
+
+`completedStepCount` 和终态 `executedStepCount` 沿用流程计数，包含让出和跳过。实测值是最近一次完整读取的面板等级，空值表示未知。让出只代表机器人放弃该绑定，保留原计划建议，不能推断队友已建塔。已出售显示为 `Sold`。只在局次和版本一致时消费快照，终态、停止、切图或失联应撤下标记。参见[执行与实测说明](reference/script-engine.md#多人协作与教程遮罩)。
+
 ### 参数化自动任务
 
 先请求 `GET tasks/{taskKey}` 确认服务器支持所需参数。旧版可能忽略 `options`，尤其不能依赖旧版执行 `maxRuns` 限制。当前开放下表五种任务，收集活动和奥德赛尚未开放识图。所有写入与启动都需要监听口令。

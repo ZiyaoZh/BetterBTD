@@ -57,6 +57,8 @@ public sealed class ScriptExecutionWindowSettings
 
 public sealed class ScriptExecutionOptions
 {
+    internal BetterBTD.Core.ScriptExecution.DeploymentRun? Deployment { get; init; }
+
     public int StartStepIndex { get; init; }
 
     public int? EndStepIndexExclusive { get; init; }
@@ -258,6 +260,10 @@ public sealed class GameStageUpgradePanelState
 
 public sealed class GameStageStateSnapshot
 {
+    public long SourceFrameSequence { get; init; }
+
+    public DateTimeOffset? ValidUntil { get; init; }
+
     public DateTimeOffset CapturedAt { get; init; } = DateTimeOffset.UtcNow;
 
     public bool? IsInLevel { get; init; }

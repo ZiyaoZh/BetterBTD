@@ -174,9 +174,11 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
             var experience = experiencePath is null ? null :
                 await store.LoadAsync(experiencePath, options.ExperienceMode, cancellationToken).ConfigureAwait(false);
 
-            var state = new ScriptExecutionState();
-            state.SeedMonkeyStates(taskFlow.Document.MonkeyObjects);
-            if (normalizedStartStepIndex > 0 && normalizedStartStepIndex < taskFlow.Steps.Count)
+            var deployment = options.Deployment;
+            var state = deployment?.State ?? new ScriptExecutionState();
+            if (deployment != null) deployment.Restore(taskFlow, normalizedStartStepIndex);
+            else state.SeedMonkeyStates(taskFlow.Document.MonkeyObjects);
+            if (deployment == null && normalizedStartStepIndex > 0 && normalizedStartStepIndex < taskFlow.Steps.Count)
             {
                 var startStep = taskFlow.Steps[normalizedStartStepIndex];
                 executionSession.MarkContextBuilding(
@@ -221,14 +223,20 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
                     HumanizationPolicy = humanizationPolicy
                 };
 
-                var handler = _handlerRegistry.GetRequiredHandler(step.CommandType);
-                await handler.HandleAsync(context, cancellationToken).ConfigureAwait(false);
+                var skipped = deployment?.Begin() == true;
+                if (!skipped)
+                {
+                    var handler = _handlerRegistry.GetRequiredHandler(step.CommandType);
+                    await handler.HandleAsync(context, cancellationToken).ConfigureAwait(false);
+                }
+                deployment?.Complete(step, skipped);
 
                 observation?.Reset("Instruction completed");
                 executedStepCount++;
                 lastCompletedStepIndex = step.Index;
                 executionSession.MarkStepCompleted(executedStepCount, lastCompletedStepIndex);
 
+                if (skipped) continue;
                 var baseInstructionIntervalMs = ResolveInstructionInterval(step, options);
                 var instructionIntervalMs = humanizationPolicy.SampleDelayMilliseconds(
                     baseInstructionIntervalMs,
