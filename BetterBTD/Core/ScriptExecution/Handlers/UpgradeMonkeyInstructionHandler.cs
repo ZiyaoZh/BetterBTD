@@ -199,7 +199,8 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                 "Failed to detect the upgrade panel for the selected monkey.",
                 messageKey: "Editor.Runtime.Error.UpgradePanelNotDetected");
 
-        var (currentLevel, gold) = await ReadUpgradeLevelAsync(context, instruction, panelSnapshot, upgradePath, cancellationToken).ConfigureAwait(false);
+        var (currentLevel, gold, _) = await ReadUpgradeLevelAsync(
+            context, instruction, panelSnapshot, targetCoordinate, upgradePath, cancellationToken).ConfigureAwait(false);
         if (currentLevel >= targetLevel)
         {
             await ScriptExecutionOperations.CheckpointAsync(
@@ -273,8 +274,14 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                         cancellationToken).ConfigureAwait(false);
             }
 
-            var (nextLevel, nextGold) = await ReadUpgradeLevelAsync(
-                context, instruction, panelSnapshot, upgradePath, cancellationToken).ConfigureAwait(false);
+            var (nextLevel, nextGold, reselected) = await ReadUpgradeLevelAsync(
+                context, instruction, panelSnapshot, targetCoordinate, upgradePath, cancellationToken).ConfigureAwait(false);
+            if (reselected)
+            {
+                experience = null;
+                policy = null;
+                lastMiss = null;
+            }
             if (gold is null || nextGold is null || nextGold < 0)
             {
                 lastMiss = null;
@@ -309,42 +316,67 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
         monkeyState.SetExpectedUpgradeLevel(upgradePath, targetLevel);
     }
 
-    private static async Task<(int Level, int? Gold)> ReadUpgradeLevelAsync(
+    private static async Task<(int Level, int? Gold, bool Reselected)> ReadUpgradeLevelAsync(
         ScriptInstructionExecutionContext context,
         ScriptInstructionDocument instruction,
         GameStageStateSnapshot? panelSnapshot,
+        WpfPoint targetCoordinate,
         UpgradePathType upgradePath,
         CancellationToken cancellationToken)
     {
         const int maxRetries = 10;
         const int retryIntervalMilliseconds = 100;
+        const int maxReselections = 2;
+        var reselections = 0;
+        var previousSelection = DateTimeOffset.MinValue;
 
         for (var attempt = 0; ; attempt++)
         {
             var panelSide = ScriptInstructionHandlerSupport.ResolveVisibleUpgradePanelSide(panelSnapshot);
-            if (panelSnapshot is not null && panelSide.HasValue &&
+            var panel = panelSide == UpgradePanelSide.Right ? panelSnapshot?.RightUpgradePanel : panelSnapshot?.LeftUpgradePanel;
+            var ready = panelSnapshot is { IsPlacingMonkey: not true, IsInLevel: not false } &&
+                        panelSnapshot.CapturedAt > previousSelection;
+            if (ready && panelSnapshot is not null && panelSide.HasValue && panel?.IsHeroPanel == false &&
                 ScriptInstructionHandlerSupport.GetUpgradeLevel(panelSnapshot, panelSide.Value, upgradePath) is int level)
             {
-                return (level, panelSnapshot.IsInLevel == true ? panelSnapshot.Gold : null);
+                return (level, panelSnapshot.IsInLevel == true ? panelSnapshot.Gold : null, reselections > 0);
             }
 
             if (attempt == maxRetries)
             {
-                if (!panelSide.HasValue)
+                // Co-op placement may still be synchronizing when the first click selects a nearby hero.
+                // Never toggle a normal panel just because one route is temporarily unreadable.
+                if (ready && panelSnapshot is { IsInLevel: true, IsPlacingMonkey: false } &&
+                    panel is { IsVisible: true } && reselections < maxReselections &&
+                    (panel.IsHeroPanel || panel is { TopPathLevel: null, MiddlePathLevel: null, BottomPathLevel: null }))
                 {
+                    await ScriptExecutionOperations.CheckpointAsync(
+                        context, "UpgradeMonkeySelectRetry",
+                        $"No tower paths detected. Selecting {ScriptInstructionHandlerSupport.FormatPoint(targetCoordinate)} again.",
+                        cancellationToken).ConfigureAwait(false);
+                    ScriptExecutionOperations.ClickMouseAtScriptCoordinate(context, targetCoordinate, cancellationToken, clickCount: 1);
+                    previousSelection = panelSnapshot.CapturedAt;
+                    reselections++;
+                    attempt = 0;
+                }
+                else
+                {
+                    if (!panelSide.HasValue)
+                    {
+                        throw ScriptInstructionHandlerSupport.CreateExecutionException(
+                            context,
+                            "UpgradeMonkeyPanel",
+                            "Failed to detect the upgrade panel for the selected monkey.",
+                            messageKey: "Editor.Runtime.Error.UpgradePanelNotDetected");
+                    }
+
                     throw ScriptInstructionHandlerSupport.CreateExecutionException(
                         context,
                         "UpgradeMonkeyPanel",
-                        "Failed to detect the upgrade panel for the selected monkey.",
-                        messageKey: "Editor.Runtime.Error.UpgradePanelNotDetected");
+                        $"Failed to read the current '{instruction.UpgradePath}' path level.",
+                        messageKey: "Editor.Runtime.Error.UpgradeLevelUnreadable",
+                        messageArguments: [instruction.UpgradePath]);
                 }
-
-                throw ScriptInstructionHandlerSupport.CreateExecutionException(
-                    context,
-                    "UpgradeMonkeyPanel",
-                    $"Failed to read the current '{instruction.UpgradePath}' path level.",
-                    messageKey: "Editor.Runtime.Error.UpgradeLevelUnreadable",
-                    messageArguments: [instruction.UpgradePath]);
             }
 
             await ScriptExecutionOperations.DelayAsync(

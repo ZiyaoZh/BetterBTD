@@ -243,6 +243,8 @@ public sealed class ScriptInstructionExecutionContext
 
 public sealed class GameStageUpgradePanelState
 {
+    public bool IsHeroPanel { get; init; }
+
     public static GameStageUpgradePanelState Empty { get; } = new();
 
     public bool? IsVisible { get; init; }

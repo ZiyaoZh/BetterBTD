@@ -42,6 +42,17 @@ public sealed class AutoVisionScriptObservationTests
     }
 
     [Fact]
+    public void HeroLevelIdentifiesHeroPanelWithoutChangingGeneralPanelVisibility()
+    {
+        var vision = new VisionSnapshot("recognized", "battle", null,
+            [Control("pause", 1550), Control("towerInfo", 244), Control("heroLevel", 244, 3)]);
+        var stage = GameStageStateService.FromVision(vision, CapturedAt);
+        Assert.True(stage.LeftUpgradePanel.IsVisible);
+        Assert.True(stage.LeftUpgradePanel.IsHeroPanel);
+        Assert.False(stage.RightUpgradePanel.IsHeroPanel);
+    }
+
+    [Fact]
     public void MissingPlacementIndicatorNeedsAPositiveOrdinaryHudObservation()
     {
         var partial = new VisionSnapshot("recognized", "battle", null, [Control("cash", 30, 15)]);

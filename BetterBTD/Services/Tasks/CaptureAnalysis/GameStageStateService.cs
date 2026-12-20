@@ -79,6 +79,7 @@ public sealed class GameStageStateService : IGameStageStateService
         return new GameStageUpgradePanelState
         {
             IsVisible = true,
+            IsHeroPanel = controls.Any(control => control.Id == "heroLevel" && (control.Bounds.X < 960) == left),
             TopPathLevel = ReadLevel("topPath"),
             MiddlePathLevel = ReadLevel("middlePath"),
             BottomPathLevel = ReadLevel("bottomPath")

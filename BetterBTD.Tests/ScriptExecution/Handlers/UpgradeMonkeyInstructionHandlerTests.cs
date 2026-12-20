@@ -1,4 +1,5 @@
 using BetterBTD.Core.Config;
+using BetterBTD.Core.ScriptExecution;
 using BetterBTD.Core.ScriptExecution.Handlers;
 using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Models.GameElements;
@@ -11,6 +12,69 @@ namespace BetterBTD.Tests.ScriptExecution.Handlers;
 
 public sealed class UpgradeMonkeyInstructionHandlerTests
 {
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task TowerUpgradeWaitsForPlacementAndReselectsWithoutUpgradingHero(bool hero, bool recovers)
+    {
+        var input = new RecordingScriptInputService();
+        var time = DateTimeOffset.UtcNow;
+        GameStageStateSnapshot Panel(int index, int? level, bool wrong) => new()
+        {
+            CapturedAt = time.AddMilliseconds(index * 100),
+            IsInLevel = true,
+            IsPlacingMonkey = false,
+            RightUpgradePanel = new()
+            {
+                IsVisible = true,
+                IsHeroPanel = wrong && hero,
+                TopPathLevel = level
+            }
+        };
+        var frames = new List<GameStageStateSnapshot> { new() };
+        for (var i = 0; i < (recovers ? 11 : 32); i++)
+            frames.Add(Panel(i, hero ? 0 : null, true));
+        if (recovers)
+        {
+            frames.Add(Panel(12, 0, false));
+            frames.Add(Panel(13, 1, false));
+        }
+        var services = new ScriptExecutionRuntimeServices
+        {
+            Capture = new NullScriptCaptureService(),
+            Input = input,
+            GameStageState = new QueueGameStageStateService(frames)
+        };
+        var instruction = new ScriptInstructionDocument
+        {
+            CommandType = ScriptCommandType.UpgradeMonkey.ToString(),
+            TargetMonkeyBindingId = "druid",
+            TargetMonkeyObjectId = "Tower:Druid",
+            UpgradePath = UpgradePathType.Top.ToString(),
+            UpgradeCount = 1,
+            UpgradeOperationIntervalMilliseconds = 0
+        };
+        var context = TestScriptExecutionContextFactory.Create(instruction, services,
+            [new ScriptMonkeyObjectDocument { BindingId = "druid", ObjectId = "Tower:Druid", SelectionCode = "Druid", PlacementOrder = 1 }]);
+        var target = new WpfPoint(120, 240);
+        context.State.UpsertMonkeyState("druid", "Tower:Druid", "Druid", 1).LastKnownCoordinate = target;
+        var handler = new UpgradeMonkeyInstructionHandler();
+        if (recovers)
+        {
+            await handler.HandleAsync(context, CancellationToken.None);
+            Assert.Single(input.PressedHotkeys);
+            Assert.Equal(2, input.Clicks.Count);
+        }
+        else
+        {
+            await Assert.ThrowsAsync<ScriptExecutionException>(() => handler.HandleAsync(context, CancellationToken.None));
+            Assert.Empty(input.PressedHotkeys);
+            Assert.Equal(3, input.Clicks.Count);
+        }
+        Assert.All(input.Clicks, click => Assert.Equal(target, click.Coordinate));
+    }
+
     [Theory]
     [InlineData("Hero:Geraldo")]
     [InlineData("Hero:Geraldo:2")]
