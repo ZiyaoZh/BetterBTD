@@ -22,6 +22,25 @@ namespace BetterBTD.Tests.RobotControl;
 
 public sealed class RobotTaskRuntimeTests
 {
+    [Theory]
+    [InlineData(RobotActionExecutionStatus.Failed)]
+    [InlineData(RobotActionExecutionStatus.TimedOut)]
+    public void AlertsAreEdgeTriggered(RobotActionExecutionStatus failure)
+    {
+        var filter = new RobotTaskHttpServer.AlertFilter();
+        var alerts = new List<string>();
+        var snapshot = new RobotTaskStatusSnapshot
+        {
+            LastResult = new() { OperationId = "op", Status = failure },
+            GameState = new() { ValidUntil = DateTimeOffset.UtcNow.AddMinutes(1), PopupId = "coop_reconnecting" }
+        };
+        filter.Update(snapshot, alerts.Add);
+        filter.Update(snapshot, alerts.Add);
+        filter.Update(new(), alerts.Add);
+        filter.Update(snapshot, alerts.Add);
+        Assert.Equal(new[] { failure.ToString(), "reconnect", "capture", "reconnect" }, alerts);
+    }
+
     private const string TestAccessToken = "BTBTD-TEST01";
 
     private static Btd6.AutoVision.VisionControl Control(string id, object? value = null, bool clickable = false) =>
@@ -331,12 +350,18 @@ public sealed class RobotTaskRuntimeTests
         {
             using var client = new HttpClient { BaseAddress = new Uri(url + "api/robot-task/"), Timeout = TimeSpan.FromSeconds(5) };
             const string start = "actions/blocking-runtime/start";
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("events")).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("status")).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("screenshot")).StatusCode);
             client.DefaultRequestHeaders.Authorization = new("Bearer", "BTBTD-WRONG1");
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync(start, null)).StatusCode);
             client.DefaultRequestHeaders.Authorization = new("Bearer", token);
             using var game = JsonDocument.Parse(await client.GetStringAsync("game"));
+            using var stream = await client.GetStreamAsync("events");
+            using var reader = new StreamReader(stream);
+            Assert.Equal(": ready", await reader.ReadLineAsync());
+            Assert.Equal("", await reader.ReadLineAsync());
+            Assert.StartsWith("data: {\"kind\":\"capture\"", await reader.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(3)));
             Assert.Equal("InLevel", game.RootElement.GetProperty("uiState").GetString());
             Assert.Equal(JsonValueKind.Array, game.RootElement.GetProperty("controls").ValueKind);
             Assert.False(game.RootElement.GetProperty("isFresh").GetBoolean());

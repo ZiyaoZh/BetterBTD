@@ -1,4 +1,5 @@
 using System.Net;
+using System.Threading.Channels;
 using BetterBTD.Services.MyScripts;
 using System.Security.Cryptography;
 using System.IO;
@@ -273,6 +274,76 @@ public sealed class RobotTaskHttpServer
         }
     }
 
+    internal sealed class AlertFilter
+    {
+        private string? _operation;
+        private string? _condition;
+
+        public void Update(RobotTaskStatusSnapshot status, Action<string> emit)
+        {
+            var result = status.LastResult;
+            if (result?.Status is RobotActionExecutionStatus.Failed or RobotActionExecutionStatus.TimedOut &&
+                result.OperationId != _operation)
+            {
+                _operation = result.OperationId;
+                emit(result.Status.ToString());
+            }
+            var game = status.GameState;
+            var condition = !game.IsFresh ? "capture" :
+                game.PopupId is "coop_reconnecting" or "coop_rejoin_confirm" ? "reconnect" : null;
+            if (condition != _condition && condition is not null)
+                emit(condition);
+            _condition = condition;
+        }
+    }
+
+    private async Task StreamEventsAsync(HttpListenerResponse response, CancellationToken token)
+    {
+        response.ContentType = "text/event-stream";
+        response.SendChunked = true;
+        var queue = Channel.CreateBounded<string>(new BoundedChannelOptions(16)
+        {
+            SingleReader = true,
+            FullMode = BoundedChannelFullMode.DropOldest
+        });
+        var filter = new AlertFilter();
+        void Changed(object? sender, RobotTaskStatusSnapshot status)
+        {
+            lock (filter)
+                filter.Update(status, kind => queue.Writer.TryWrite("data: " +
+                    JsonSerializer.Serialize(new { kind, at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }) + "\n\n"));
+        }
+
+        _coordinator.StatusChanged += Changed;
+        try
+        {
+            Changed(null, _coordinator.GetStatusSnapshot());
+            var message = ": ready\n\n";
+            while (!token.IsCancellationRequested)
+            {
+                await response.OutputStream.WriteAsync(Encoding.UTF8.GetBytes(message), token).ConfigureAwait(false);
+                using var heartbeat = CancellationTokenSource.CreateLinkedTokenSource(token);
+                heartbeat.CancelAfter(TimeSpan.FromSeconds(5));
+                try
+                {
+                    message = await queue.Reader.ReadAsync(heartbeat.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (!token.IsCancellationRequested)
+                {
+                    message = ": heartbeat\n\n";
+                }
+            }
+        }
+        catch (Exception ex) when (ex is HttpListenerException or IOException || token.IsCancellationRequested)
+        {
+            // Client disconnected or listener stopped.
+        }
+        finally
+        {
+            _coordinator.StatusChanged -= Changed;
+        }
+    }
+
     private async Task DispatchAsync(HttpListenerContext context, CancellationToken cancellationToken)
     {
         var request = context.Request;
@@ -291,6 +362,17 @@ public sealed class RobotTaskHttpServer
             .Trim('/')
             .Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             ?? [];
+
+        if (request.HttpMethod == "GET" && IsPath(pathSegments, "api", "robot-task", "events"))
+        {
+            if (!request.IsLocal)
+            {
+                context.Response.StatusCode = (int)HttpStatusCode.Forbidden;
+                return;
+            }
+            await StreamEventsAsync(context.Response, cancellationToken).ConfigureAwait(false);
+            return;
+        }
 
         if (request.HttpMethod == "GET" && IsPath(pathSegments, "api", "robot-task", "screenshot"))
         {

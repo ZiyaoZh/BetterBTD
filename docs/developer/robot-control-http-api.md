@@ -638,3 +638,7 @@ Stopping
 当某个规则匹配当前 UI 时，普通机器人动作会被拒绝，不会排队等待。
 
 返回 [开发者文档](README.md) · [自动任务架构](reference/auto-task-architecture.md)
+
+### 本机异常推送
+
+GET /api/robot-task/events 沿用 Bearer 校验和 Origin 限制，仅接受本机请求。响应 text/event-stream，连接时检查最近结果和当前状态，之后由 StatusChanged 推送。每 5 秒空闲发送注释心跳。示例 `data: {"kind":"Failed","at":1797733142378}`，at 是发出时的 Unix 毫秒，kind 为 Failed、TimedOut（包括脚本）、capture（无新鲜帧）、reconnect（重连或重新加入）。同一操作或连续异常状态仅报一次。每连接保留最近 16 条待发送消息，断线不回放，重连可能收到相同状态。客户端应重新读取 status、game 和自己的操作，继续轮询核实，不得据推送重放动作。
