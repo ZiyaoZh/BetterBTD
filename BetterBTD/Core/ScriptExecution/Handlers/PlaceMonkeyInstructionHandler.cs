@@ -23,7 +23,6 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
         var instruction = context.Step.Instruction;
         var selectionCode = ScriptEditorInstructionService.NormalizePlaceSelectionCode(instruction.SelectedMonkeyTower);
         var isHeroPlacement = ScriptEditorInstructionService.IsHeroSelectionCode(selectionCode);
-        var requestedCoordinate = new WpfPoint(instruction.PositionX, instruction.PositionY);
         var placementHotkey = ScriptExecutionKeyBindingResolver.ResolvePlacementHotkey(selectionCode);
         var placementDetectionEnabled = instruction.PlacementDetectionEnabled ?? true;
         var placementFailureAdjustmentEnabled = instruction.PlacementFailureAdjustmentEnabled ?? true;
@@ -55,6 +54,8 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
                     $"Placement attempt {attempt}: moving mouse to requested coordinate.",
                     token).ConfigureAwait(false);
 
+                var requestedCoordinate = await ScriptInstructionHandlerSupport.ResolvePlacementAsync(
+                    context, instruction, token).ConfigureAwait(false);
                 if (isHeroPlacement || !placementDetectionEnabled || context.Options.Deployment?.Cooperative != true)
                     ScriptExecutionOperations.MoveMouseToScriptCoordinate(context, requestedCoordinate, token);
 
@@ -127,6 +128,8 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             placementAttemptIntervalMilliseconds,
             cancellationToken).ConfigureAwait(false);
 
+        requestedCoordinate = await ScriptInstructionHandlerSupport.ResolvePlacementAsync(
+            context, instruction, cancellationToken).ConfigureAwait(false);
         await ScriptExecutionOperations.CheckpointAsync(
             context,
             "PlaceMonkeyClick",
@@ -142,7 +145,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
 
         if (await WaitForPlacementModeExitAfterClickAsync(context, placementAdjustmentAttemptIntervalMilliseconds, cancellationToken).ConfigureAwait(false))
         {
-            MarkPlaced(context, instruction, selectionCode, requestedCoordinate);
+            MarkPlaced(context, instruction, selectionCode, requestedCoordinate, requestedCoordinate);
 
             await ScriptExecutionOperations.CheckpointAsync(
                 context,
@@ -192,7 +195,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             cancellationToken,
             clickCount: 1,
             precision: ScriptClickPrecision.Exact);
-        MarkPlaced(context, instruction, selectionCode, requestedCoordinate);
+        MarkPlaced(context, instruction, selectionCode, requestedCoordinate, requestedCoordinate);
 
         await ScriptExecutionOperations.CheckpointAsync(
             context,
@@ -216,12 +219,18 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
         CancellationToken cancellationToken)
     {
         var cooperative = context.Options.Deployment is { Cooperative: true } run ? run : null;
-        Task SelectAsync(Action<CancellationToken>? click = null) =>
+        Task SelectAsync(Func<int?, CancellationToken, bool>? click = null) =>
             ScriptInstructionHandlerSupport.WaitForPlacementModeActiveAsync(
                 context, placementHotkey, selectionCode, attempt, PlacementModeActivationTimeoutMilliseconds,
                 placementAttemptIntervalMilliseconds, cancellationToken, click);
 
-        if (cooperative is null) await SelectAsync().ConfigureAwait(false);
+        if (cooperative is null)
+        {
+            await SelectAsync().ConfigureAwait(false);
+            // Waiting for enough cash can span multiple rounds.
+            requestedCoordinate = await ScriptInstructionHandlerSupport.ResolvePlacementAsync(
+                context, instruction, cancellationToken).ConfigureAwait(false);
+        }
 
         var placementCoordinates = placementFailureAdjustmentEnabled
             ? ScriptInstructionHandlerSupport.BuildPlacementSearchCoordinates(requestedCoordinate)
@@ -235,8 +244,11 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
 
         if (cooperative is not null) placementCoordinates = placementCoordinates.Take(CooperativeCandidateLimit);
         var adjusting = false;
-        foreach (var placementCoordinate in placementCoordinates)
+        var searchOrigin = requestedCoordinate;
+        foreach (var candidate in placementCoordinates)
         {
+            var offset = candidate - searchOrigin;
+            var placementCoordinate = requestedCoordinate + offset;
             Task BeforeClickAsync(CancellationToken token) => ScriptExecutionOperations.CheckpointAsync(
                 context, "PlaceMonkeyClick",
                 $"Trying placement click at {ScriptInstructionHandlerSupport.FormatPoint(placementCoordinate)}.", token);
@@ -245,12 +257,34 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
                 cooperative.PlacementPhase = adjusting ? "PlacementAdjustment" : "PlacementActivation";
                 await BeforeClickAsync(cancellationToken).ConfigureAwait(false);
                 var click = context.RuntimeServices.Input.PreparePlacementClick(placementCoordinate, cancellationToken);
-                await SelectAsync(click).ConfigureAwait(false);
+                await SelectAsync((round, token) =>
+                {
+                    if (instruction.AdditionalCoordinates is { Length: > 0 })
+                    {
+                        if (round is not >= 0) return false;
+                        var current = ScriptInstructionHandlerSupport.CoordinateForRound(instruction, round.Value);
+                        if (current != requestedCoordinate)
+                        {
+                            requestedCoordinate = current;
+                            placementCoordinate = current + offset;
+                            click = context.RuntimeServices.Input.PreparePlacementClick(placementCoordinate, token);
+                        }
+                    }
+                    click(token);
+                    return true;
+                }).ConfigureAwait(false);
                 cooperative.PlacementPhase = "PlacementOutcome";
                 adjusting = true;
             }
             else
             {
+                if (adjusting && instruction.AdditionalCoordinates is { Length: > 0 })
+                {
+                    requestedCoordinate = await ScriptInstructionHandlerSupport.ResolvePlacementAsync(
+                        context, instruction, cancellationToken).ConfigureAwait(false);
+                    placementCoordinate = requestedCoordinate + offset;
+                }
+                adjusting = true;
                 await BeforeClickAsync(cancellationToken).ConfigureAwait(false);
                 ScriptExecutionOperations.ClickMouseAtScriptCoordinate(
                     context, placementCoordinate, cancellationToken, clickCount: 1, precision: ScriptClickPrecision.Exact);
@@ -259,7 +293,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             if (await WaitForPlacementModeExitAfterClickAsync(context, placementAdjustmentAttemptIntervalMilliseconds,
                     cancellationToken, cooperative is not null).ConfigureAwait(false))
             {
-                MarkPlaced(context, instruction, selectionCode, placementCoordinate);
+                MarkPlaced(context, instruction, selectionCode, requestedCoordinate, placementCoordinate);
                 experience?.RecordPosition(context.Step.Index, requestedCoordinate, placementCoordinate);
 
                 await ScriptExecutionOperations.CheckpointAsync(
@@ -405,6 +439,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
         ScriptInstructionExecutionContext context,
         ScriptInstructionDocument instruction,
         string selectionCode,
+        WpfPoint requestedCoordinate,
         WpfPoint placementCoordinate)
     {
         var monkeyDocument = context.TaskFlow.MonkeyObjectsByBindingId.GetValueOrDefault(instruction.MonkeyBindingId);
@@ -416,7 +451,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             selectionCode,
             monkeyDocument?.PlacementOrder ?? 0);
         runtimeState.ResetExpectedUpgradeLevels();
-        runtimeState.LastKnownCoordinate = placementCoordinate;
+        runtimeState.SetPlacement(instruction, requestedCoordinate, placementCoordinate);
         runtimeState.ProvisionalPlacement = context.Options.Deployment?.Cooperative == true &&
             instruction.PlacementDetectionEnabled != false && !ScriptEditorInstructionService.IsHeroSelectionCode(selectionCode)
             ? placementCoordinate : null;

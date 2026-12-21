@@ -12,6 +12,111 @@ namespace BetterBTD.Tests.ScriptExecution.Handlers;
 public sealed class PlaceMonkeyInstructionHandlerTests
 {
     [Fact]
+    public async Task PlacementCycle_WaitingForPlacementAcrossRounds_UsesNewRoundAtClick()
+    {
+        var input = new RecordingScriptInputService();
+        var context = TestScriptExecutionContextFactory.Create(new ScriptInstructionDocument
+        {
+            CommandType = nameof(ScriptCommandType.PlaceMonkey),
+            SelectedMonkeyTower = "DartMonkey",
+            MonkeyBindingId = "dart",
+            PositionX = 100,
+            PositionY = 101,
+            AdditionalCoordinates = [new(200, 201)]
+        }, new ScriptExecutionRuntimeServices
+        {
+            Capture = new NullScriptCaptureService(),
+            Input = input,
+            GameStageState = new QueueGameStageStateService(
+            [
+                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 2 },
+                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 2 },
+                new GameStageStateSnapshot { IsPlacingMonkey = true, Round = 3 },
+                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 3 }
+            ])
+        });
+
+        await new PlaceMonkeyInstructionHandler().HandleAsync(context, CancellationToken.None);
+        Assert.Equal(new WpfPoint(100, 101), Assert.Single(input.MovedCoordinates));
+        Assert.Equal(new WpfPoint(200, 201), Assert.Single(input.Clicks).Coordinate);
+    }
+
+    [Fact]
+    public async Task PlacementCycle_MidScriptStart_SellsAtCurrentPoint()
+    {
+        var input = new RecordingScriptInputService();
+        var context = TestScriptExecutionContextFactory.Create(
+        [
+            new ScriptInstructionDocument
+            {
+                CommandType = nameof(ScriptCommandType.PlaceMonkey),
+                SelectedMonkeyTower = "DartMonkey",
+                MonkeyBindingId = "dart",
+                MonkeyObjectId = "Tower:DartMonkey:1",
+                PositionX = 100,
+                PositionY = 101,
+                AdditionalCoordinates = [new(200, 201)]
+            },
+            new ScriptInstructionDocument
+            {
+                CommandType = nameof(ScriptCommandType.SellMonkey),
+                TargetMonkeyBindingId = "dart",
+                MonkeyPanelDetectionEnabled = false,
+                SellDetectionEnabled = false
+            }
+        ], 1, new ScriptExecutionRuntimeServices
+        {
+            Capture = new NullScriptCaptureService(),
+            Input = input,
+            GameStageState = new QueueGameStageStateService([new GameStageStateSnapshot { Round = 5 }])
+        });
+
+        BetterBTD.Core.ScriptExecution.ScriptExecutionRuntimeContextBuilder.Build(context.TaskFlow, context.State, 1);
+        await new SellMonkeyInstructionHandler().HandleAsync(context, CancellationToken.None);
+        Assert.Contains(input.Clicks, click => click.Coordinate == new WpfPoint(200, 201));
+    }
+
+    [Theory]
+    [InlineData(3, 100)]
+    [InlineData(4, 200)]
+    [InlineData(8, 300)]
+    public async Task PlacementCycle_UsesRoundRemainderAndRefreshesAfterPlacement(int round, int x)
+    {
+        var input = new RecordingScriptInputService();
+        var stage = new QueueGameStageStateService(
+            [new GameStageStateSnapshot { IsPlacingMonkey = false, Round = round },
+             new GameStageStateSnapshot { IsPlacingMonkey = false, Round = round },
+             new GameStageStateSnapshot { Round = 6 }]);
+        var placement = new ScriptInstructionDocument
+        {
+            CommandType = nameof(ScriptCommandType.PlaceMonkey),
+            SelectedMonkeyTower = "DartMonkey",
+            MonkeyBindingId = "dart",
+            PlacementDetectionEnabled = false,
+            PositionX = 100,
+            PositionY = 101,
+            AdditionalCoordinates = [new(200, 201), new(300, 301)]
+        };
+        var context = TestScriptExecutionContextFactory.Create(placement, new ScriptExecutionRuntimeServices
+        {
+            Capture = new NullScriptCaptureService(),
+            Input = input,
+            GameStageState = stage
+        });
+
+        await new PlaceMonkeyInstructionHandler().HandleAsync(context, CancellationToken.None);
+        Assert.Equal(new WpfPoint(x, x + 1), Assert.Single(input.Clicks).Coordinate);
+        Assert.True(context.State.TryGetMonkeyState("dart", out var monkey));
+        await stage.CaptureSnapshotAsync();
+        await ScriptInstructionHandlerSupport.RefreshCoordinateAsync(context, monkey, CancellationToken.None);
+        Assert.Equal(new WpfPoint(100, 101), monkey.LastKnownCoordinate);
+
+        monkey.OverrideCoordinate(new WpfPoint(400, 401));
+        await ScriptInstructionHandlerSupport.RefreshCoordinateAsync(context, monkey, CancellationToken.None);
+        Assert.Equal(new WpfPoint(400, 401), monkey.LastKnownCoordinate);
+    }
+
+    [Fact]
     public async Task HandleAsync_PlacementModeNotActiveYet_RepeatsHotkeyUntilPlacementModeAppears()
     {
         var input = new RecordingScriptInputService();

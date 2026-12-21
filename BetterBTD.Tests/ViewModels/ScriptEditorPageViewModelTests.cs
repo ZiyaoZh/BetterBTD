@@ -345,6 +345,15 @@ public sealed class ScriptEditorPageViewModelTests
             Assert.Equal(440, placeInstruction.PositionY);
             Assert.True(viewModel.IsCoordinateSelectionActive);
 
+            placeInstruction.CoordinatePeriod = 3;
+            placeInstruction.CaptureRemainder = 2;
+            Assert.True(viewModel.TryApplyCoordinateSelection(560, 640));
+            Assert.Equal(320, placeInstruction.PositionX);
+            Assert.Equal(560, placeInstruction.AdditionalRows[1].X);
+            Assert.Equal(640, placeInstruction.AdditionalRows[1].Y);
+            placeInstruction.CoordinatePeriod = 1;
+            Assert.Equal(0, placeInstruction.CaptureRemainder);
+
             // Switching to a non-coordinate instruction keeps selection mode active but ignores writes.
             viewModel.SelectedSequenceInstruction = upgradeInstruction;
             Assert.True(viewModel.IsCoordinateSelectionActive);

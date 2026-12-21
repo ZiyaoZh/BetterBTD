@@ -9,6 +9,53 @@ namespace BetterBTD.Core.ScriptExecution.Handlers;
 
 internal static class ScriptInstructionHandlerSupport
 {
+    internal static async Task<WpfPoint> ResolvePlacementAsync(
+        ScriptInstructionExecutionContext context, ScriptInstructionDocument placement, CancellationToken cancellationToken)
+    {
+        var origin = new WpfPoint(placement.PositionX, placement.PositionY);
+        if (placement.AdditionalCoordinates is not { Length: > 0 }) return origin;
+
+        var currentRound = 0;
+        await ScriptExecutionOperations.WaitUntilAsync(
+            context,
+            new ScriptWaitOptions
+            {
+                TimeoutMilliseconds = 5000,
+                PollIntervalMilliseconds = 100,
+                Description = "current round for placement coordinate"
+            },
+            async token =>
+            {
+                var round = await context.RuntimeServices.GameStageState.GetRoundAsync(token).ConfigureAwait(false);
+                if (round is not >= 0) return false;
+                currentRound = round.Value;
+                return true;
+            },
+            cancellationToken).ConfigureAwait(false);
+
+        return CoordinateForRound(placement, currentRound);
+    }
+
+    internal static WpfPoint CoordinateForRound(ScriptInstructionDocument placement, int round)
+    {
+        var coordinates = placement.AdditionalCoordinates;
+        var remainder = round % ((coordinates?.Length ?? 0) + 1);
+        if (coordinates is null || remainder == 0)
+            return new WpfPoint(placement.PositionX, placement.PositionY);
+
+        var point = coordinates[remainder - 1];
+        return new WpfPoint(point.X, point.Y);
+    }
+
+    internal static async Task RefreshCoordinateAsync(
+        ScriptInstructionExecutionContext context, ScriptMonkeyRuntimeState monkey, CancellationToken cancellationToken)
+    {
+        if (monkey.CyclicPlacement is not { } placement) return;
+
+        var coordinate = await ResolvePlacementAsync(context, placement, cancellationToken).ConfigureAwait(false);
+        monkey.LastKnownCoordinate = coordinate + monkey.PlacementOffset;
+    }
+
     private const int CommonOperationIntervalMinimumMilliseconds = 50;
     private const int CommonOperationIntervalMaximumMilliseconds = 1000;
     private const int MonkeyPanelSelectionAttemptTimeoutMilliseconds = 5000;
@@ -685,7 +732,7 @@ internal static class ScriptInstructionHandlerSupport
         int timeoutMilliseconds,
         int pollIntervalMilliseconds,
         CancellationToken cancellationToken,
-        Action<CancellationToken>? click = null)
+        Func<int?, CancellationToken, bool>? click = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(hotkey);
@@ -714,8 +761,7 @@ internal static class ScriptInstructionHandlerSupport
                     if (!IsCurrent(current)) return false;
                     if (IsPlacementModeActive(current))
                     {
-                        click(innerToken);
-                        return true;
+                        return click(current?.Round, innerToken);
                     }
                 }
                 pressCount++;
@@ -732,8 +778,7 @@ internal static class ScriptInstructionHandlerSupport
                     .CaptureSnapshotAsync(innerToken)
                     .ConfigureAwait(false);
                 if (!IsPlacementModeActive(snapshot) || (click is not null && !IsCurrent(snapshot))) return false;
-                click?.Invoke(innerToken);
-                return true;
+                return click?.Invoke(snapshot?.Round, innerToken) ?? true;
             },
             cancellationToken).ConfigureAwait(false);
     }

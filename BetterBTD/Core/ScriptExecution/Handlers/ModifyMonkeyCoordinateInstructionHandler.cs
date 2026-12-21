@@ -31,7 +31,7 @@ public sealed class ModifyMonkeyCoordinateInstructionHandler : ScriptInstruction
         }
 
         var updatedCoordinate = new WpfPoint(instruction.PositionX, instruction.PositionY);
-        monkeyState.LastKnownCoordinate = updatedCoordinate;
+        monkeyState.OverrideCoordinate(updatedCoordinate);
         monkeyState.ProvisionalPlacement = null;
 
         await ScriptExecutionOperations.CheckpointAsync(

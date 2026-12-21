@@ -31,6 +31,7 @@ public sealed class SwitchMonkeyTargetInstructionHandler : ScriptInstructionHand
                 messageArguments: [instruction.TargetMonkeyBindingId]);
         }
 
+        await ScriptInstructionHandlerSupport.RefreshCoordinateAsync(context, monkeyState, cancellationToken).ConfigureAwait(false);
         if (monkeyState.LastKnownCoordinate is null)
         {
             throw ScriptInstructionHandlerSupport.CreateExecutionException(

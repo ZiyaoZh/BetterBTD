@@ -5,6 +5,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:vio="http://schemas.lepo.co/wpfui/2022/xaml/violeta"
+             xmlns:editor="clr-namespace:BetterBTD.Models.ScriptEditor"
              xmlns:controls="clr-namespace:BetterBTD.Views.Controls.ScriptEditor"
              xmlns:sharedControls="clr-namespace:BetterBTD.Views.Controls"
              xmlns:converters="clr-namespace:BetterBTD.Views.Converters"
@@ -81,37 +82,71 @@
                                    Text="{Binding DataContext.PropertyCoordinateText, RelativeSource={RelativeSource AncestorType=controls:ScriptInstructionPropertiesPanel}}" />
                     </ui:CardExpander.Header>
 
-                    <Grid Margin="16">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="*" />
-                        </Grid.ColumnDefinitions>
+                    <StackPanel Margin="16">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
 
-                        <TextBlock Grid.Row="0"
-                                   Grid.Column="0"
-                                   Margin="0,0,12,8"
-                                   Style="{StaticResource CoordinateAxisLabelStyle}"
-                                   Text="X" />
-                        <ui:NumberBox Grid.Row="0"
-                                      Grid.Column="1"
-                                      Margin="0,0,0,8"
-                                      Style="{StaticResource CoordinateNumberBoxStyle}"
-                                      Value="{Binding PositionX, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                            <TextBlock Grid.Row="0"
+                                       Grid.Column="0"
+                                       Margin="0,0,12,8"
+                                       Style="{StaticResource CoordinateAxisLabelStyle}"
+                                       Text="X" />
+                            <ui:NumberBox Grid.Row="0"
+                                          Grid.Column="1"
+                                          Margin="0,0,0,8"
+                                          Style="{StaticResource CoordinateNumberBoxStyle}"
+                                          Value="{Binding PositionX, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
 
-                        <TextBlock Grid.Row="1"
-                                   Grid.Column="0"
-                                   Margin="0,0,12,0"
-                                   Style="{StaticResource CoordinateAxisLabelStyle}"
-                                   Text="Y" />
-                        <ui:NumberBox Grid.Row="1"
-                                      Grid.Column="1"
-                                      Style="{StaticResource CoordinateNumberBoxStyle}"
-                                      Value="{Binding PositionY, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
-                    </Grid>
+                            <TextBlock Grid.Row="1"
+                                       Grid.Column="0"
+                                       Margin="0,0,12,0"
+                                       Style="{StaticResource CoordinateAxisLabelStyle}"
+                                       Text="Y" />
+                            <ui:NumberBox Grid.Row="1"
+                                          Grid.Column="1"
+                                          Style="{StaticResource CoordinateNumberBoxStyle}"
+                                          Value="{Binding PositionY, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                        </Grid>
+                        <Expander Margin="0,12,0,0" Header="{Binding DataContext.AdvancedCoordinatesText, RelativeSource={RelativeSource AncestorType=controls:ScriptInstructionPropertiesPanel}}">
+                            <StackPanel Margin="0,8,0,0">
+                                <TextBlock Text="{Binding DataContext.CoordinateHintText, RelativeSource={RelativeSource AncestorType=controls:ScriptInstructionPropertiesPanel}}" TextWrapping="Wrap"
+                                           Style="{StaticResource CardDescriptionTextStyle}" />
+                                <TextBlock Text="{Binding DataContext.CoordinatePeriodText, RelativeSource={RelativeSource AncestorType=controls:ScriptInstructionPropertiesPanel}}" Margin="0,8,0,4" />
+                                <ui:NumberBox Minimum="1" Maximum="{Binding Source={x:Static editor:ScriptDocumentFormat.MaxCoordinatePeriod}, Mode=OneWay}" SmallChange="1"
+                                              Value="{Binding CoordinatePeriod, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                <TextBlock Text="{Binding DataContext.CaptureRemainderText, RelativeSource={RelativeSource AncestorType=controls:ScriptInstructionPropertiesPanel}}" Margin="0,8,0,4" />
+                                <ComboBox ItemsSource="{Binding CaptureRemainders}"
+                                          SelectedItem="{Binding CaptureRemainder, Mode=TwoWay}" />
+                                <ItemsControl ItemsSource="{Binding AdditionalRows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel Margin="0,12,0,0">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <TextBlock Text="{Binding DataContext.PropertyCoordinateText, RelativeSource={RelativeSource AncestorType=controls:ScriptInstructionPropertiesPanel}}" />
+                                                    <TextBlock Margin="6,0,0,0" Text="{Binding Remainder}" />
+                                                </StackPanel>
+                                                <DockPanel Margin="0,4,0,0">
+                                                    <TextBlock Text="X" Width="24" Style="{StaticResource CoordinateAxisLabelStyle}" />
+                                                    <ui:NumberBox Value="{Binding X, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                </DockPanel>
+                                                <DockPanel Margin="0,4,0,0">
+                                                    <TextBlock Text="Y" Width="24" Style="{StaticResource CoordinateAxisLabelStyle}" />
+                                                    <ui:NumberBox Value="{Binding Y, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" />
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Expander>
+                    </StackPanel>
                 </ui:CardExpander>
             </StackPanel>
         </DataTemplate>

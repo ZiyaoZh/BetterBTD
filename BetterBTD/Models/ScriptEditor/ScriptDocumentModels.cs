@@ -5,6 +5,7 @@ namespace BetterBTD.Models.ScriptEditor;
 public static class ScriptDocumentFormat
 {
     public const string Schema = "better-btd/script";
+    public const int MaxCoordinatePeriod = 256;
     public const int CurrentFormatVersion = 1;
     public const string DefaultScriptVersion = "1.0.0";
 }
@@ -51,6 +52,8 @@ public sealed class ScriptMonkeyObjectDocument
 
     public int PlacementOrder { get; set; }
 }
+
+public sealed record PlacementCoordinate(double X, double Y);
 
 public sealed class ScriptInstructionDocument
 {
@@ -111,6 +114,9 @@ public sealed class ScriptInstructionDocument
     public double PositionX { get; set; }
 
     public double PositionY { get; set; }
+
+    // PositionX/Y are remainder zero, including for older single-point scripts.
+    public PlacementCoordinate[]? AdditionalCoordinates { get; set; }
 
     public double WaitColorCoordinateX { get; set; }
 

@@ -246,7 +246,14 @@ public sealed class ScriptDocumentService
 
         for (var index = 0; index < document.Instructions.Count; index++)
         {
-            if (string.IsNullOrWhiteSpace(document.Instructions[index].CommandType))
+            var instruction = document.Instructions[index];
+            if (instruction.AdditionalCoordinates is { Length: > 0 } coordinates &&
+                (coordinates.Length >= ScriptDocumentFormat.MaxCoordinatePeriod || coordinates.Any(point => point is null)))
+            {
+                throw new InvalidDataException($"Invalid placement coordinates at index {index}.");
+            }
+
+            if (string.IsNullOrWhiteSpace(instruction.CommandType))
             {
                 throw new InvalidDataException($"Instruction at index {index} is missing commandType.");
             }

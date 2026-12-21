@@ -121,6 +121,21 @@ public sealed class ScriptMonkeyRuntimeState
     internal Point? ProvisionalPlacement { get; set; }
 
     public Point? LastKnownCoordinate { get; set; }
+    internal ScriptInstructionDocument? CyclicPlacement { get; private set; }
+    internal System.Windows.Vector PlacementOffset { get; private set; }
+
+    internal void SetPlacement(ScriptInstructionDocument instruction, Point requested, Point actual)
+    {
+        LastKnownCoordinate = actual;
+        CyclicPlacement = instruction.AdditionalCoordinates is { Length: > 0 } ? instruction : null;
+        PlacementOffset = actual - requested;
+    }
+
+    internal void OverrideCoordinate(Point coordinate)
+    {
+        CyclicPlacement = null;
+        LastKnownCoordinate = coordinate;
+    }
 
     public ScriptUpgradeLevelState ExpectedUpgradeLevels { get; set; } = ScriptUpgradeLevelState.Empty;
 

@@ -84,6 +84,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                     messageArguments: [instruction.UpgradePath, targetLevel]);
             }
 
+            await ScriptInstructionHandlerSupport.RefreshCoordinateAsync(context, monkeyState, cancellationToken).ConfigureAwait(false);
             if (monkeyState.LastKnownCoordinate is null)
             {
                 throw ScriptInstructionHandlerSupport.CreateExecutionException(

@@ -90,6 +90,15 @@ public sealed class ScriptInstructionTemplate : ObservableObject
     public bool IsExecutable => Type.IsExecutable();
 }
 
+public sealed class PlacementCoordinateRow(int remainder, double x, double y) : ObservableObject
+{
+    private double _x = x;
+    private double _y = y;
+    public int Remainder { get; } = remainder;
+    public double X { get => _x; set => SetProperty(ref _x, value); }
+    public double Y { get => _y; set => SetProperty(ref _y, value); }
+}
+
 public sealed class ScriptInstructionInstance : ObservableObject
 {
     private string _displayName = string.Empty;
@@ -366,6 +375,63 @@ public sealed class ScriptInstructionInstance : ObservableObject
 
     public bool ShowUpgradePathSelector =>
         Type == ScriptCommandType.UpgradeMonkey && !TargetMonkeyObjectId.StartsWith("Hero:", StringComparison.OrdinalIgnoreCase);
+
+    public System.Collections.ObjectModel.ObservableCollection<PlacementCoordinateRow> AdditionalRows { get; } = [];
+
+    public int CoordinatePeriod
+    {
+        get => AdditionalRows.Count + 1;
+        set
+        {
+            var period = Math.Clamp(value, 1, ScriptDocumentFormat.MaxCoordinatePeriod);
+            if (period == CoordinatePeriod) return;
+
+            while (CoordinatePeriod > period)
+            {
+                AdditionalRows[^1].PropertyChanged -= OnCoordinateChanged;
+                AdditionalRows.RemoveAt(AdditionalRows.Count - 1);
+            }
+
+            while (CoordinatePeriod < period)
+            {
+                var row = new PlacementCoordinateRow(CoordinatePeriod, PositionX, PositionY);
+                row.PropertyChanged += OnCoordinateChanged;
+                AdditionalRows.Add(row);
+            }
+
+            if (CaptureRemainder >= period) CaptureRemainder = 0;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CaptureRemainders));
+            OnPropertyChanged(nameof(AdditionalCoordinates));
+        }
+    }
+
+    private int _captureRemainder;
+    public int CaptureRemainder
+    {
+        get => _captureRemainder;
+        set => SetProperty(ref _captureRemainder, Math.Clamp(value, 0, CoordinatePeriod - 1));
+    }
+
+    public IEnumerable<int> CaptureRemainders => Enumerable.Range(0, CoordinatePeriod);
+
+    private void OnCoordinateChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) =>
+        OnPropertyChanged(nameof(AdditionalCoordinates));
+
+    public PlacementCoordinate[]? AdditionalCoordinates
+    {
+        get => AdditionalRows.Count == 0 ? null : AdditionalRows.Select(row => new PlacementCoordinate(row.X, row.Y)).ToArray();
+        set
+        {
+            CoordinatePeriod = (value?.Length ?? 0) + 1;
+            if (value is null) return;
+            for (var i = 0; i < value.Length; i++)
+            {
+                AdditionalRows[i].X = value[i].X;
+                AdditionalRows[i].Y = value[i].Y;
+            }
+        }
+    }
 
     public double PositionX
     {

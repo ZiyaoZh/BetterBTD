@@ -146,6 +146,7 @@ public sealed class ScriptEditorInstructionService
             WaitRoundCount = instruction.WaitRoundCount,
             PositionX = instruction.PositionX,
             PositionY = instruction.PositionY,
+            AdditionalCoordinates = instruction.AdditionalCoordinates,
             WaitColorCoordinateX = instruction.WaitColorCoordinateX,
             WaitColorCoordinateY = instruction.WaitColorCoordinateY,
             UpgradePath = instruction.UpgradePath.ToString(),
@@ -243,6 +244,7 @@ public sealed class ScriptEditorInstructionService
         instruction.WaitRoundCount = document.WaitRoundCount <= 0 ? instruction.WaitRoundCount : document.WaitRoundCount;
         instruction.PositionX = document.PositionX;
         instruction.PositionY = document.PositionY;
+        instruction.AdditionalCoordinates = document.AdditionalCoordinates;
         instruction.WaitColorCoordinateX = document.WaitColorCoordinateX;
         instruction.WaitColorCoordinateY = document.WaitColorCoordinateY;
         instruction.UpgradePath = Enum.TryParse<UpgradePathType>(document.UpgradePath, true, out var upgradePath)
@@ -313,6 +315,7 @@ public sealed class ScriptEditorInstructionService
             WaitRoundCount = source.WaitRoundCount,
             PositionX = source.PositionX,
             PositionY = source.PositionY,
+            AdditionalCoordinates = source.AdditionalCoordinates,
             WaitColorCoordinateX = source.WaitColorCoordinateX,
             WaitColorCoordinateY = source.WaitColorCoordinateY,
             UpgradePath = source.UpgradePath,

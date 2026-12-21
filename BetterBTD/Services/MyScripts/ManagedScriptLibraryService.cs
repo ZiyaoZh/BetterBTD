@@ -1888,6 +1888,7 @@ public sealed class ManagedScriptLibraryService
                     WaitRoundCount = instruction.WaitRoundCount,
                     PositionX = instruction.PositionX,
                     PositionY = instruction.PositionY,
+                    AdditionalCoordinates = instruction.AdditionalCoordinates?.ToArray(),
                     WaitColorCoordinateX = instruction.WaitColorCoordinateX,
                     WaitColorCoordinateY = instruction.WaitColorCoordinateY,
                     UpgradePath = instruction.UpgradePath,

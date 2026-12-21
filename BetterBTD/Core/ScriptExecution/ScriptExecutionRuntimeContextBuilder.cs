@@ -79,7 +79,8 @@ internal static class ScriptExecutionRuntimeContextBuilder
             ScriptEditorInstructionService.NormalizePlaceSelectionCode(instruction.SelectedMonkeyTower),
             monkeyDocument?.PlacementOrder ?? 0);
         runtimeState.ResetExpectedUpgradeLevels();
-        runtimeState.LastKnownCoordinate = new WpfPoint(instruction.PositionX, instruction.PositionY);
+        var coordinate = new WpfPoint(instruction.PositionX, instruction.PositionY);
+        runtimeState.SetPlacement(instruction, coordinate, coordinate);
         return true;
     }
 
@@ -118,7 +119,7 @@ internal static class ScriptExecutionRuntimeContextBuilder
             return false;
         }
 
-        monkeyState.LastKnownCoordinate = new WpfPoint(instruction.PositionX, instruction.PositionY);
+        monkeyState.OverrideCoordinate(new WpfPoint(instruction.PositionX, instruction.PositionY));
         return true;
     }
 

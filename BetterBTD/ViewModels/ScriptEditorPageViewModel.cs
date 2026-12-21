@@ -397,6 +397,10 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
     public string SequenceEmptyText => _localizationService.T("Editor.Panel.Sequence.Empty");
     public string PropertiesEmptyText => _localizationService.T("Editor.Panel.Properties.Empty");
     public string PropertyMonkeyTowerText => _localizationService.T("Editor.Property.MonkeyTower");
+    public string AdvancedCoordinatesText => _localizationService.T("Editor.Property.AdvancedCoordinates");
+    public string CoordinatePeriodText => _localizationService.T("Editor.Property.CoordinatePeriod");
+    public string CoordinateHintText => _localizationService.T("Editor.Property.CoordinateHint");
+    public string CaptureRemainderText => _localizationService.T("Editor.Property.CaptureRemainder");
     public string PropertyCoordinateText => _localizationService.T("Editor.Property.Coordinate");
     public string CoordinateSelectButtonText => _localizationService.T("Editor.Property.SelectCoordinateButton");
     public string CoordinateCancelButtonText => _localizationService.T("Editor.Property.CancelCoordinateButton");
@@ -1940,7 +1944,9 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
             return;
         }
 
-        if (string.Equals(e.PropertyName, nameof(ScriptInstructionInstance.DisplayName), StringComparison.Ordinal) ||
+        if (e.PropertyName is nameof(ScriptInstructionInstance.CoordinatePeriod) or
+            nameof(ScriptInstructionInstance.CaptureRemainder) or nameof(ScriptInstructionInstance.CaptureRemainders) ||
+            string.Equals(e.PropertyName, nameof(ScriptInstructionInstance.DisplayName), StringComparison.Ordinal) ||
             string.Equals(e.PropertyName, nameof(ScriptInstructionInstance.Description), StringComparison.Ordinal) ||
             string.Equals(e.PropertyName, nameof(ScriptInstructionInstance.MonkeyBindingId), StringComparison.Ordinal) ||
             string.Equals(e.PropertyName, nameof(ScriptInstructionInstance.MonkeyObjectId), StringComparison.Ordinal) ||
@@ -2650,6 +2656,11 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         {
             switch (selectionTarget)
             {
+                case CoordinateSelectionTarget.Position when instruction.CaptureRemainder > 0:
+                    var row = instruction.AdditionalRows[instruction.CaptureRemainder - 1];
+                    row.X = x;
+                    row.Y = y;
+                    break;
                 case CoordinateSelectionTarget.Position:
                     instruction.PositionX = x;
                     instruction.PositionY = y;
@@ -2785,6 +2796,10 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         OnPropertyChanged(nameof(SequenceEmptyText));
         OnPropertyChanged(nameof(PropertiesEmptyText));
         OnPropertyChanged(nameof(PropertyMonkeyTowerText));
+        OnPropertyChanged(nameof(AdvancedCoordinatesText));
+        OnPropertyChanged(nameof(CoordinatePeriodText));
+        OnPropertyChanged(nameof(CoordinateHintText));
+        OnPropertyChanged(nameof(CaptureRemainderText));
         OnPropertyChanged(nameof(PropertyCoordinateText));
         OnPropertyChanged(nameof(CoordinateSelectButtonText));
         OnPropertyChanged(nameof(CoordinateCancelButtonText));
