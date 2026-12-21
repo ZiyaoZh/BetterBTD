@@ -1,6 +1,5 @@
 using BetterBTD.Core.Config;
 using BetterBTD.Core.ScriptExecution.Humanization;
-using BetterBTD.Models.GameElements;
 using BetterBTD.Models.ScriptEditor;
 using BetterBTD.Models.ScriptExecution;
 using System.Windows.Input;
@@ -27,28 +26,14 @@ internal static class ScriptInstructionHandlerSupport
             },
             async token =>
             {
-                var stage = context.RuntimeServices.GameStageState;
-                var round = context.TaskFlow.Document.Metadata.Map == nameof(GameMapType.Sanctuary)
-                    ? PlacementRound(context, await stage.CaptureSnapshotAsync(token).ConfigureAwait(false))
-                    : await stage.GetRoundAsync(token).ConfigureAwait(false);
-                if (round is not >= 0) return false;
-                currentRound = round.Value;
+                var snapshot = await context.RuntimeServices.GameStageState.CaptureSnapshotAsync(token).ConfigureAwait(false);
+                if (snapshot?.PlacementRound is not int round) return false;
+                currentRound = round;
                 return true;
             },
             cancellationToken).ConfigureAwait(false);
 
         return CoordinateForRound(placement, currentRound);
-    }
-
-    internal static int? PlacementRound(ScriptInstructionExecutionContext context, GameStageStateSnapshot? snapshot)
-    {
-        // Before the opening play button is pressed, Sanctuary still shows the previous platform position.
-        var metadata = context.TaskFlow.Document.Metadata;
-        if (snapshot is { IsWaitingForRoundStart: true, Round: 6 } &&
-            metadata.Map == nameof(GameMapType.Sanctuary) && metadata.Mode == nameof(StageMode.Impoppable))
-            return 5;
-
-        return snapshot?.Round;
     }
 
     internal static WpfPoint CoordinateForRound(ScriptInstructionDocument placement, int round)
@@ -776,7 +761,7 @@ internal static class ScriptInstructionHandlerSupport
                     var current = await context.RuntimeServices.GameStageState
                         .CaptureSnapshotAsync(innerToken).ConfigureAwait(false);
                     if (!IsCurrent(current)) return false;
-                    if (current?.Round is >= 0) lastRound = PlacementRound(context, current);
+                    lastRound = current?.PlacementRound ?? lastRound;
                     if (IsPlacementModeActive(current))
                     {
                         return click(lastRound, innerToken);
@@ -796,7 +781,7 @@ internal static class ScriptInstructionHandlerSupport
                     .CaptureSnapshotAsync(innerToken)
                     .ConfigureAwait(false);
                 if (click is not null && !IsCurrent(snapshot)) return false;
-                if (snapshot?.Round is >= 0) lastRound = PlacementRound(context, snapshot);
+                lastRound = snapshot?.PlacementRound ?? lastRound;
                 if (!IsPlacementModeActive(snapshot)) return false;
                 return click?.Invoke(lastRound, innerToken) ?? true;
             },

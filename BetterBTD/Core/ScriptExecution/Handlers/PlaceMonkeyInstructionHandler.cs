@@ -280,9 +280,9 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             {
                 if (adjusting && instruction.AdditionalCoordinates is { Length: > 0 })
                 {
-                    var round = await context.RuntimeServices.GameStageState.GetRoundAsync(cancellationToken).ConfigureAwait(false);
-                    if (round is >= 0)
-                        requestedCoordinate = ScriptInstructionHandlerSupport.CoordinateForRound(instruction, round.Value);
+                    var snapshot = await context.RuntimeServices.GameStageState.CaptureSnapshotAsync(cancellationToken).ConfigureAwait(false);
+                    if (snapshot?.PlacementRound is int round)
+                        requestedCoordinate = ScriptInstructionHandlerSupport.CoordinateForRound(instruction, round);
                     placementCoordinate = requestedCoordinate + offset;
                 }
                 adjusting = true;
@@ -425,7 +425,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
                         var snapshot = await context.RuntimeServices.GameStageState
                             .CaptureSnapshotAsync(innerToken)
                             .ConfigureAwait(false);
-                        if (snapshot?.Round is >= 0) lastRound = ScriptInstructionHandlerSupport.PlacementRound(context, snapshot);
+                        lastRound = snapshot?.PlacementRound ?? lastRound;
                         return snapshot?.IsPlacingMonkey == true;
                     },
                     cancellationToken).ConfigureAwait(false);

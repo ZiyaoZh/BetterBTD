@@ -11,6 +11,29 @@ public sealed class AutoVisionScriptObservationTests
     private static readonly DateTimeOffset CapturedAt = DateTimeOffset.UnixEpoch;
 
     [Theory]
+    [InlineData(1, "startRound", 0)]
+    [InlineData(6, "startRound", 5)]
+    [InlineData(37, "startRound", 36)]
+    [InlineData(37, "normalSpeed", 37)]
+    [InlineData(37, "fastSpeed", 37)]
+    [InlineData(37, "unknown", null)]
+    [InlineData(37, null, null)]
+    [InlineData(null, "startRound", null)]
+    public void PlacementRound_CombinesCounterAndPlayButtonWithoutChangingDisplayedRound(
+        int? displayed, string? action, int? expected)
+    {
+        var vision = new VisionSnapshot("recognized", "battle", null,
+        [
+            Control("round", 1300, new { current = displayed, total = 100 }),
+            Control("roundControl", 1450, action)
+        ]);
+
+        var stage = GameStageStateService.FromVision(vision, CapturedAt);
+        Assert.Equal(displayed, stage.Round);
+        Assert.Equal(expected, stage.PlacementRound);
+    }
+
+    [Theory]
     [InlineData(244, true)]
     [InlineData(1465, false)]
     public void BattleProjectsOnlyTheObservedPanelAndPreservesUnreadPaths(int x, bool left)
@@ -19,7 +42,6 @@ public sealed class AutoVisionScriptObservationTests
         [
             Control("cash", 30, 81663),
             Control("round", 1300, new { current = 84, total = 100 }),
-            Control("roundControl", 1450, "startRound"),
             Control("pause", 1550),
             Control("towerInfo", x),
             Control("topPath", x, 3),
@@ -31,7 +53,6 @@ public sealed class AutoVisionScriptObservationTests
         Assert.True(stage.IsInLevel);
         Assert.Equal(81663, stage.Gold);
         Assert.Equal(84, stage.Round);
-        Assert.True(stage.IsWaitingForRoundStart);
         Assert.False(stage.IsPlacingMonkey);
         var visible = left ? stage.LeftUpgradePanel : stage.RightUpgradePanel;
         var hidden = left ? stage.RightUpgradePanel : stage.LeftUpgradePanel;

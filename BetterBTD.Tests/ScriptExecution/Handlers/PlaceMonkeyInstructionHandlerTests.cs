@@ -29,10 +29,11 @@ public sealed class PlaceMonkeyInstructionHandlerTests
             Input = input,
             GameStageState = new QueueGameStageStateService(
             [
-                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 2 },
-                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 2 },
-                new GameStageStateSnapshot { IsPlacingMonkey = true, Round = 3 },
-                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 3 }
+                new GameStageStateSnapshot { IsPlacingMonkey = false },
+                new GameStageStateSnapshot { IsPlacingMonkey = false },
+                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 2, IsWaitingForRoundStart = false },
+                new GameStageStateSnapshot { IsPlacingMonkey = true, Round = 3, IsWaitingForRoundStart = false },
+                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 3, IsWaitingForRoundStart = false }
             ])
         });
 
@@ -61,11 +62,12 @@ public sealed class PlaceMonkeyInstructionHandlerTests
             Input = input,
             GameStageState = new QueueGameStageStateService(
             [
-                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 2 },
-                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 2 },
-                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 3 },
+                new GameStageStateSnapshot { IsPlacingMonkey = false },
+                new GameStageStateSnapshot { IsPlacingMonkey = false },
+                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 2, IsWaitingForRoundStart = false },
+                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 3, IsWaitingForRoundStart = false },
                 new GameStageStateSnapshot { IsPlacingMonkey = true },
-                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 3 }
+                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 3, IsWaitingForRoundStart = false }
             ])
         });
 
@@ -74,24 +76,34 @@ public sealed class PlaceMonkeyInstructionHandlerTests
         Assert.Equal(new WpfPoint(200, 201), Assert.Single(input.Clicks).Coordinate);
     }
 
-    [Theory]
-    [InlineData(true, 5)]
-    [InlineData(false, 6)]
-    public void SanctuaryImpoppable_OpeningPlatformMovesWhenPlayIsPressed(bool waiting, int expected)
+    [Fact]
+    public async Task PlacementCycle_AutoStartOff_SameDisplayedRoundMovesPlatformOnlyAfterPlay()
     {
-        var context = TestScriptExecutionContextFactory.Create(new ScriptInstructionDocument
+        var placement = new ScriptInstructionDocument
         {
-            CommandType = nameof(ScriptCommandType.PlaceMonkey)
-        }, new ScriptExecutionRuntimeServices
+            CommandType = nameof(ScriptCommandType.PlaceMonkey),
+            PositionX = 100,
+            PositionY = 101,
+            AdditionalCoordinates = [new(200, 201), new(300, 301), new(400, 401)]
+        };
+        var context = TestScriptExecutionContextFactory.Create(placement, new ScriptExecutionRuntimeServices
         {
             Capture = new NullScriptCaptureService(),
             Input = new RecordingScriptInputService(),
-            GameStageState = new QueueGameStageStateService([])
+            GameStageState = new QueueGameStageStateService(
+            [
+                new GameStageStateSnapshot { Round = 28 },
+                new GameStageStateSnapshot { Round = 28, IsWaitingForRoundStart = true },
+                new GameStageStateSnapshot { Round = 28, IsWaitingForRoundStart = false },
+                new GameStageStateSnapshot { Round = 29, IsWaitingForRoundStart = true }
+            ])
         });
-        context.TaskFlow.Document.Metadata.Map = "Sanctuary";
-        context.TaskFlow.Document.Metadata.Mode = "Impoppable";
-        var snapshot = new GameStageStateSnapshot { Round = 6, IsWaitingForRoundStart = waiting };
-        Assert.Equal(expected, ScriptInstructionHandlerSupport.PlacementRound(context, snapshot));
+
+        foreach (var x in new[] { 400, 100, 100 })
+        {
+            var point = await ScriptInstructionHandlerSupport.ResolvePlacementAsync(context, placement, CancellationToken.None);
+            Assert.Equal(new WpfPoint(x, x + 1), point);
+        }
     }
 
     [Fact]
@@ -121,7 +133,7 @@ public sealed class PlaceMonkeyInstructionHandlerTests
         {
             Capture = new NullScriptCaptureService(),
             Input = input,
-            GameStageState = new QueueGameStageStateService([new GameStageStateSnapshot { Round = 5 }])
+            GameStageState = new QueueGameStageStateService([new GameStageStateSnapshot { Round = 6, IsWaitingForRoundStart = true }])
         });
 
         BetterBTD.Core.ScriptExecution.ScriptExecutionRuntimeContextBuilder.Build(context.TaskFlow, context.State, 1);
@@ -137,9 +149,10 @@ public sealed class PlaceMonkeyInstructionHandlerTests
     {
         var input = new RecordingScriptInputService();
         var stage = new QueueGameStageStateService(
-            [new GameStageStateSnapshot { IsPlacingMonkey = false, Round = round },
-             new GameStageStateSnapshot { IsPlacingMonkey = false, Round = round },
-             new GameStageStateSnapshot { Round = 6 }]);
+            [new GameStageStateSnapshot { IsPlacingMonkey = false },
+             new GameStageStateSnapshot { IsPlacingMonkey = false },
+             new GameStageStateSnapshot { IsPlacingMonkey = false, Round = round, IsWaitingForRoundStart = false },
+             new GameStageStateSnapshot { Round = 6, IsWaitingForRoundStart = false }]);
         var placement = new ScriptInstructionDocument
         {
             CommandType = nameof(ScriptCommandType.PlaceMonkey),
@@ -160,7 +173,6 @@ public sealed class PlaceMonkeyInstructionHandlerTests
         await new PlaceMonkeyInstructionHandler().HandleAsync(context, CancellationToken.None);
         Assert.Equal(new WpfPoint(x, x + 1), Assert.Single(input.Clicks).Coordinate);
         Assert.True(context.State.TryGetMonkeyState("dart", out var monkey));
-        await stage.CaptureSnapshotAsync();
         await ScriptInstructionHandlerSupport.RefreshCoordinateAsync(context, monkey, CancellationToken.None);
         Assert.Equal(new WpfPoint(100, 101), monkey.LastKnownCoordinate);
 

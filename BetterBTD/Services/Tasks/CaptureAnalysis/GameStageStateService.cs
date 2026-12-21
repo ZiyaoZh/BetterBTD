@@ -36,6 +36,7 @@ public sealed class GameStageStateService : IGameStageStateService
 
         var controls = vision.Controls;
         var round = controls.FirstOrDefault(control => control.Id == "round")?.Value;
+        var roundControl = controls.FirstOrDefault(control => control.Id == "roundControl")?.Value;
         int? currentRound = null;
         if (round is { ValueKind: JsonValueKind.Object } value &&
             (value.TryGetProperty("current", out var current) || value.TryGetProperty("Current", out current)))
@@ -54,8 +55,14 @@ public sealed class GameStageStateService : IGameStageStateService
             IsInLevel = true,
             Gold = ReadNumber(controls.FirstOrDefault(control => control.Id == "cash")?.Value),
             Round = currentRound,
-            IsWaitingForRoundStart = controls.Any(control => control.Id == "roundControl" &&
-                control.Value.ValueKind == JsonValueKind.String && control.Value.ValueEquals("startRound")),
+            IsWaitingForRoundStart = roundControl is { ValueKind: JsonValueKind.String } action
+                ? action.GetString() switch
+                {
+                    "startRound" => true,
+                    "normalSpeed" or "fastSpeed" => false,
+                    _ => null
+                }
+                : null,
             LeftUpgradePanel = ReadPanel(controls, left: true),
             RightUpgradePanel = ReadPanel(controls, left: false),
             IsPlacingMonkey = placing

@@ -295,7 +295,15 @@ public sealed class GameStageStateSnapshot
 
     public int? Round { get; init; }
 
-    public bool IsWaitingForRoundStart { get; init; }
+    public bool? IsWaitingForRoundStart { get; init; }
+
+    // The counter advances before the platforms move when auto-start is off.
+    internal int? PlacementRound => (Round, IsWaitingForRoundStart) switch
+    {
+        (int round and > 0, true) => round - 1,
+        (int round and >= 0, false) => round,
+        _ => null
+    };
 
     public GameStageUpgradePanelState RightUpgradePanel { get; init; } = GameStageUpgradePanelState.Empty;
 

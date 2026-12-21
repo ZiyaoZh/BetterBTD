@@ -67,7 +67,7 @@
 - 目标猴子类指令通过 `targetMonkeyBindingId` 关联 `monkeyObjects`
 - 放置指令通过 `monkeyBindingId` 和 `monkeyObjectId` 维护对象身份
 
-放置指令 `PlaceMonkey` 可选用 `additionalCoordinates`，元素为 `{"x":320,"y":450}`。原有 `positionX` 和 `positionY` 表示余数 0，数组依次表示余数 1 到 N−1，循环周期 N 为数组长度加一（1 至 256）。按当前回合 % N 取点，无起始回合。空数组或省略字段均表示固定坐标。旧版程序忽略新增字段，只使用余数 0 的坐标，重新保存会丢失其他点位。
+放置指令 `PlaceMonkey` 可选用 `additionalCoordinates`，元素为 `{"x":320,"y":450}`。原有 `positionX` 和 `positionY` 表示余数 0，数组依次表示余数 1 到 N−1，循环周期 N 为数组长度加一（1 至 256）。按地图回合 % N 取点，无起始回合。右下角为单三角时，地图回合为显示回合减一；普通或加速双箭头时，地图回合等于显示回合。空数组或省略字段均表示固定坐标。旧版程序忽略新增字段，只使用余数 0 的坐标，重新保存会丢失其他点位。
 
 当前会持久化的关键字段包括：
 
