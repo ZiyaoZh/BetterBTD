@@ -18,7 +18,7 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | `BetterBTD.Tests/AutoTasks` | 21 |
 | `BetterBTD.Tests/Core/Simulator` | 1 |
 | `BetterBTD.Tests/GameControl` | 2 |
-| `BetterBTD.Tests/RobotControl` | 6 |
+| `BetterBTD.Tests/RobotControl` | 7 |
 | `BetterBTD.Tests/ScriptExecution` | 11 |
 | `BetterBTD.Tests/ScriptExecution/Handlers` | 9 |
 | `BetterBTD.Tests/Services` | 27 |
@@ -84,6 +84,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 
 | File | Description |
 | --- | --- |
+| [DoubleCashQueueTests.cs](../../../../../BetterBTD.Tests/RobotControl/DoubleCashQueueTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: DoubleCashQueueTests |
 | [RobotAutoTaskActionTests.cs](../../../../../BetterBTD.Tests/RobotControl/RobotAutoTaskActionTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RobotAutoTaskActionTests |
 | [RobotClickControlTests.cs](../../../../../BetterBTD.Tests/RobotControl/RobotClickControlTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RobotClickControlTests, Frames |
 | [RobotInputTextTests.cs](../../../../../BetterBTD.Tests/RobotControl/RobotInputTextTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: RobotInputTextTests, Frames |

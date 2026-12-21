@@ -213,6 +213,23 @@ Invoke-RestMethod $url -Headers $headers
 # Invoke-RestMethod "$url/cancel" -Headers $headers -Method Post
 ```
 
+### 双金收集单轮队列
+
+在运行 BetterBTD 的本机用 PowerShell 7.2 或更高版本执行。启用本机机器人监听和脚本经验学习，保持游戏在主页或单人结算页。每轮使用新的输出目录。以下命令只预检并生成 `queue.csv`。
+
+```powershell
+$queue = @{
+    Library = '.\BetterBTD\bin\Debug\net10.0-windows10.0.22621.0\win-x64\User\MyScripts'
+    OutputDirectory = Join-Path $env:LOCALAPPDATA ('BetterBTD\Queues\' + (Get-Date -Format yyyyMMdd-HHmmss))
+    Token = Read-Host '本机机器人口令' -AsSecureString
+}
+.\tools\run-double-cash.ps1 @queue
+```
+
+核对清单并确认允许覆盖地图存档后，执行 `.\tools\run-double-cash.ps1 @queue -Run`。工具只读取 `collection/double-cash/` 下的 13 个绑定，逐个运行循环刷关。每图目标一胜，检测到败局或超出 40 分钟就请求取消。确认操作已结束并回到主页后才继续。无法确认主页、监听中断或手动取消时停止队列。可在输出目录创建 `STOP` 文件请求停止。
+
+`events.jsonl` 记录运行过程，`results.csv` 记录每图的结果、最近观测回合、操作 ID 和消息。经验由执行器按现有学习设置保存。定时运行可在同一 Windows 账号下使用 `$queue.Token | ConvertFrom-SecureString | Set-Content (Join-Path $queue.OutputDirectory 'robot.dpapi') -NoNewline`，用 `-UseSavedToken` 替代 `-Token`。正式运行读取后即移除该文件，重启监听后需要重新准备口令。
+
 ## 基本规则
 
 - 默认监听地址：`http://127.0.0.1:18766/`
