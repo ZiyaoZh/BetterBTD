@@ -291,11 +291,12 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             messageArguments: [selectionCode, ScriptInstructionHandlerSupport.FormatPoint(requestedCoordinate)]);
     }
 
-    private static async Task<bool> WaitForPlacementModeExitAfterClickAsync(
+    internal static async Task<bool> WaitForPlacementModeExitAfterClickAsync(
         ScriptInstructionExecutionContext context,
         int placementAdjustmentAttemptIntervalMilliseconds,
         CancellationToken cancellationToken,
-        bool cooperative = false)
+        bool cooperative = false,
+        DateTimeOffset? afterClick = null)
     {
         long? lastExitFrame = null;
         try
@@ -318,6 +319,8 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
                     // A transient exit or a repeated capture must not commit a co-op binding.
                     if (postClickSnapshot is not { IsInLevel: true, IsPlacingMonkey: false })
                         return false;
+                    if (afterClick.HasValue && (postClickSnapshot.CapturedAt <= afterClick ||
+                        postClickSnapshot.ValidUntil <= DateTimeOffset.UtcNow)) return false;
                     var sequence = postClickSnapshot.SourceFrameSequence;
                     if (sequence > 0 && lastExitFrame >= sequence) return false;
                     lastExitFrame = sequence;
@@ -414,5 +417,8 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             monkeyDocument?.PlacementOrder ?? 0);
         runtimeState.ResetExpectedUpgradeLevels();
         runtimeState.LastKnownCoordinate = placementCoordinate;
+        runtimeState.ProvisionalPlacement = context.Options.Deployment?.Cooperative == true &&
+            instruction.PlacementDetectionEnabled != false && !ScriptEditorInstructionService.IsHeroSelectionCode(selectionCode)
+            ? placementCoordinate : null;
     }
 }

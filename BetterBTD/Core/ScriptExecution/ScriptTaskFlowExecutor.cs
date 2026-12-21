@@ -171,7 +171,10 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
             }
 
             var store = ScriptExperienceStore.Local;
-            var experiencePath = options.ExperienceMode == ScriptExperienceMode.Off ? null : store.GetPath(taskFlow);
+            var cooperative = options.Deployment?.Cooperative == true;
+            var bounds = cooperative ? await store.LoadUpgradeBoundsAsync(taskFlow, cancellationToken).ConfigureAwait(false) : null;
+            var experiencePath = cooperative || options.ExperienceMode == ScriptExperienceMode.Off
+                ? null : store.GetPath(taskFlow);
             var experience = experiencePath is null ? null :
                 await store.LoadAsync(experiencePath, options.ExperienceMode, cancellationToken).ConfigureAwait(false);
 
@@ -228,6 +231,7 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
                     RuntimeServices = runtimeServices,
                     ExecutionSession = executionSession,
                     Experience = experience,
+                    SoloUpgradeBounds = bounds,
                     HumanizationPolicy = humanizationPolicy
                 };
 

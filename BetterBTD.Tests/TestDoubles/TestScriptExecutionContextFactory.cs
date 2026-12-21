@@ -40,7 +40,8 @@ internal static class TestScriptExecutionContextFactory
         string sourceFilePath = "[Test Script]",
         IScriptHumanizationPolicy? humanizationPolicy = null,
         ScriptExperienceSession? experience = null,
-        DeploymentRun? deployment = null)
+        DeploymentRun? deployment = null,
+        IReadOnlyDictionary<string, int>? bounds = null)
     {
         ArgumentNullException.ThrowIfNull(instructions);
         ArgumentNullException.ThrowIfNull(runtimeServices);
@@ -114,6 +115,7 @@ internal static class TestScriptExecutionContextFactory
             RuntimeServices = runtimeServices,
             ExecutionSession = session,
             Experience = experience,
+            SoloUpgradeBounds = bounds,
             HumanizationPolicy = effectivePolicy
         };
     }

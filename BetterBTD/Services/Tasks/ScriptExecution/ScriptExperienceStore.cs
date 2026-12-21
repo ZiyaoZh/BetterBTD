@@ -23,6 +23,25 @@ internal sealed class ScriptExperienceStore(string directory)
         return Path.Combine(directory, Convert.ToHexString(SHA256.HashData(bytes)) + ".json");
     }
 
+    // Only project upper bounds. Cooperative handlers never receive the learning session.
+    internal async Task<IReadOnlyDictionary<string, int>> LoadUpgradeBoundsAsync(ScriptTaskFlow flow, CancellationToken token)
+    {
+        var bounds = new Dictionary<string, int>();
+        var session = await LoadAsync(GetPath(flow), ScriptExperienceMode.Apply, token).ConfigureAwait(false);
+        if (session is null) return bounds;
+
+        foreach (var (key, samples) in session.Data.Upgrades)
+        {
+            var recent = samples.TakeLast(5).ToArray();
+            if (recent.Length < 3) continue;
+            var upper = recent.Max(sample => sample.Success);
+            var lowestSuccess = recent.Min(sample => sample.Success);
+            if (recent.All(sample => sample.LastMiss < lowestSuccess && sample.LastMiss >= upper * 0.85))
+                bounds[key] = upper;
+        }
+        return bounds;
+    }
+
     public async Task<ScriptExperienceSession?> LoadAsync(string path, ScriptExperienceMode mode, CancellationToken token)
     {
         if (mode == ScriptExperienceMode.Off)

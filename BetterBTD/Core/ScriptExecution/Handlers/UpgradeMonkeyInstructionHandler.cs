@@ -109,6 +109,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                 cancellationToken).ConfigureAwait(false);
         }
 
+        monkeyState.ProvisionalPlacement = null;
         if (shouldCloseMonkeyPanel)
         {
             await ScriptInstructionHandlerSupport
@@ -223,11 +224,15 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
         var policy = CreatePolicy(currentLevel);
         int? lastMiss = null;
         const int pressesBeforeReselect = 5;
+        if (currentLevel > 0) monkeyState.ProvisionalPlacement = null;
+        var recovery = CooperativePlacementRecovery.ForUpgrade(context, targetCoordinate);
+        var richMisses = 0;
         var unchangedPresses = 0;
         var deployment = context.Options.Deployment;
         var cooperative = deployment?.Cooperative == true;
         while (currentLevel < targetLevel)
         {
+            var pressedAt = DateTimeOffset.MinValue;
             var observationDelay = policy?.NextObservationDelay(gold, upgradeOperationIntervalMilliseconds) ?? 0;
             if (observationDelay > 0)
             {
@@ -243,6 +248,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                     cancellationToken).ConfigureAwait(false);
 
                 ScriptExecutionOperations.PressHotkey(context, upgradeHotkey, cancellationToken);
+                pressedAt = DateTimeOffset.UtcNow;
 
                 await ScriptExecutionOperations.DelayAsync(
                     context,
@@ -293,6 +299,13 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                     unchangedPresses++;
             }
 
+            if (recovery is not null)
+            {
+                if (nextLevel > 0) monkeyState.ProvisionalPlacement = null;
+                richMisses = unchangedPresses > 0 && recovery.HasEvidence(panelSnapshot, pressedAt, closed: false)
+                    ? richMisses + 1 : 0;
+            }
+
             if (cooperative && unchangedPresses >= pressesBeforeReselect &&
                 panelSnapshot is { IsInLevel: true, IsPlacingMonkey: false } &&
                 !(panelSnapshot.ValidUntil <= DateTimeOffset.UtcNow))
@@ -312,11 +325,22 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                                LeftUpgradePanel.IsVisible: false, RightUpgradePanel.IsVisible: false } &&
                            frame.CapturedAt > closedAfter && !(frame.ValidUntil <= DateTimeOffset.UtcNow);
                 }, cancellationToken).ConfigureAwait(false);
+                // Two full unsuccessful batches, separated by the normal verified reselection.
+                if (recovery is not null && richMisses >= 2 * pressesBeforeReselect)
+                {
+                    await recovery.TryOnceAsync(cancellationToken).ConfigureAwait(false);
+                    recovery = null;
+                }
                 panelSnapshot = await ScriptInstructionHandlerSupport.WaitForUpgradePanelVisibleAsync(
                     context, targetCoordinate, UpgradePanelDetectionTimeoutMilliseconds,
                     upgradeOperationIntervalMilliseconds, cancellationToken).ConfigureAwait(false);
                 (nextLevel, nextGold, _) = await ReadUpgradeLevelAsync(
                     context, instruction, panelSnapshot, targetCoordinate, upgradePath, cancellationToken).ConfigureAwait(false);
+                if (recovery is not null)
+                {
+                    if (nextLevel > 0) monkeyState.ProvisionalPlacement = null;
+                    if (!recovery.HasEvidence(panelSnapshot, closedAfter, closed: false)) richMisses = 0;
+                }
                 unchangedPresses = 0;
                 reselected = true;
             }

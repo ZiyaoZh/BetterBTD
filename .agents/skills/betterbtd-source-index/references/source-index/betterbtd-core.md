@@ -21,7 +21,7 @@ UI-independent execution, automatic tasks, simulation, control leases, and helpe
 | `BetterBTD/Core/GameControl` | 2 |
 | `BetterBTD/Core/RobotControl` | 6 |
 | `BetterBTD/Core/ScriptExecution` | 12 |
-| `BetterBTD/Core/ScriptExecution/Handlers` | 18 |
+| `BetterBTD/Core/ScriptExecution/Handlers` | 19 |
 | `BetterBTD/Core/ScriptExecution/Handlers/Support` | 2 |
 | `BetterBTD/Core/ScriptExecution/Humanization` | 3 |
 | `BetterBTD/Core/ScriptExecution/Runtime` | 1 |
@@ -117,6 +117,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | --- | --- |
 | [ActivateAbilityInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/ActivateAbilityInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: ActivateAbilityInstructionHandler |
 | [CommentInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/CommentInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: CommentInstructionHandler |
+| [CooperativePlacementRecovery.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/CooperativePlacementRecovery.cs) | Script instruction handlers and support code; primary symbols: CooperativePlacementRecovery |
 | [FreeplayBoundaryInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/FreeplayBoundaryInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: FreeplayBoundaryInstructionHandler |
 | [IScriptInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/IScriptInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: IScriptInstructionHandler |
 | [ModifyMonkeyCoordinateInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/ModifyMonkeyCoordinateInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: ModifyMonkeyCoordinateInstructionHandler |

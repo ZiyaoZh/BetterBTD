@@ -497,6 +497,8 @@ internal static class ScriptInstructionHandlerSupport
         var effectiveSelectionAttemptTimeoutMilliseconds = Math.Max(0, selectionAttemptTimeoutMilliseconds);
         var startedAt = DateTimeOffset.UtcNow;
         var selectionAttempt = 0;
+        var recovery = CooperativePlacementRecovery.ForUpgrade(context, targetCoordinate);
+        var closedAttempts = 0;
 
         while (true)
         {
@@ -527,6 +529,8 @@ internal static class ScriptInstructionHandlerSupport
 
             var selectionAttemptStartedAt = DateTimeOffset.UtcNow;
             var detectionPoll = 0;
+            var closedFrames = 0;
+            DateTimeOffset? lastClosedFrame = null;
 
             while (true)
             {
@@ -570,6 +574,23 @@ internal static class ScriptInstructionHandlerSupport
 
                     return visibleSnapshot!;
                 }
+
+                if (recovery is not null)
+                {
+                    // The final shortened poll often returns exactly the preceding capture.
+                    if (visibleSnapshot is not null && visibleSnapshot.CapturedAt == lastClosedFrame &&
+                        !(visibleSnapshot.ValidUntil <= DateTimeOffset.UtcNow)) continue;
+                    closedFrames = recovery.HasEvidence(visibleSnapshot, selectionAttemptStartedAt, closed: true)
+                        ? closedFrames + 1 : 0;
+                    lastClosedFrame = closedFrames > 0 ? visibleSnapshot?.CapturedAt : null;
+                }
+            }
+
+            closedAttempts = closedFrames >= 2 ? closedAttempts + 1 : 0;
+            if (recovery is not null && closedAttempts >= 3)
+            {
+                await recovery.TryOnceAsync(cancellationToken).ConfigureAwait(false);
+                recovery = null;
             }
 
             await ScriptExecutionOperations.CheckpointAsync(

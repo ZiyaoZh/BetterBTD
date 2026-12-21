@@ -118,6 +118,8 @@ public sealed class ScriptMonkeyRuntimeState
 
     public int PlacementOrder { get; set; }
 
+    internal Point? ProvisionalPlacement { get; set; }
+
     public Point? LastKnownCoordinate { get; set; }
 
     public ScriptUpgradeLevelState ExpectedUpgradeLevels { get; set; } = ScriptUpgradeLevelState.Empty;
@@ -239,6 +241,8 @@ public sealed class ScriptInstructionExecutionContext
     public required ScriptExecutionOptions Options { get; init; }
 
     public required ScriptExecutionRuntimeServices RuntimeServices { get; init; }
+
+    internal IReadOnlyDictionary<string, int>? SoloUpgradeBounds { get; init; }
 
     internal ScriptExperienceSession? Experience { get; init; }
 
