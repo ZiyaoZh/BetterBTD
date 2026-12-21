@@ -221,6 +221,7 @@ public sealed class DeploymentTests
         var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1), stop.Token);
         Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
         Assert.Equal(7, _input.PressedHotkeys.Count);
+        Assert.Equal(200, Assert.Single(_input.MovedCoordinates).X);
         Assert.Single(_input.Clicks);
         Assert.Equal("Placed", Assert.Single(run.Snapshot().Objects).Status);
     }
@@ -280,7 +281,7 @@ public sealed class DeploymentTests
         Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
         Assert.True(interrupted);
         Assert.Equal(2, _input.PressedHotkeys.Count);
-        Assert.Equal([200d, 201d, 201d], _input.MovedCoordinates.TakeLast(3).Select(p => p.X));
+        Assert.Equal([200d, 201d], _input.MovedCoordinates.Select(p => p.X));
         Assert.Equal([200d, 201d], _input.Clicks.Select(c => c.Coordinate.X));
         Assert.Equal(201, Assert.Single(run.Snapshot().Objects).X);
     }

@@ -81,11 +81,10 @@ public sealed class ScriptInputServiceAdapter : IScriptInputService
         _scriptInputSimulationService.MoveMouseToScriptCoordinate(scriptCoordinate);
     }
 
-    public Task<bool> TryClickPlacementAsync(
+    public Action<CancellationToken> PreparePlacementClick(
         WpfPoint scriptCoordinate,
-        Func<CancellationToken, Task<bool>> confirmPlacement,
         CancellationToken cancellationToken) =>
-        _scriptInputSimulationService.TryClickPlacementAsync(scriptCoordinate, confirmPlacement, cancellationToken);
+        _scriptInputSimulationService.PreparePlacementClick(scriptCoordinate, cancellationToken);
 
     public void ClickMouseAtScriptCoordinate(
         WpfPoint scriptCoordinate,

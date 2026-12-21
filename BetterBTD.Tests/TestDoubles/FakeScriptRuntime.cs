@@ -62,16 +62,17 @@ internal sealed class RecordingScriptInputService : IScriptInputService
         MovedCoordinates.Add(scriptCoordinate);
     }
 
-    public async Task<bool> TryClickPlacementAsync(
+    public Action<CancellationToken> PreparePlacementClick(
         WpfPoint scriptCoordinate,
-        Func<CancellationToken, Task<bool>> confirmPlacement,
         CancellationToken cancellationToken)
     {
-        MoveMouseToScriptCoordinate(scriptCoordinate);
-        if (!await confirmPlacement(cancellationToken)) return false;
         cancellationToken.ThrowIfCancellationRequested();
-        ClickMouseAtScriptCoordinate(scriptCoordinate);
-        return true;
+        MoveMouseToScriptCoordinate(scriptCoordinate);
+        return token =>
+        {
+            token.ThrowIfCancellationRequested();
+            ClickMouseAtScriptCoordinate(scriptCoordinate);
+        };
     }
 
     public void ClickMouseAtScriptCoordinate(

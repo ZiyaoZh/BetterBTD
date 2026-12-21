@@ -55,7 +55,8 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
                     $"Placement attempt {attempt}: moving mouse to requested coordinate.",
                     token).ConfigureAwait(false);
 
-                ScriptExecutionOperations.MoveMouseToScriptCoordinate(context, requestedCoordinate, token);
+                if (isHeroPlacement || !placementDetectionEnabled || context.Options.Deployment?.Cooperative != true)
+                    ScriptExecutionOperations.MoveMouseToScriptCoordinate(context, requestedCoordinate, token);
 
                 if (isHeroPlacement)
                 {
@@ -215,10 +216,10 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
         CancellationToken cancellationToken)
     {
         var cooperative = context.Options.Deployment is { Cooperative: true } run ? run : null;
-        Task SelectAsync(Func<CancellationToken, Task<bool>>? onActive = null) =>
+        Task SelectAsync(Action<CancellationToken>? click = null) =>
             ScriptInstructionHandlerSupport.WaitForPlacementModeActiveAsync(
-            context, placementHotkey, selectionCode, attempt, PlacementModeActivationTimeoutMilliseconds,
-            placementAttemptIntervalMilliseconds, cancellationToken, onActive);
+                context, placementHotkey, selectionCode, attempt, PlacementModeActivationTimeoutMilliseconds,
+                placementAttemptIntervalMilliseconds, cancellationToken, click);
 
         if (cooperative is null) await SelectAsync().ConfigureAwait(false);
 
@@ -242,17 +243,9 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             if (cooperative is not null)
             {
                 cooperative.PlacementPhase = adjusting ? "PlacementAdjustment" : "PlacementActivation";
-                // A rejected click stays in the same selection wait, with its original deadline and point.
-                await SelectAsync(async token =>
-                {
-                    await BeforeClickAsync(token).ConfigureAwait(false);
-                    var clicked = await context.RuntimeServices.Input.TryClickPlacementAsync(
-                        placementCoordinate, ConfirmPlacementAsync, token).ConfigureAwait(false);
-                    ScriptExecutionRuntimeDiagnostics.Info(ScriptExecutionRuntimeLogCategory.Action,
-                        $"Cooperative placement at {ScriptInstructionHandlerSupport.FormatPoint(placementCoordinate)}: " +
-                        (clicked ? "clicked." : "withheld, retrying same point."));
-                    return clicked;
-                }).ConfigureAwait(false);
+                await BeforeClickAsync(cancellationToken).ConfigureAwait(false);
+                var click = context.RuntimeServices.Input.PreparePlacementClick(placementCoordinate, cancellationToken);
+                await SelectAsync(click).ConfigureAwait(false);
                 cooperative.PlacementPhase = "PlacementOutcome";
                 adjusting = true;
             }
@@ -277,23 +270,6 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
 
                 return true;
             }
-        }
-
-        async Task<bool> ConfirmPlacementAsync(CancellationToken token)
-        {
-            // ReadLatest can return the cached pre-move frame. Wait only for a post-settle capture.
-            var settledAt = DateTimeOffset.UtcNow;
-            var started = Environment.TickCount64;
-            do
-            {
-                var frame = await context.RuntimeServices.GameStageState.CaptureSnapshotAsync(token).ConfigureAwait(false);
-                if (frame is null) return false;
-                if (frame.CapturedAt >= settledAt)
-                    return frame is { IsInLevel: true, IsPlacingMonkey: true } &&
-                           !(frame.ValidUntil <= DateTimeOffset.UtcNow);
-                await Task.Delay(10, token).ConfigureAwait(false);
-            } while (Environment.TickCount64 - started < placementAttemptIntervalMilliseconds);
-            return false;
         }
 
         await ScriptInstructionHandlerSupport.CancelPlacementModeIfActiveAsync(context, cancellationToken).ConfigureAwait(false);

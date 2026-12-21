@@ -24,9 +24,8 @@ public interface IScriptInputService
 
     void MoveMouseToScriptCoordinate(WpfPoint scriptCoordinate);
 
-    Task<bool> TryClickPlacementAsync(
+    Action<CancellationToken> PreparePlacementClick(
         WpfPoint scriptCoordinate,
-        Func<CancellationToken, Task<bool>> confirmPlacement,
         CancellationToken cancellationToken);
 
     void ClickMouseAtScriptCoordinate(

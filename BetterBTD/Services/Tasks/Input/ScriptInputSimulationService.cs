@@ -145,9 +145,8 @@ public sealed class ScriptInputSimulationService
         ClickMouseCore(button, clickCount, holdMilliseconds);
     }
 
-    internal async Task<bool> TryClickPlacementAsync(
+    internal Action<CancellationToken> PreparePlacementClick(
         Point scriptCoordinate,
-        Func<CancellationToken, Task<bool>> confirmPlacement,
         CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -156,12 +155,13 @@ public sealed class ScriptInputSimulationService
             InputMouseButton.LeftButton, 1, DefaultClickHoldMilliseconds,
             DefaultDoubleClickIntervalMilliseconds, ScriptInputHumanizationScope.Current);
 
-        // Nothing that can move the cursor, pause or sleep belongs after the final observation.
-        if (!await confirmPlacement(cancellationToken).ConfigureAwait(false)) return false;
-        cancellationToken.ThrowIfCancellationRequested();
-        EnsureInputAllowed();
-        _dispatcher.Dispatch(click);
-        return true;
+        // Dispatch the prepared button sequence in place as soon as placement is confirmed.
+        return token =>
+        {
+            token.ThrowIfCancellationRequested();
+            EnsureInputAllowed();
+            _dispatcher.Dispatch(click);
+        };
     }
 
     private void PrepareMouseClick(Point screenCoordinate)

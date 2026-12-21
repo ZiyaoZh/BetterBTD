@@ -664,13 +664,17 @@ internal static class ScriptInstructionHandlerSupport
         int timeoutMilliseconds,
         int pollIntervalMilliseconds,
         CancellationToken cancellationToken,
-        Func<CancellationToken, Task<bool>>? onActive = null)
+        Action<CancellationToken>? click = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(hotkey);
         ArgumentException.ThrowIfNullOrWhiteSpace(selectionCode);
 
         var pressCount = 0;
+        var settledAt = DateTimeOffset.UtcNow;
+        bool IsCurrent(GameStageStateSnapshot? frame) =>
+            frame is { IsInLevel: true, IsPlacingMonkey: not null } &&
+            frame.CapturedAt >= settledAt && !(frame.ValidUntil <= DateTimeOffset.UtcNow);
 
         await ScriptExecutionOperations.WaitUntilAsync(
             context,
@@ -682,14 +686,16 @@ internal static class ScriptInstructionHandlerSupport
             },
             async innerToken =>
             {
-                if (context.Options.Deployment is { Cooperative: true })
+                if (click is not null)
                 {
-                    // A teammate dialog can interrupt placement between offsets.
                     var current = await context.RuntimeServices.GameStageState
                         .CaptureSnapshotAsync(innerToken).ConfigureAwait(false);
-                    if (current is not { IsInLevel: true, IsPlacingMonkey: not null }) return false;
+                    if (!IsCurrent(current)) return false;
                     if (IsPlacementModeActive(current))
-                        return onActive is null || await onActive(innerToken).ConfigureAwait(false);
+                    {
+                        click(innerToken);
+                        return true;
+                    }
                 }
                 pressCount++;
 
@@ -704,9 +710,9 @@ internal static class ScriptInstructionHandlerSupport
                 var snapshot = await context.RuntimeServices.GameStageState
                     .CaptureSnapshotAsync(innerToken)
                     .ConfigureAwait(false);
-                if (!IsPlacementModeActive(snapshot) ||
-                    (context.Options.Deployment?.Cooperative == true && snapshot?.IsInLevel != true)) return false;
-                return onActive is null || await onActive(innerToken).ConfigureAwait(false);
+                if (!IsPlacementModeActive(snapshot) || (click is not null && !IsCurrent(snapshot))) return false;
+                click?.Invoke(innerToken);
+                return true;
             },
             cancellationToken).ConfigureAwait(false);
     }

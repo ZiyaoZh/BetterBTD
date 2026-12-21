@@ -180,37 +180,28 @@ public sealed class ScriptInputSimulationServiceTests
     }
 
     [Fact]
-    public async Task PlacementConfirmRunsAfterSettleImmediatelyBeforeMouseDown()
+    public void PreparedPlacementMovesAndSettlesOnceBeforeInPlacePress()
     {
         var dispatcher = new RecordingInputSimulationCommandDispatcher();
         var service = new ScriptInputSimulationService(CreateEnvironment(), dispatcher);
-        var point = new Point(120, 230);
-        Task<bool> Confirm(bool active)
-        {
-            Assert.Equal(InputSimulationCommandType.Delay, dispatcher.Commands.Last().Type);
-            return Task.FromResult(active);
-        }
+        var click = service.PreparePlacementClick(new Point(120, 230), CancellationToken.None);
+        Assert.Equal([InputSimulationCommandType.MoveMouseToVirtualDesktop, InputSimulationCommandType.Delay],
+            dispatcher.Commands.Select(c => c.Type));
 
-        Assert.False(await service.TryClickPlacementAsync(point, _ => Confirm(false), CancellationToken.None));
-        Assert.DoesNotContain(dispatcher.Commands, c => c.Type == InputSimulationCommandType.MouseButtonDown);
-        var before = dispatcher.Commands.Count;
-        Assert.True(await service.TryClickPlacementAsync(point, _ => Confirm(true), CancellationToken.None));
-        Assert.Equal(InputSimulationCommandType.MouseButtonDown, dispatcher.Commands[before + 2].Type);
-        Assert.Equal(InputSimulationCommandType.MouseButtonUp, dispatcher.Commands.Last().Type);
+        click(CancellationToken.None);
+        Assert.Equal([InputSimulationCommandType.MouseButtonDown, InputSimulationCommandType.Delay,
+            InputSimulationCommandType.MouseButtonUp], dispatcher.Commands.Skip(2).Select(c => c.Type));
     }
 
     [Fact]
-    public async Task PlacementCancelledDuringFinalObservationDoesNotPressMouse()
+    public void PlacementCancelledDuringSelectionDoesNotPressMouse()
     {
         var dispatcher = new RecordingInputSimulationCommandDispatcher();
         var service = new ScriptInputSimulationService(CreateEnvironment(), dispatcher);
         using var stop = new CancellationTokenSource();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            service.TryClickPlacementAsync(new Point(120, 230), _ =>
-            {
-                stop.Cancel();
-                return Task.FromResult(true);
-            }, stop.Token));
+        var click = service.PreparePlacementClick(new Point(120, 230), stop.Token);
+        stop.Cancel();
+        Assert.Throws<OperationCanceledException>(() => click(stop.Token));
         Assert.DoesNotContain(dispatcher.Commands, c => c.Type == InputSimulationCommandType.MouseButtonDown);
     }
 
