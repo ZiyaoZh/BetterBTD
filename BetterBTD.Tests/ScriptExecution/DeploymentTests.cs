@@ -254,6 +254,26 @@ public sealed class DeploymentTests
     }
 
     [Fact]
+    public async Task TransientPlacementExitAndDuplicateFrameDoNotCommitOccupiedPoint()
+    {
+        var flow = Flow();
+        var run = Cooperate(DeploymentPlan.Build(flow));
+        var exit = new GameStageStateSnapshot { SourceFrameSequence = 1, IsInLevel = true, IsPlacingMonkey = false };
+        var reads = 0;
+        GameStageStateSnapshot Observe()
+        {
+            if (_input.Clicks.Count == 1 && ++reads <= 2) return exit;
+            return Frame(_input.PressedHotkeys.Count > 0 && _input.Clicks.Count < 2);
+        }
+
+        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1));
+        Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
+        Assert.Equal([200d, 201d], _input.Clicks.Select(c => c.Coordinate.X));
+        Assert.Equal(201, Assert.Single(run.Snapshot().Objects).X);
+        Assert.Single(_input.PressedHotkeys);
+    }
+
+    [Fact]
     public async Task AdjustmentAfterInterruptedPlacement_RearmsOnceAndRecordsActualPoint()
     {
         var flow = Flow();

@@ -297,7 +297,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
         CancellationToken cancellationToken,
         bool cooperative = false)
     {
-        GameStageStateSnapshot? postClickSnapshot = null;
+        long? lastExitFrame = null;
         try
         {
             await ScriptExecutionOperations.WaitUntilAsync(
@@ -306,25 +306,30 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
                 {
                     TimeoutMilliseconds = 1000,
                     PollIntervalMilliseconds = Math.Min(75, Math.Max(10, placementAdjustmentAttemptIntervalMilliseconds)),
+                    StableSuccessCount = cooperative ? 2 : 1,
                     Description = "placement mode exit"
                 },
                 async innerToken =>
                 {
-                    postClickSnapshot = await context.RuntimeServices.GameStageState
+                    var postClickSnapshot = await context.RuntimeServices.GameStageState
                         .CaptureSnapshotAsync(innerToken)
                         .ConfigureAwait(false);
-                    // A dialog can hide the placement cursor even when the click missed.
-                    if (cooperative && postClickSnapshot?.IsInLevel != true)
-                        postClickSnapshot = null;
-                    return postClickSnapshot?.IsPlacingMonkey == false;
+                    if (!cooperative) return postClickSnapshot?.IsPlacingMonkey == false;
+                    // A transient exit or a repeated capture must not commit a co-op binding.
+                    if (postClickSnapshot is not { IsInLevel: true, IsPlacingMonkey: false })
+                        return false;
+                    var sequence = postClickSnapshot.SourceFrameSequence;
+                    if (sequence > 0 && lastExitFrame >= sequence) return false;
+                    lastExitFrame = sequence;
+                    return true;
                 },
                 cancellationToken).ConfigureAwait(false);
+            return true;
         }
         catch (ScriptExecutionException ex) when (ScriptInstructionHandlerSupport.IsWaitTimeout(ex))
         {
+            return false;
         }
-
-        return postClickSnapshot?.IsPlacingMonkey == false;
     }
 
     private static async Task WaitForHeroPlacementModeActiveAsync(
