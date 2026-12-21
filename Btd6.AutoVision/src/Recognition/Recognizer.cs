@@ -129,6 +129,29 @@ internal sealed class Recognizer
     private record Control(VisualControl Definition, int[] Offsets);
     private record Profile(ProfileDefinition Definition, string Name, Anchor[] Anchors, Control[] Controls,
         byte[][] Samples);
+
+    // Full-size mode badges float above the dialog. The corners of their rectangular
+    // templates can show the co-op overlay or the dimmed map instead of the badge.
+    private static void MaskIntroBackdrop(Anchor[] anchors, byte[][] samples, bool shrinking = false)
+    {
+        var offsets = anchors[0].Offsets;
+        var keep = offsets.Select(offset =>
+        {
+            var pixel = offset / 3;
+            var dx = (pixel % FrameFeatures.Width + 0.5) * Area.ReferenceWidth / FrameFeatures.Width - 960;
+            var y = (pixel / FrameFeatures.Width + 0.5) * Area.ReferenceHeight / FrameFeatures.Height;
+            var dy = y - (shrinking ? 384 : 248);
+            // Shrinking templates combine the small badge and the ribbon in one anchor.
+            return shrinking ? y >= 400 || dx * dx + dy * dy <= 34 * 34
+                             : dx * dx + dy * dy <= 87 * 87;
+        }).ToArray();
+        anchors[0] = new Anchor(offsets.Where((_, j) => keep[j]).ToArray());
+        // Each offset has three consecutive color bytes. Keep the remaining anchors
+        // and controls in their original order without changing the on-disk model.
+        for (int i = 0; i < samples.Length; i++)
+            samples[i] = samples[i].Where((_, j) => j / 3 >= keep.Length || keep[j / 3]).ToArray();
+    }
+
     public Recognizer(string configPath, string modelPath)
     {
         var config = File.ReadAllBytes(configPath);
@@ -145,6 +168,12 @@ internal sealed class Recognizer
         profiles = definitions.Select((definition, i) =>
         {
             var anchors = definition.Anchors.Select(a => new Anchor(a.Offsets())).ToArray();
+            if (definition.Key is "impoppable_intro" or "sandbox_intro" or "chimps_intro" or
+                "half_cash_intro" or "deflation_intro" or "freeplay_intro" or "golden_bloon_intro" or
+                "race_intro" or "coop_intro")
+                MaskIntroBackdrop(anchors, samples[i]);
+            else if (definition.Key is "chimps_intro_shrinking" or "deflation_intro_shrinking" or "freeplay_intro_shrinking")
+                MaskIntroBackdrop(anchors, samples[i], shrinking: true);
             var controls = definition.Controls.Select(c => new Control(c, c.Bounds.Offsets())).ToArray();
             return new Profile(definition, definition.Name ?? definition.Screen, anchors, controls, samples[i]);
         }).ToArray();

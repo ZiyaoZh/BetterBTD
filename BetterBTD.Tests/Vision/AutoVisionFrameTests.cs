@@ -318,6 +318,28 @@ public sealed class AutoVisionFrameTests
     }
 
     [Theory]
+    [InlineData(1280)]
+    [InlineData(1920)]
+    [InlineData(2560)]
+    public void ImpoppableIntroSurvivesDimmedCoopBackdropButRequiresBadge(int width)
+    {
+        using var source = OpenFixture("impoppable-intro-zh.png");
+        Assert.Equal("impoppable_intro", AutoVisionFrames.Read(source).PopupId);
+        using var mask = new Mat(source.Size(), MatType.CV_8UC1, Scalar.Black);
+        Cv2.Rectangle(mask, new Rect(0, 0, source.Width, 213), Scalar.White, -1);
+        Cv2.Circle(mask, new Point(640, 165), 67, Scalar.Black, -1);
+        source.SetTo(Scalar.All(20), mask);
+        using var frame = source.Resize(new Size(width, width * 9 / 16));
+        var snapshot = AutoVisionFrames.Read(frame);
+        Assert.Equal("battle", snapshot.PageId);
+        Assert.Equal("impoppable_intro", snapshot.PopupId);
+        Assert.Equal("dismiss", Assert.Single(snapshot.Controls, c => c.CanClick).Id);
+
+        Cv2.Circle(frame, new Point(width / 2, width * 165 / 1280), width * 68 / 1280, Scalar.Black, -1);
+        Assert.NotEqual("impoppable_intro", AutoVisionFrames.Read(frame).PopupId);
+    }
+
+    [Theory]
     [InlineData("hero-unlock-zh.jpg", "hero_unlock")]
     [InlineData("hero-unlock-obyn-zh.jpg", "hero_unlock")]
     [InlineData("race-intro.png", "race_intro")]
