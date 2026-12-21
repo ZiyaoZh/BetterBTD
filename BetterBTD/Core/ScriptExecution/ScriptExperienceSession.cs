@@ -80,20 +80,12 @@ internal sealed class ScriptExperienceSession(ScriptExperienceMode mode, ScriptE
 
     public int? EstimateStart(string key)
     {
-        if (!Apply || !data.Upgrades.TryGetValue(key, out var history) || history.Count < 3)
+        if (!Apply || !data.Upgrades.TryGetValue(key, out var history) || history.Count == 0)
         {
             return null;
         }
 
-        var recent = history.TakeLast(5).ToArray();
-        var lower = recent.Select(sample => sample.LastMiss).Order().ElementAt(recent.Length / 2);
-        var upper = recent.Min(sample => sample.Success);
-        // Require three narrow, consistent brackets and leave a margin for income bursts.
-        if (lower >= upper || recent.Count(sample => sample.LastMiss >= upper * 0.85 && sample.LastMiss < upper) < 3)
-        {
-            return null;
-        }
-
+        var (lower, upper) = history[^1];
         var start = (int)(lower * 0.95);
         ScriptExecutionRuntimeDiagnostics.Info(ScriptExecutionRuntimeLogCategory.Action,
             $"Learned upgrade {key} | range={lower}..{upper} | resume regular attempts at {start}.");

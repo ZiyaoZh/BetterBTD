@@ -30,19 +30,52 @@ public sealed class ScriptExperienceTests
     }
 
     [Fact]
-    public void PredictionRequiresConsistentBracketsAndResetsOnCheaperSuccess()
+    public void PredictionUsesLatestVerifiedRangeAndDropsContradictedHistory()
     {
         var session = new ScriptExperienceSession(ScriptExperienceMode.Apply, new());
         session.RecordUpgrade("k", null, 3200);
-        session.RecordUpgrade("k", 100, 1500);
-        session.RecordUpgrade("k", 1450, 1500);
-        session.RecordUpgrade("k", 1490, 1500);
         Assert.Null(session.EstimateStart("k"));
+        session.RecordUpgrade("k", 100, 1500);
+        session.RecordUpgrade("k", 1400, 1500);
+        Assert.Equal(1330, session.EstimateStart("k"));
         session.RecordUpgrade("k", 1480, 1510);
-        Assert.InRange(session.EstimateStart("k").GetValueOrDefault(), 1300, 1450);
+        Assert.Equal(1406, session.EstimateStart("k"));
         Assert.Null(session.EstimateStart("other"));
         session.RecordUpgrade("k", null, 900);
+        Assert.Equal(95, session.EstimateStart("k"));
+        session.RecordUpgrade("k", null, 90);
         Assert.Null(session.EstimateStart("k"));
+    }
+
+    [Fact]
+    public async Task OneVerifiedUpgradeIsAppliedOnTheNextRun()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var store = new ScriptExperienceStore(directory.FullName);
+            var training = new ScriptExperienceSession(ScriptExperienceMode.Collect, new());
+            var context = UpgradeContext(training, Runtime(new(), [Tower(0, 1490), Tower(0, 1510), Tower(1, 10)]), 1);
+            var handler = new UpgradeMonkeyInstructionHandler();
+            await handler.HandleAsync(context, timeout.Token);
+            Assert.Single(training.Data.Upgrades["0:Top:0"]);
+            Assert.Null(training.EstimateStart("0:Top:0"));
+            var path = store.GetPath(context.TaskFlow);
+            await store.SaveAsync(path, training, timeout.Token);
+
+            var next = await store.LoadAsync(path, ScriptExperienceMode.Apply, timeout.Token);
+            Assert.NotNull(next);
+            Assert.Equal(1415, next.EstimateStart("0:Top:0"));
+            var input = new RecordingScriptInputService();
+            var runtime = Runtime(input, [Tower(0, 500), Tower(0, 1500), Tower(1, 10)]);
+            await handler.HandleAsync(UpgradeContext(next, runtime, 1), timeout.Token);
+            Assert.Single(input.PressedHotkeys);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]

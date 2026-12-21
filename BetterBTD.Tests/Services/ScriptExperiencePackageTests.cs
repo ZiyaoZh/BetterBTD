@@ -6,6 +6,7 @@ using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.GameElements;
 using BetterBTD.Models.MyScripts;
 using BetterBTD.Models.ScriptEditor;
+using BetterBTD.Models.ScriptExecution;
 using BetterBTD.Services.MyScripts;
 using BetterBTD.Services.Tasks.ScriptExecution;
 
@@ -67,7 +68,7 @@ public sealed class ScriptExperiencePackageTests : IDisposable
     }
 
     [Fact]
-    public void Standalone_RequiresMatchingContent_AndAllowsDifferentId()
+    public async Task Standalone_RequiresMatchingContent_AndAllowsDifferentId()
     {
         var alias = Add(_source, "alias");
         Assert.Equal(1, _source.ExperiencePackages.Export(_package, [_script.ScriptId, alias.ScriptId], false));
@@ -79,6 +80,10 @@ public sealed class ScriptExperiencePackageTests : IDisposable
         Add(_target, "other");
         Assert.Equal(1, _target.ExperiencePackages.Import(_package, false, false).Imported);
         Assert.Equal(File.ReadAllText(_sourceCache), File.ReadAllText(_targetCache));
+        var store = new ScriptExperienceStore(Path.Combine(_root.FullName, "target-cache"));
+        var session = await store.LoadAsync(_targetCache, ScriptExperienceMode.Apply, CancellationToken.None);
+        Assert.NotNull(session);
+        Assert.Equal(85, session.EstimateStart("1:Top:0"));
     }
 
     [Fact]
