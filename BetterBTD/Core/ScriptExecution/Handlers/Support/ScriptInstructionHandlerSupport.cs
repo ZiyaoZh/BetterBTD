@@ -663,7 +663,8 @@ internal static class ScriptInstructionHandlerSupport
         int attempt,
         int timeoutMilliseconds,
         int pollIntervalMilliseconds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        Func<CancellationToken, Task<bool>>? onActive = null)
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(hotkey);
@@ -687,7 +688,8 @@ internal static class ScriptInstructionHandlerSupport
                     var current = await context.RuntimeServices.GameStageState
                         .CaptureSnapshotAsync(innerToken).ConfigureAwait(false);
                     if (current is not { IsInLevel: true, IsPlacingMonkey: not null }) return false;
-                    if (IsPlacementModeActive(current)) return true;
+                    if (IsPlacementModeActive(current))
+                        return onActive is null || await onActive(innerToken).ConfigureAwait(false);
                 }
                 pressCount++;
 
@@ -702,8 +704,9 @@ internal static class ScriptInstructionHandlerSupport
                 var snapshot = await context.RuntimeServices.GameStageState
                     .CaptureSnapshotAsync(innerToken)
                     .ConfigureAwait(false);
-                return IsPlacementModeActive(snapshot) &&
-                       (context.Options.Deployment?.Cooperative != true || snapshot?.IsInLevel == true);
+                if (!IsPlacementModeActive(snapshot) ||
+                    (context.Options.Deployment?.Cooperative == true && snapshot?.IsInLevel != true)) return false;
+                return onActive is null || await onActive(innerToken).ConfigureAwait(false);
             },
             cancellationToken).ConfigureAwait(false);
     }

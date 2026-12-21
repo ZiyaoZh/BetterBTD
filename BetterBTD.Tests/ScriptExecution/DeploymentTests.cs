@@ -254,6 +254,38 @@ public sealed class DeploymentTests
     }
 
     [Fact]
+    public async Task DialogDuringAdjustmentMoveRearmsAtSamePointBeforeMouseDown()
+    {
+        var flow = Flow();
+        var run = Cooperate(DeploymentPlan.Build(flow));
+        var interrupted = false;
+        var cached = new GameStageStateSnapshot
+        {
+            CapturedAt = DateTimeOffset.UtcNow.AddSeconds(-1), IsInLevel = true, IsPlacingMonkey = true
+        };
+        var readsAfterMove = 0;
+        GameStageStateSnapshot Observe()
+        {
+            if (_input.MovedCoordinates.LastOrDefault().X == 201 && !interrupted)
+            {
+                if (++readsAfterMove == 1) return cached;
+                interrupted = true;
+                return Frame(false, battle: false);
+            }
+            return Frame(_input.PressedHotkeys.Count == (interrupted ? 2 : 1) && _input.Clicks.Count < 2);
+        }
+
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1), stop.Token);
+        Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
+        Assert.True(interrupted);
+        Assert.Equal(2, _input.PressedHotkeys.Count);
+        Assert.Equal([200d, 201d, 201d], _input.MovedCoordinates.TakeLast(3).Select(p => p.X));
+        Assert.Equal([200d, 201d], _input.Clicks.Select(c => c.Coordinate.X));
+        Assert.Equal(201, Assert.Single(run.Snapshot().Objects).X);
+    }
+
+    [Fact]
     public async Task TransientPlacementExitAndDuplicateFrameDoNotCommitOccupiedPoint()
     {
         var flow = Flow();

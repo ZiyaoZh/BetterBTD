@@ -24,6 +24,11 @@ public interface IScriptInputService
 
     void MoveMouseToScriptCoordinate(WpfPoint scriptCoordinate);
 
+    Task<bool> TryClickPlacementAsync(
+        WpfPoint scriptCoordinate,
+        Func<CancellationToken, Task<bool>> confirmPlacement,
+        CancellationToken cancellationToken);
+
     void ClickMouseAtScriptCoordinate(
         WpfPoint scriptCoordinate,
         InputMouseButton button = InputMouseButton.LeftButton,

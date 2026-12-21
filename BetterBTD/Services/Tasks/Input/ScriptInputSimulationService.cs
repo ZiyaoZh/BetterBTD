@@ -141,6 +141,31 @@ public sealed class ScriptInputSimulationService
         int clickCount = 1,
         int holdMilliseconds = DefaultClickHoldMilliseconds)
     {
+        PrepareMouseClick(screenCoordinate);
+        ClickMouseCore(button, clickCount, holdMilliseconds);
+    }
+
+    internal async Task<bool> TryClickPlacementAsync(
+        Point scriptCoordinate,
+        Func<CancellationToken, Task<bool>> confirmPlacement,
+        CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        PrepareMouseClick(ConvertScriptToScreenCoordinate(scriptCoordinate));
+        var click = InputSimulationCommandBuilder.BuildClickMouse(
+            InputMouseButton.LeftButton, 1, DefaultClickHoldMilliseconds,
+            DefaultDoubleClickIntervalMilliseconds, ScriptInputHumanizationScope.Current);
+
+        // Nothing that can move the cursor, pause or sleep belongs after the final observation.
+        if (!await confirmPlacement(cancellationToken).ConfigureAwait(false)) return false;
+        cancellationToken.ThrowIfCancellationRequested();
+        EnsureInputAllowed();
+        _dispatcher.Dispatch(click);
+        return true;
+    }
+
+    private void PrepareMouseClick(Point screenCoordinate)
+    {
         EnsureInputAllowed();
         MoveMouseToScreenCoordinateCore(screenCoordinate);
 
@@ -152,8 +177,6 @@ public sealed class ScriptInputSimulationService
         {
             _dispatcher.Dispatch(InputSimulationCommandBuilder.BuildDelay(settleMilliseconds));
         }
-
-        ClickMouseCore(button, clickCount, holdMilliseconds);
     }
 
     public void ClickMouse(
