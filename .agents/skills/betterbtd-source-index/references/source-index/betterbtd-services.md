@@ -18,7 +18,7 @@ Capture, recognition, persistence, settings, editor, task adapters, and protocol
 | `BetterBTD/Services/ChildSession` | 11 |
 | `BetterBTD/Services/Diagnostics` | 8 |
 | `BetterBTD/Services/Editor` | 3 |
-| `BetterBTD/Services/MyScripts` | 10 |
+| `BetterBTD/Services/MyScripts` | 11 |
 | `BetterBTD/Services/Settings` | 3 |
 | `BetterBTD/Services/Shared` | 4 |
 | `BetterBTD/Services/Shell/Localization` | 17 |
@@ -87,6 +87,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [ManagedScriptSlotCatalogService.cs](../../../../../BetterBTD/Services/MyScripts/ManagedScriptSlotCatalogService.cs) | Script documents, library, compatibility conversion, and bindings; primary symbols: ManagedScriptSlotCatalogService |
 | [MitchellScriptConversionService.cs](../../../../../BetterBTD/Services/MyScripts/MitchellScriptConversionService.cs) | Script documents, library, compatibility conversion, and bindings; primary symbols: MitchellScriptConversionResult, MitchellScriptConversionService, ConversionContext, struct |
 | [ScriptDocumentService.cs](../../../../../BetterBTD/Services/MyScripts/ScriptDocumentService.cs) | Script documents, library, compatibility conversion, and bindings; primary symbols: ScriptDocumentService, ScriptDocumentSourceKind, ScriptDocumentLoadResult |
+| [ScriptExperiencePackageService.cs](../../../../../BetterBTD/Services/MyScripts/ScriptExperiencePackageService.cs) | Script documents, library, compatibility conversion, and bindings; primary symbols: ExperienceImportResult, ScriptExperiencePackageService, ScriptItem, ScriptList, Snapshot |
 | [ScriptInstructionOptimizationService.cs](../../../../../BetterBTD/Services/MyScripts/ScriptInstructionOptimizationService.cs) | Script documents, library, compatibility conversion, and bindings; primary symbols: ScriptInstructionOptimizationService |
 
 ### `BetterBTD/Services/Settings`

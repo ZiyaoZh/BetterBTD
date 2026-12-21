@@ -65,6 +65,8 @@ public sealed class MyScriptsPageViewModel : ObservableObject
 
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, CanRefresh);
         ImportScriptCommand = new AsyncRelayCommand(ImportScriptAsync, CanImportScript);
+        ShareCommand = new AsyncRelayCommand(ShareAsync, () => CanImportScript() && HasScripts &&
+            (!IsBatchManagementMode || CanRunBatchOperation()));
         ExportSelectedScriptCommand = new RelayCommand(ExportSelectedScript, CanExportSelectedScript);
         RemoveSelectedScriptCommand = new RelayCommand(RemoveSelectedScript, CanRemoveSelectedScript);
         CopySelectedScriptIdCommand = new RelayCommand(CopySelectedScriptId, CanCopySelectedScriptId);
@@ -94,6 +96,10 @@ public sealed class MyScriptsPageViewModel : ObservableObject
     public IAsyncRelayCommand RefreshCommand { get; }
 
     public IAsyncRelayCommand ImportScriptCommand { get; }
+
+    public IAsyncRelayCommand ShareCommand { get; }
+
+    public string ShareText => _localizationService.T("Library.Experience.Share");
 
     public IRelayCommand ExportSelectedScriptCommand { get; }
 
@@ -166,6 +172,7 @@ public sealed class MyScriptsPageViewModel : ObservableObject
             }
 
             OnPropertyChanged(nameof(IsNormalManagementMode));
+            ShareCommand.NotifyCanExecuteChanged();
             EnterBatchManagementCommand.NotifyCanExecuteChanged();
         }
     }
@@ -216,6 +223,7 @@ public sealed class MyScriptsPageViewModel : ObservableObject
             }
 
             OnPropertyChanged(nameof(ShowEmptyScriptsState));
+            ShareCommand.NotifyCanExecuteChanged();
             EnterBatchManagementCommand.NotifyCanExecuteChanged();
         }
     }
@@ -232,6 +240,7 @@ public sealed class MyScriptsPageViewModel : ObservableObject
 
             OnPropertyChanged(nameof(ShowEmptyScriptsState));
             RefreshCommand.NotifyCanExecuteChanged();
+            ShareCommand.NotifyCanExecuteChanged();
             ImportScriptCommand.NotifyCanExecuteChanged();
             ExportSelectedScriptCommand.NotifyCanExecuteChanged();
             RemoveSelectedScriptCommand.NotifyCanExecuteChanged();
@@ -508,6 +517,13 @@ public sealed class MyScriptsPageViewModel : ObservableObject
             return;
         }
 
+        var extension = Path.GetExtension(dialog.FileName).ToLowerInvariant();
+        if (extension is ".btdexp" or ".btdpack")
+        {
+            await ImportShareAsync(dialog.FileName, extension == ".btdpack");
+            return;
+        }
+
         var isLegacyPackage = string.Equals(Path.GetExtension(dialog.FileName), ".btd6s", StringComparison.OrdinalIgnoreCase);
         using var progressDialog = _importProgressDialogService.Show(new ImportProgressDialogRequest
         {
@@ -518,6 +534,7 @@ public sealed class MyScriptsPageViewModel : ObservableObject
         });
 
         _isImportingScripts = true;
+        ShareCommand.NotifyCanExecuteChanged();
         ImportScriptCommand.NotifyCanExecuteChanged();
 
         try
@@ -547,7 +564,91 @@ public sealed class MyScriptsPageViewModel : ObservableObject
         finally
         {
             _isImportingScripts = false;
+            ShareCommand.NotifyCanExecuteChanged();
             ImportScriptCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    private async Task ImportShareAsync(string file, bool includeScripts)
+    {
+        if (ScriptExperienceDialogs.AskOverwrite(_localizationService, _appDialogService, includeScripts) is not bool overwrite)
+            return;
+
+        _isImportingScripts = true;
+        ShareCommand.NotifyCanExecuteChanged();
+        ImportScriptCommand.NotifyCanExecuteChanged();
+        try
+        {
+            ExperienceImportResult result;
+            using (_importProgressDialogService.Show(new ImportProgressDialogRequest
+            {
+                Title = _localizationService.T("Library.Dialog.ImportProgress.Title"),
+                Message = _localizationService.T("Library.Dialog.ImportProgress.Message")
+            }))
+            {
+                result = await Task.Run(() => _managedScriptLibraryService.ExperiencePackages.Import(file, includeScripts, overwrite));
+                if (includeScripts) await RefreshAsync();
+            }
+            ScriptExperienceDialogs.Report(_localizationService, _appDialogService, result);
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or
+            System.Text.Json.JsonException or InvalidOperationException or ArgumentException)
+        {
+            ShowExceptionError("Library.Dialog.ImportError.Title", ex, "Error.Library.ImportFailed.Message", "Error.Library.ImportFailed.Guidance");
+        }
+        finally
+        {
+            _isImportingScripts = false;
+            ShareCommand.NotifyCanExecuteChanged();
+            ImportScriptCommand.NotifyCanExecuteChanged();
+        }
+    }
+
+    private async Task ShareAsync()
+    {
+        List<ManagedScriptListItemViewModel> selection = IsBatchManagementMode
+            ? GetBatchSelectedScripts() : SelectedScript is { } selected ? [selected] : [];
+        var dialog = new SaveFileDialog
+        {
+            Filter = _localizationService.T(selection.Count == 0 ? "Library.Experience.AllFilter" : "Library.Experience.Filter"),
+            FileName = "BetterBTD",
+            AddExtension = true
+        };
+        if (dialog.ShowDialog() != true) return;
+        var all = selection.Count == 0 || dialog.FilterIndex == 3;
+        var includeScripts = !all && dialog.FilterIndex == 1;
+        var ids = (all ? _allScripts : selection).Select(s => s.ScriptId).ToList();
+        var extension = includeScripts ? ".btdpack" : ".btdexp";
+        if (!string.Equals(Path.GetExtension(dialog.FileName), extension, StringComparison.OrdinalIgnoreCase))
+        {
+            _appDialogService.Show(new AppDialogRequest
+            {
+                Title = ShareText,
+                Message = string.Format(_localizationService.T("Library.Experience.Extension"), extension),
+                PrimaryButtonText = _localizationService.T("Library.Dialog.Primary")
+            });
+            return;
+        }
+
+        SetBatchOperationRunning(true);
+        try
+        {
+            var count = await Task.Run(() => _managedScriptLibraryService.ExperiencePackages.Export(dialog.FileName, ids, includeScripts));
+            _appDialogService.Show(new AppDialogRequest
+            {
+                Title = ShareText,
+                Message = count == 0 && !includeScripts ? _localizationService.T("Library.Experience.Empty")
+                    : string.Format(_localizationService.T("Library.Experience.Exported"), includeScripts ? ids.Count : 0, count),
+                PrimaryButtonText = _localizationService.T("Library.Dialog.Primary")
+            });
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            ShowExceptionError("Library.Dialog.ExportError.Title", ex, "Error.Library.ExportFailed.Message", "Error.Library.ExportFailed.Guidance");
+        }
+        finally
+        {
+            SetBatchOperationRunning(false);
         }
     }
 
@@ -799,6 +900,7 @@ public sealed class MyScriptsPageViewModel : ObservableObject
         OnPropertyChanged(nameof(BatchSelectionCountText));
         OnPropertyChanged(nameof(HasBatchSelection));
         OnPropertyChanged(nameof(AreAllVisibleScriptsSelected));
+        ShareCommand.NotifyCanExecuteChanged();
         ExportBatchSelectionCommand.NotifyCanExecuteChanged();
         RemoveBatchSelectionCommand.NotifyCanExecuteChanged();
     }
@@ -813,6 +915,7 @@ public sealed class MyScriptsPageViewModel : ObservableObject
         _isBatchOperationRunning = value;
         OnPropertyChanged(nameof(CanChangeBatchSelection));
         ExitBatchManagementCommand.NotifyCanExecuteChanged();
+        ShareCommand.NotifyCanExecuteChanged();
         ExportBatchSelectionCommand.NotifyCanExecuteChanged();
         RemoveBatchSelectionCommand.NotifyCanExecuteChanged();
     }
@@ -999,6 +1102,7 @@ public sealed class MyScriptsPageViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(ImportText));
+        OnPropertyChanged(nameof(ShareText));
         OnPropertyChanged(nameof(ExportText));
         OnPropertyChanged(nameof(RemoveText));
         OnPropertyChanged(nameof(EditText));

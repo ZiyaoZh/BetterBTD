@@ -1306,7 +1306,10 @@ public sealed class AutoTasksPageViewModel : ObservableObject
 
         try
         {
-            _collectionScriptSubscriptionService.Export(dialog.FileName);
+            if (ScriptExperienceDialogs.Ask(_localizationService, _appDialogService, "Export", "Include", "Skip") is bool include)
+            {
+                _collectionScriptSubscriptionService.Export(dialog.FileName, include);
+            }
         }
         catch (Exception ex)
         {
@@ -1328,7 +1331,10 @@ public sealed class AutoTasksPageViewModel : ObservableObject
 
         try
         {
-            _goldBalloonScriptSubscriptionService.Export(dialog.FileName);
+            if (ScriptExperienceDialogs.Ask(_localizationService, _appDialogService, "Export", "Include", "Skip") is bool include)
+            {
+                _goldBalloonScriptSubscriptionService.Export(dialog.FileName, include);
+            }
         }
         catch (Exception ex)
         {
@@ -1366,7 +1372,10 @@ public sealed class AutoTasksPageViewModel : ObservableObject
                 Category = TryMapExportTypeToCategory(exportType),
                 Map = map
             };
-            _blackBorderScriptSubscriptionService.Export(dialog.FileName, descriptor);
+            if (ScriptExperienceDialogs.Ask(_localizationService, _appDialogService, "Export", "Include", "Skip") is bool include)
+            {
+                _blackBorderScriptSubscriptionService.Export(dialog.FileName, descriptor, include);
+            }
         }
         catch (Exception ex)
         {
@@ -1386,50 +1395,64 @@ public sealed class AutoTasksPageViewModel : ObservableObject
             return;
         }
 
-        using var progressDialog = _importProgressDialogService.Show(new ImportProgressDialogRequest
+        bool? overwrite;
+        try
+        {
+            overwrite = ScriptExperiencePackageService.HasExperience(dialog.FileName)
+                ? ScriptExperienceDialogs.AskOverwrite(_localizationService, _appDialogService, scripts: true)
+                : false;
+            if (overwrite is null) return;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            ShowExceptionDialog("Tasks.Dialog.SubscriptionImportFailed.Title", ex, "Error.Library.ImportFailed.Message", "Error.Library.ImportFailed.Guidance");
+            return;
+        }
+
+        ExperienceImportResult? result = null;
+        using (var progressDialog = _importProgressDialogService.Show(new ImportProgressDialogRequest
         {
             Title = ImportProgressTitle,
             Message = ImportSubscriptionProgressInitialMessage,
             ProgressValue = 0,
             ProgressMaximum = 1,
             IsIndeterminate = true
-        });
-
-        await ExecuteAssetImportAsync(async () =>
+        }))
         {
-            var progress = new Progress<SubscriptionImportProgress>(report =>
+            await ExecuteAssetImportAsync(async () =>
             {
-                var total = Math.Max(report.TotalScriptCount, 1);
-                progressDialog.UpdateProgress(report.ProcessedScriptCount, total, isIndeterminate: false);
-                progressDialog.UpdateMessage(string.Format(
-                    _localizationService.T("Tasks.Dialog.ImportProgress.SubscriptionMessage"),
-                    report.ProcessedScriptCount,
-                    report.TotalScriptCount));
-            });
-
-            await Task.Run(() =>
-            {
-                if (BlackBorderScriptSubscriptionService.IsBlackBorderSubscriptionPackage(dialog.FileName))
+                var progress = new Progress<SubscriptionImportProgress>(report =>
                 {
-                    _blackBorderScriptSubscriptionService.Import(dialog.FileName, progress);
-                    return;
-                }
+                    var total = Math.Max(report.TotalScriptCount, 1);
+                    progressDialog.UpdateProgress(report.ProcessedScriptCount, total, isIndeterminate: false);
+                    progressDialog.UpdateMessage(string.Format(
+                        _localizationService.T("Tasks.Dialog.ImportProgress.SubscriptionMessage"),
+                        report.ProcessedScriptCount,
+                        report.TotalScriptCount));
+                });
 
-                if (GoldBalloonScriptSubscriptionService.IsGoldBalloonSubscriptionPackage(dialog.FileName))
+                result = await Task.Run(() =>
                 {
-                    _goldBalloonScriptSubscriptionService.Import(dialog.FileName, progress);
-                    return;
-                }
+                    if (BlackBorderScriptSubscriptionService.IsBlackBorderSubscriptionPackage(dialog.FileName))
+                    {
+                        return _blackBorderScriptSubscriptionService.Import(dialog.FileName, progress, overwrite.Value);
+                    }
 
-                if (CollectionScriptSubscriptionService.IsCollectionSubscriptionPackage(dialog.FileName))
-                {
-                    _collectionScriptSubscriptionService.Import(dialog.FileName, progress);
-                    return;
-                }
+                    if (GoldBalloonScriptSubscriptionService.IsGoldBalloonSubscriptionPackage(dialog.FileName))
+                    {
+                        return _goldBalloonScriptSubscriptionService.Import(dialog.FileName, progress, overwrite.Value);
+                    }
 
-                throw new InvalidDataException(_localizationService.T("Tasks.Dialog.UnsupportedSubscription.Message"));
-            }).ConfigureAwait(false);
-        }, "Tasks.Dialog.SubscriptionImportFailed.Title");
+                    if (CollectionScriptSubscriptionService.IsCollectionSubscriptionPackage(dialog.FileName))
+                    {
+                        return _collectionScriptSubscriptionService.Import(dialog.FileName, progress, overwrite.Value);
+                    }
+
+                    throw new InvalidDataException(_localizationService.T("Tasks.Dialog.UnsupportedSubscription.Message"));
+                }).ConfigureAwait(false);
+            }, "Tasks.Dialog.SubscriptionImportFailed.Title");
+        }
+        if (result is not null) ScriptExperienceDialogs.Report(_localizationService, _appDialogService, result);
     }
 
     private async Task ImportSingleScriptAsync()

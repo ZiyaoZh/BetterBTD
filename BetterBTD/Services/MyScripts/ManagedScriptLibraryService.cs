@@ -51,8 +51,10 @@ public sealed class ManagedScriptLibraryService
     internal ManagedScriptLibraryService(
         string rootDirectory,
         ScriptDocumentService scriptDocumentService,
-        ManagedScriptSlotCatalogService slotCatalogService)
+        ManagedScriptSlotCatalogService slotCatalogService,
+        ScriptExperienceStore? experienceStore = null)
     {
+        ExperiencePackages = new ScriptExperiencePackageService(this, experienceStore ?? ScriptExperienceStore.Local);
         _rootDirectory = rootDirectory ?? throw new ArgumentNullException(nameof(rootDirectory));
         _assetsDirectory = Path.Combine(_rootDirectory, "Assets");
         _bindingsDirectory = Path.Combine(_rootDirectory, "Bindings");
@@ -64,6 +66,8 @@ public sealed class ManagedScriptLibraryService
         _scriptDocumentService = scriptDocumentService ?? throw new ArgumentNullException(nameof(scriptDocumentService));
         _slotCatalogService = slotCatalogService ?? throw new ArgumentNullException(nameof(slotCatalogService));
     }
+
+    internal ScriptExperiencePackageService ExperiencePackages { get; }
 
     public static ManagedScriptLibraryService Instance => InstanceHolder.Value;
 

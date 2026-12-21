@@ -12,7 +12,9 @@ internal sealed class ScriptExperienceStore(string directory)
     public static ScriptExperienceStore Local { get; } = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "BetterBTD", "ScriptExperience"));
 
-    internal string GetPath(ScriptTaskFlow flow)
+    internal string GetPath(ScriptTaskFlow flow) => Path.Combine(directory, Fingerprint(flow) + ".json");
+
+    internal static string Fingerprint(ScriptTaskFlow flow)
     {
         var metadata = flow.Document.Metadata;
         var bytes = JsonSerializer.SerializeToUtf8Bytes(new
@@ -20,8 +22,59 @@ internal sealed class ScriptExperienceStore(string directory)
             metadata.Map, metadata.Difficulty, metadata.Mode, metadata.Hero,
             flow.Document.MonkeyObjects, flow.Steps
         });
-        return Path.Combine(directory, Convert.ToHexString(SHA256.HashData(bytes)) + ".json");
+        return Convert.ToHexString(SHA256.HashData(bytes));
     }
+
+    internal static bool IsFresh(DateTime updated) => updated > DateTime.UtcNow.AddDays(-60) && updated <= DateTime.UtcNow;
+
+    internal static bool IsValid(ScriptExperienceData data) =>
+        data is { Version: 1, Positions: not null, Upgrades: not null } &&
+        data.Upgrades.Values.All(samples => samples is { Count: <= ScriptExperienceSession.HistoryLimit } &&
+            samples.All(sample => sample.LastMiss > 0 && sample.LastMiss < sample.Success));
+
+    internal ScriptExperienceData? ReadSnapshot(string path, out DateTime updated)
+    {
+        updated = File.GetLastWriteTimeUtc(path);
+        if (!IsFresh(updated)) return null;
+        try
+        {
+            using var file = File.OpenRead(path);
+            var data = JsonSerializer.Deserialize<ScriptExperienceData>(file);
+            return data is not null && IsValid(data) &&
+                (data.Positions.Count > 0 || data.Upgrades.Values.Any(samples => samples.Count > 0)) ? data : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    internal bool ImportSnapshot(string path, ScriptExperienceData data, DateTime updated, bool overwrite)
+    {
+        ChildSessionRuntimeState.EnsureSharedDataWritable();
+        Directory.CreateDirectory(directory);
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var file = File.Create(temporary))
+            {
+                JsonSerializer.Serialize(file, data);
+            }
+            File.SetLastWriteTimeUtc(temporary, updated);
+            lock (_writeLock)
+            {
+                if (!overwrite && ReadSnapshot(path, out _) is not null) return false;
+                File.Move(temporary, path, overwrite: true);
+            }
+            return true;
+        }
+        finally
+        {
+            File.Delete(temporary);
+        }
+    }
+
+    private readonly object _writeLock = new();
 
     // Only project upper bounds. Cooperative handlers never receive the learning session.
     internal async Task<IReadOnlyDictionary<string, int>> LoadUpgradeBoundsAsync(ScriptTaskFlow flow, CancellationToken token)
@@ -55,9 +108,7 @@ internal sealed class ScriptExperienceStore(string directory)
             {
                 await using var file = File.OpenRead(path);
                 var data = await JsonSerializer.DeserializeAsync<ScriptExperienceData>(file, cancellationToken: token).ConfigureAwait(false);
-                if (data is { Version: 1, Positions: not null, Upgrades: not null } &&
-                    data.Upgrades.Values.All(samples => samples is { Count: <= ScriptExperienceSession.HistoryLimit } &&
-                        samples.All(sample => sample.LastMiss > 0 && sample.LastMiss < sample.Success)))
+                if (data is not null && IsValid(data))
                 {
                     return new ScriptExperienceSession(mode, data);
                 }
@@ -91,7 +142,10 @@ internal sealed class ScriptExperienceStore(string directory)
                 }
 
                 token.ThrowIfCancellationRequested();
-                File.Move(temporary, path, overwrite: true);
+                lock (_writeLock)
+                {
+                    File.Move(temporary, path, overwrite: true);
+                }
             }
             finally
             {

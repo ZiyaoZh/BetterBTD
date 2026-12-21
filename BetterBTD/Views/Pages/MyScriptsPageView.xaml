@@ -68,40 +68,38 @@
             <Grid>
                 <Grid Visibility="{Binding IsNormalManagementMode, Converter={StaticResource BoolToVisibilityConverter}}">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
 
-                    <ui:Button Grid.Column="0"
-                               Margin="0,0,8,0"
-                               Appearance="Primary"
-                               Content="{Binding ImportText}"
-                               Icon="{ui:SymbolIcon ArrowUpload24}"
-                               Command="{Binding ImportScriptCommand}" />
+                    <WrapPanel VerticalAlignment="Center" Margin="0,-2">
+                        <ui:Button Margin="0,2,8,2"
+                                   Appearance="Primary"
+                                   Content="{Binding ImportText}"
+                                   Icon="{ui:SymbolIcon ArrowUpload24}"
+                                   Command="{Binding ImportScriptCommand}" />
+                        <ui:Button Margin="0,2,8,2"
+                                   Appearance="Secondary"
+                                   Content="{Binding ExportText}"
+                                   Icon="{ui:SymbolIcon ArrowDownload24}"
+                                   Command="{Binding ExportSelectedScriptCommand}" />
+                        <ui:Button Margin="0,2,8,2"
+                                   Appearance="Secondary"
+                                   Content="{Binding EditText}"
+                                   Icon="{ui:SymbolIcon DocumentEdit24}"
+                                   IsEnabled="{Binding HasSelectedScript}"
+                                   Click="EditSelectedScriptButton_OnClick" />
+                        <ui:Button Margin="0,2,8,2"
+                                   Appearance="Secondary"
+                                   Content="{Binding ManageText}"
+                                   Command="{Binding EnterBatchManagementCommand}" />
+                        <ui:Button Margin="0,2,8,2"
+                                   Appearance="Secondary"
+                                   Content="{Binding ShareText}"
+                                   Command="{Binding ShareCommand}" />
+                    </WrapPanel>
                     <ui:Button Grid.Column="1"
-                               Margin="0,0,8,0"
-                               Appearance="Secondary"
-                               Content="{Binding ExportText}"
-                               Icon="{ui:SymbolIcon ArrowDownload24}"
-                               Command="{Binding ExportSelectedScriptCommand}" />
-                    <ui:Button Grid.Column="2"
-                               Margin="0,0,8,0"
-                               Appearance="Secondary"
-                               Content="{Binding EditText}"
-                               Icon="{ui:SymbolIcon DocumentEdit24}"
-                               IsEnabled="{Binding HasSelectedScript}"
-                               Click="EditSelectedScriptButton_OnClick" />
-                    <ui:Button Grid.Column="3"
-                               Margin="0,0,8,0"
-                               Appearance="Secondary"
-                               Content="{Binding ManageText}"
-                               Command="{Binding EnterBatchManagementCommand}" />
-                    <ui:Button Grid.Column="5"
                                Width="36"
                                Height="32"
                                Margin="0,0,8,0"
@@ -111,7 +109,7 @@
                                Command="{Binding RefreshCommand}"
                                Icon="{ui:SymbolIcon ArrowCounterclockwise24}"
                                ToolTip="{Binding RefreshText}" />
-                    <ui:Button Grid.Column="6"
+                    <ui:Button Grid.Column="2"
                                Margin="0"
                                HorizontalAlignment="Right"
                                Appearance="Primary"
@@ -141,6 +139,12 @@
                                VerticalAlignment="Center"
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                Text="{Binding BatchSelectionCountText}" />
+                    <ui:Button Grid.Column="2"
+                               HorizontalAlignment="Right"
+                               Margin="0,0,8,0"
+                               Appearance="Secondary"
+                               Content="{Binding ShareText}"
+                               Command="{Binding ShareCommand}" />
                     <ui:Button Grid.Column="3"
                                Width="36"
                                Height="32"

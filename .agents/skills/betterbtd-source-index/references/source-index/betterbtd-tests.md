@@ -21,7 +21,7 @@ xUnit behavior, compatibility, protocol, and test-double coverage.
 | `BetterBTD.Tests/RobotControl` | 6 |
 | `BetterBTD.Tests/ScriptExecution` | 11 |
 | `BetterBTD.Tests/ScriptExecution/Handlers` | 9 |
-| `BetterBTD.Tests/Services` | 26 |
+| `BetterBTD.Tests/Services` | 27 |
 | `BetterBTD.Tests/Settings` | 1 |
 | `BetterBTD.Tests/TestApi` | 4 |
 | `BetterBTD.Tests/TestDoubles` | 4 |
@@ -144,6 +144,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [ScriptDocumentServiceCompatibilityTests.cs](../../../../../BetterBTD.Tests/Services/ScriptDocumentServiceCompatibilityTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptDocumentServiceCompatibilityTests |
 | [ScriptEditorInstructionServiceTests.cs](../../../../../BetterBTD.Tests/Services/ScriptEditorInstructionServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptEditorInstructionServiceTests |
 | [ScriptEditorSequenceServiceTests.cs](../../../../../BetterBTD.Tests/Services/ScriptEditorSequenceServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptEditorSequenceServiceTests |
+| [ScriptExperiencePackageTests.cs](../../../../../BetterBTD.Tests/Services/ScriptExperiencePackageTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptExperiencePackageTests |
 | [ScriptInputSimulationServiceTests.cs](../../../../../BetterBTD.Tests/Services/ScriptInputSimulationServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptInputSimulationServiceTests |
 | [ScriptInstructionOptimizationServiceTests.cs](../../../../../BetterBTD.Tests/Services/ScriptInstructionOptimizationServiceTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptInstructionOptimizationServiceTests |
 | [ScriptTagCatalogTests.cs](../../../../../BetterBTD.Tests/Services/ScriptTagCatalogTests.cs) | xUnit behavior, regression, protocol, or test-double code; primary symbols: ScriptTagCatalogTests |

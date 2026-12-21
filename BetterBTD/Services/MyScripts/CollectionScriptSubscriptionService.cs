@@ -34,7 +34,7 @@ public sealed class CollectionScriptSubscriptionService
 
     public static CollectionScriptSubscriptionService Instance => InstanceHolder.Value;
 
-    public void Export(string targetFilePath)
+    public void Export(string targetFilePath, bool includeExperience = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(targetFilePath);
 
@@ -88,12 +88,17 @@ public sealed class CollectionScriptSubscriptionService
                 StringComparer.OrdinalIgnoreCase)
         };
 
+        if (includeExperience)
+        {
+            _managedScriptLibraryService.ExperiencePackages.WriteExperience(archive, uniqueScripts);
+        }
+
         var manifestEntry = archive.CreateEntry(ManifestEntryName);
         using var writer = new StreamWriter(manifestEntry.Open());
         writer.Write(JsonSerializer.Serialize(manifest, JsonOptions));
     }
 
-    public void Import(string sourceFilePath, IProgress<SubscriptionImportProgress>? progress = null)
+    public ExperienceImportResult? Import(string sourceFilePath, IProgress<SubscriptionImportProgress>? progress = null, bool overwriteExperience = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceFilePath);
 
@@ -163,6 +168,9 @@ public sealed class CollectionScriptSubscriptionService
 
                 _managedScriptLibraryService.SetBinding(binding.Key, localScriptId);
             }
+
+            return _managedScriptLibraryService.ExperiencePackages.ReadExperience(
+                archive, overwriteExperience, importedScriptIdsByScriptId.Keys);
         }
         finally
         {

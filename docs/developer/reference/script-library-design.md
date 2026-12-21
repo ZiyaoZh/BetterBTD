@@ -103,3 +103,12 @@ MyScripts\
 - `BetterBTD/Views/Windows/BlackBorderScriptBindingWindow.xaml`
 
 返回 [开发者文档](../README.md) · [脚本文件格式](../script-file-format.md)
+
+## 经验分享格式
+
+`ScriptExperiencePackageService` 在 ZIP 中使用版本 1 的 `experience/manifest.json`。每个 Entries 项记录同一执行指纹的 ScriptIds、Fingerprint 和 UpdatedUtc，载荷是 `experience/<Fingerprint>.json`，沿用本地 ScriptExperienceData。指纹由 ScriptExperienceStore 根据实际执行流计算，与脚本库的文档去重指纹不同。ID 只用于优先查找和区分跳过原因。仅将本地重新计算的指纹用于定位缓存，写入时保留 UTC 时间。
+
+- 独立 `.btdexp` 只包含经验，匹配整个托管库。没有可用经验时不写文件。
+- `.btdpack` 的 `scripts/manifest.json` 保存 Version 和 Scripts 数组，记录 ScriptId 与 DisplayName。脚本按零基序号存为 `scripts/<序号>.btd`。导入前核对清单和文档 ID，按 ID 更新脚本，不携带槽位绑定。
+- 三种 `.btdsub` 沿用原清单及绑定格式。联合包和订阅包允许省略经验目录，只对本次导入的脚本匹配经验。无效经验不阻止脚本和绑定导入。
+- 经验与联合包脚本各限制 10000 项、单项 8 MiB、每类载荷合计 256 MiB。经验冲突默认保留有效本地缓存，允许整条替换，不合并。共享数据不可写时禁止导入。

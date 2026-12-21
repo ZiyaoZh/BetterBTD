@@ -14,7 +14,7 @@ WPF pages, windows, controls, ViewModels, and presentation support.
 
 | Directory | Files |
 | --- | ---: |
-| `BetterBTD/ViewModels` | 21 |
+| `BetterBTD/ViewModels` | 22 |
 | `BetterBTD/Views/Behavior` | 1 |
 | `BetterBTD/Views/Controls` | 5 |
 | `BetterBTD/Views/Controls/ChildSession` | 1 |
@@ -56,6 +56,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | [RuntimeHudField.cs](../../../../../BetterBTD/ViewModels/RuntimeHudField.cs) | Page, window, and tool binding state and commands; primary symbols: RuntimeHudField |
 | [ScriptEditorPageViewModel.cs](../../../../../BetterBTD/ViewModels/ScriptEditorPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: ScriptEditorPageViewModel, CoordinateSelectionTarget |
 | [ScriptExecutionWindowViewModel.cs](../../../../../BetterBTD/ViewModels/ScriptExecutionWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: ScriptExecutionWindowViewModel, struct, ScriptExecutionStepItem, ScriptExecutionOperationIntervalStrategyItem, ScriptExecutionHumanizationProfileItem |
+| [ScriptExperienceDialogs.cs](../../../../../BetterBTD/ViewModels/ScriptExperienceDialogs.cs) | Page, window, and tool binding state and commands; primary symbols: ScriptExperienceDialogs |
 | [SettingsPageViewModel.cs](../../../../../BetterBTD/ViewModels/SettingsPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: SettingsPageViewModel, ScriptExperienceOption, RuntimeLogListItem |
 | [StartPageViewModel.cs](../../../../../BetterBTD/ViewModels/StartPageViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: StartPageViewModel |
 | [TaskRuntimeWindowViewModel.cs](../../../../../BetterBTD/ViewModels/TaskRuntimeWindowViewModel.cs) | Page, window, and tool binding state and commands; primary symbols: RuntimeNavigationNode, TaskRuntimeWindowViewModel |

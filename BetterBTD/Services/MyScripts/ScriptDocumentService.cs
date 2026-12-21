@@ -186,6 +186,9 @@ public sealed class ScriptDocumentService
         document.MonkeyObjects ??= [];
         document.Instructions ??= [];
 
+        if (document.MonkeyObjects.Any(item => item is null) || document.Instructions.Any(item => item is null))
+            throw new InvalidDataException("Script contains a null object or instruction.");
+
         document.Metadata.ScriptVersion = NormalizeScriptVersion(document.Metadata.ScriptVersion);
         document.Metadata.ScriptId = NormalizeScriptId(document.Metadata.ScriptId);
         document.Metadata.Description = document.Metadata.Description?.Trim() ?? string.Empty;

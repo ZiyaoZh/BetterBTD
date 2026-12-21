@@ -35,7 +35,7 @@ public sealed class BlackBorderScriptSubscriptionService
 
     public static BlackBorderScriptSubscriptionService Instance => InstanceHolder.Value;
 
-    public void Export(string targetFilePath, BlackBorderSubscriptionDescriptor descriptor)
+    public void Export(string targetFilePath, BlackBorderSubscriptionDescriptor descriptor, bool includeExperience = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(targetFilePath);
         ArgumentNullException.ThrowIfNull(descriptor);
@@ -92,6 +92,11 @@ public sealed class BlackBorderScriptSubscriptionService
                 StringComparer.OrdinalIgnoreCase)
         };
 
+        if (includeExperience)
+        {
+            _managedScriptLibraryService.ExperiencePackages.WriteExperience(archive, uniqueScripts);
+        }
+
         var manifestEntry = archive.CreateEntry(ManifestEntryName);
         using var writer = new StreamWriter(manifestEntry.Open());
         writer.Write(JsonSerializer.Serialize(new
@@ -106,7 +111,7 @@ public sealed class BlackBorderScriptSubscriptionService
         }, JsonOptions));
     }
 
-    public void Import(string sourceFilePath, IProgress<SubscriptionImportProgress>? progress = null)
+    public ExperienceImportResult? Import(string sourceFilePath, IProgress<SubscriptionImportProgress>? progress = null, bool overwriteExperience = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(sourceFilePath);
 
@@ -182,6 +187,9 @@ public sealed class BlackBorderScriptSubscriptionService
 
                 _managedScriptLibraryService.SetBinding(binding.Key, localScriptId);
             }
+
+            return _managedScriptLibraryService.ExperiencePackages.ReadExperience(
+                archive, overwriteExperience, importedScriptIdsByScriptId.Keys);
         }
         finally
         {
