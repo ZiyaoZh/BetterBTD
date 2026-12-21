@@ -19,6 +19,7 @@ public sealed class AutoVisionScriptObservationTests
         [
             Control("cash", 30, 81663),
             Control("round", 1300, new { current = 84, total = 100 }),
+            Control("roundControl", 1450, "startRound"),
             Control("pause", 1550),
             Control("towerInfo", x),
             Control("topPath", x, 3),
@@ -30,6 +31,7 @@ public sealed class AutoVisionScriptObservationTests
         Assert.True(stage.IsInLevel);
         Assert.Equal(81663, stage.Gold);
         Assert.Equal(84, stage.Round);
+        Assert.True(stage.IsWaitingForRoundStart);
         Assert.False(stage.IsPlacingMonkey);
         var visible = left ? stage.LeftUpgradePanel : stage.RightUpgradePanel;
         var hidden = left ? stage.RightUpgradePanel : stage.LeftUpgradePanel;

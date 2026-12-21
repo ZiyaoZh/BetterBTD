@@ -41,6 +41,59 @@ public sealed class PlaceMonkeyInstructionHandlerTests
         Assert.Equal(new WpfPoint(200, 201), Assert.Single(input.Clicks).Coordinate);
     }
 
+    [Theory]
+    [InlineData("Hero:Etienne")]
+    [InlineData("DartMonkey")]
+    public async Task PlacementCycle_HiddenRoundDuringPlacement_UsesLastVisibleRound(string tower)
+    {
+        var input = new RecordingScriptInputService();
+        var context = TestScriptExecutionContextFactory.Create(new ScriptInstructionDocument
+        {
+            CommandType = nameof(ScriptCommandType.PlaceMonkey),
+            SelectedMonkeyTower = tower,
+            MonkeyBindingId = "dart",
+            PositionX = 100,
+            PositionY = 101,
+            AdditionalCoordinates = [new(200, 201)]
+        }, new ScriptExecutionRuntimeServices
+        {
+            Capture = new NullScriptCaptureService(),
+            Input = input,
+            GameStageState = new QueueGameStageStateService(
+            [
+                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 2 },
+                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 2 },
+                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 3 },
+                new GameStageStateSnapshot { IsPlacingMonkey = true },
+                new GameStageStateSnapshot { IsPlacingMonkey = false, Round = 3 }
+            ])
+        });
+
+        await new PlaceMonkeyInstructionHandler().HandleAsync(context, CancellationToken.None);
+        Assert.Contains(new WpfPoint(100, 101), input.MovedCoordinates);
+        Assert.Equal(new WpfPoint(200, 201), Assert.Single(input.Clicks).Coordinate);
+    }
+
+    [Theory]
+    [InlineData(true, 5)]
+    [InlineData(false, 6)]
+    public void SanctuaryImpoppable_OpeningPlatformMovesWhenPlayIsPressed(bool waiting, int expected)
+    {
+        var context = TestScriptExecutionContextFactory.Create(new ScriptInstructionDocument
+        {
+            CommandType = nameof(ScriptCommandType.PlaceMonkey)
+        }, new ScriptExecutionRuntimeServices
+        {
+            Capture = new NullScriptCaptureService(),
+            Input = new RecordingScriptInputService(),
+            GameStageState = new QueueGameStageStateService([])
+        });
+        context.TaskFlow.Document.Metadata.Map = "Sanctuary";
+        context.TaskFlow.Document.Metadata.Mode = "Impoppable";
+        var snapshot = new GameStageStateSnapshot { Round = 6, IsWaitingForRoundStart = waiting };
+        Assert.Equal(expected, ScriptInstructionHandlerSupport.PlacementRound(context, snapshot));
+    }
+
     [Fact]
     public async Task PlacementCycle_MidScriptStart_SellsAtCurrentPoint()
     {

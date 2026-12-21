@@ -120,7 +120,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
 
         ScriptExecutionOperations.MoveMouseToScriptCoordinate(context, requestedCoordinate, cancellationToken);
 
-        await WaitForHeroPlacementModeActiveAsync(
+        var round = await WaitForHeroPlacementModeActiveAsync(
             context,
             placementHotkey,
             selectionCode,
@@ -128,8 +128,8 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             placementAttemptIntervalMilliseconds,
             cancellationToken).ConfigureAwait(false);
 
-        requestedCoordinate = await ScriptInstructionHandlerSupport.ResolvePlacementAsync(
-            context, instruction, cancellationToken).ConfigureAwait(false);
+        if (round is >= 0)
+            requestedCoordinate = ScriptInstructionHandlerSupport.CoordinateForRound(instruction, round.Value);
         await ScriptExecutionOperations.CheckpointAsync(
             context,
             "PlaceMonkeyClick",
@@ -219,17 +219,17 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
         CancellationToken cancellationToken)
     {
         var cooperative = context.Options.Deployment is { Cooperative: true } run ? run : null;
-        Task SelectAsync(Func<int?, CancellationToken, bool>? click = null) =>
+        Task<int?> SelectAsync(Func<int?, CancellationToken, bool>? click = null) =>
             ScriptInstructionHandlerSupport.WaitForPlacementModeActiveAsync(
                 context, placementHotkey, selectionCode, attempt, PlacementModeActivationTimeoutMilliseconds,
                 placementAttemptIntervalMilliseconds, cancellationToken, click);
 
         if (cooperative is null)
         {
-            await SelectAsync().ConfigureAwait(false);
-            // Waiting for enough cash can span multiple rounds.
-            requestedCoordinate = await ScriptInstructionHandlerSupport.ResolvePlacementAsync(
-                context, instruction, cancellationToken).ConfigureAwait(false);
+            // Waiting for enough cash can span multiple rounds before the counter disappears.
+            var round = await SelectAsync().ConfigureAwait(false);
+            if (round is >= 0)
+                requestedCoordinate = ScriptInstructionHandlerSupport.CoordinateForRound(instruction, round.Value);
         }
 
         var placementCoordinates = placementFailureAdjustmentEnabled
@@ -280,8 +280,9 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             {
                 if (adjusting && instruction.AdditionalCoordinates is { Length: > 0 })
                 {
-                    requestedCoordinate = await ScriptInstructionHandlerSupport.ResolvePlacementAsync(
-                        context, instruction, cancellationToken).ConfigureAwait(false);
+                    var round = await context.RuntimeServices.GameStageState.GetRoundAsync(cancellationToken).ConfigureAwait(false);
+                    if (round is >= 0)
+                        requestedCoordinate = ScriptInstructionHandlerSupport.CoordinateForRound(instruction, round.Value);
                     placementCoordinate = requestedCoordinate + offset;
                 }
                 adjusting = true;
@@ -369,7 +370,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
         }
     }
 
-    private static async Task WaitForHeroPlacementModeActiveAsync(
+    private static async Task<int?> WaitForHeroPlacementModeActiveAsync(
         ScriptInstructionExecutionContext context,
         HotkeyBinding placementHotkey,
         string selectionCode,
@@ -377,6 +378,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
         int placementAttemptIntervalMilliseconds,
         CancellationToken cancellationToken)
     {
+        int? lastRound = null;
         var startedAt = DateTimeOffset.UtcNow;
         var activationAttempt = 0;
 
@@ -423,11 +425,12 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
                         var snapshot = await context.RuntimeServices.GameStageState
                             .CaptureSnapshotAsync(innerToken)
                             .ConfigureAwait(false);
+                        if (snapshot?.Round is >= 0) lastRound = ScriptInstructionHandlerSupport.PlacementRound(context, snapshot);
                         return snapshot?.IsPlacingMonkey == true;
                     },
                     cancellationToken).ConfigureAwait(false);
 
-                return;
+                return lastRound;
             }
             catch (ScriptExecutionException ex) when (ScriptInstructionHandlerSupport.IsWaitTimeout(ex))
             {

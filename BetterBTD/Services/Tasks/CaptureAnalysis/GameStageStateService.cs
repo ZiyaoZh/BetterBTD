@@ -54,6 +54,8 @@ public sealed class GameStageStateService : IGameStageStateService
             IsInLevel = true,
             Gold = ReadNumber(controls.FirstOrDefault(control => control.Id == "cash")?.Value),
             Round = currentRound,
+            IsWaitingForRoundStart = controls.Any(control => control.Id == "roundControl" &&
+                control.Value.ValueKind == JsonValueKind.String && control.Value.ValueEquals("startRound")),
             LeftUpgradePanel = ReadPanel(controls, left: true),
             RightUpgradePanel = ReadPanel(controls, left: false),
             IsPlacingMonkey = placing

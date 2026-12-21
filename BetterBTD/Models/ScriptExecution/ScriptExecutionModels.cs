@@ -295,6 +295,8 @@ public sealed class GameStageStateSnapshot
 
     public int? Round { get; init; }
 
+    public bool IsWaitingForRoundStart { get; init; }
+
     public GameStageUpgradePanelState RightUpgradePanel { get; init; } = GameStageUpgradePanelState.Empty;
 
     public GameStageUpgradePanelState LeftUpgradePanel { get; init; } = GameStageUpgradePanelState.Empty;

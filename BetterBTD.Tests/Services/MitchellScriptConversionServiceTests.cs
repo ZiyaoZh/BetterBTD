@@ -1,3 +1,4 @@
+using BetterBTD.Core.ScriptExecution.Handlers;
 using BetterBTD.Models.GameElements;
 using BetterBTD.Models.ScriptEditor;
 using BetterBTD.Services.MyScripts;
@@ -197,7 +198,7 @@ public sealed class MitchellScriptConversionServiceTests
     }
 
     [Fact]
-    public void Convert_DynamicPointsAndUnsupportedCommands_DegradeAndEmitCommentsWithWarnings()
+    public void Convert_DynamicPointsAndUnsupportedCommands_OnlyWarnsForUnsupportedCommands()
     {
         const string script = """
             P1 = (100, 200),(300, 400)
@@ -213,18 +214,60 @@ public sealed class MitchellScriptConversionServiceTests
         var result = MitchellScriptConversionService.Instance.Convert(script, HeroType.Benjamin);
 
         Assert.Equal(5, result.UnsupportedCommandCount);
-        Assert.Equal(6, result.Warnings.Count); // 1 dynamic point + 5 unsupported/unplaced
+        Assert.Equal(5, result.Warnings.Count);
 
         var place = result.Document.Instructions[0];
         Assert.Equal(ScriptCommandType.PlaceMonkey.ToString(), place.CommandType);
         Assert.Equal(150.0, place.PositionX);
         Assert.Equal(300.0, place.PositionY);
 
+        Assert.Equal(new PlacementCoordinate(450, 600), Assert.Single(place.AdditionalCoordinates ?? []));
+
         for (var i = 1; i < result.Document.Instructions.Count; i++)
         {
             Assert.Equal(ScriptCommandType.Comment.ToString(), result.Document.Instructions[i].CommandType);
             Assert.StartsWith("[未适配指令]", result.Document.Instructions[i].CommentContent);
         }
+    }
+
+    [Fact]
+    public void Convert_SanctuaryImpoppable_PreservesRepeatedRemaindersAndPlacementBindings()
+    {
+        const string script = """
+            P1=(658,176),(561,198),(465,176),(561,198)
+            P2=(603,166),(506,188),(410,166),(506,188)
+            p_mk(Heroes,P1)
+            p_mk(Druid,P2)
+            wait_round(11, 1)
+            lv_mid(3,P2)
+            """;
+
+        var result = MitchellScriptConversionService.Instance.Convert(
+            script, HeroType.Etienne, GameMapType.Sanctuary);
+
+        Assert.Empty(result.Warnings);
+        var instructions = result.Document.Instructions;
+        Assert.Equal(841.5, instructions[0].PositionX);
+        Assert.Equal(297, instructions[0].PositionY);
+        Assert.Equal(new PlacementCoordinate[] { new(987, 264), new(841.5, 297), new(697.5, 264) },
+            instructions[0].AdditionalCoordinates);
+        Assert.Equal(new PlacementCoordinate[] { new(904.5, 249), new(759, 282), new(615, 249) },
+            instructions[1].AdditionalCoordinates);
+        Assert.Equal(new System.Windows.Point(904.5, 249), ScriptInstructionHandlerSupport.CoordinateForRound(instructions[1], 5));
+        Assert.Equal(new System.Windows.Point(615, 249), ScriptInstructionHandlerSupport.CoordinateForRound(instructions[1], 11));
+        Assert.Equal(new System.Windows.Point(759, 282), ScriptInstructionHandlerSupport.CoordinateForRound(instructions[1], 16));
+        Assert.Equal(instructions[1].MonkeyBindingId, instructions[^1].TargetMonkeyBindingId);
+    }
+
+    [Fact]
+    public void Convert_ExcessivePeriod_DoesNotReusePreviousPoint()
+    {
+        var points = string.Join(",", Enumerable.Repeat("(1,2)", ScriptDocumentFormat.MaxCoordinatePeriod + 1));
+        var result = MitchellScriptConversionService.Instance.Convert(
+            $"P1=(3,4)\nP1={points}\np_mk(Druid,P1)", HeroType.Etienne);
+
+        Assert.Equal(1, result.UnsupportedCommandCount);
+        Assert.Equal(ScriptCommandType.Comment.ToString(), Assert.Single(result.Document.Instructions).CommandType);
     }
 
     [Fact]

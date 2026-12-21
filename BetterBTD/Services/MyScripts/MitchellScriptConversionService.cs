@@ -79,11 +79,14 @@ public sealed class MitchellScriptConversionService
 
     public static MitchellScriptConversionService Instance => InstanceHolder.Value;
 
-    public MitchellScriptConversionResult Convert(string rawScriptText, HeroType hero = HeroType.Quincy)
+    public MitchellScriptConversionResult Convert(
+        string rawScriptText,
+        HeroType hero = HeroType.Quincy,
+        GameMapType? map = null)
     {
         ArgumentNullException.ThrowIfNull(rawScriptText);
 
-        var context = new ConversionContext(rawScriptText, hero);
+        var context = new ConversionContext(rawScriptText, hero, map == GameMapType.Sanctuary);
         return context.Convert();
     }
 
@@ -91,8 +94,9 @@ public sealed class MitchellScriptConversionService
     {
         private readonly string _rawScriptText;
         private readonly HeroType _heroType;
+        private readonly bool _isSanctuary;
         private readonly string _heroSelectionCode;
-        private readonly Dictionary<string, (double X, double Y)> _points = new(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, PlacementCoordinate[]> _points = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, ActiveMonkeyBinding> _activeBindings = new(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<MonkeyTowerType, int> _towerPlacementCounts = [];
         private readonly List<ScriptMonkeyObjectDocument> _monkeyObjects = [];
@@ -103,10 +107,11 @@ public sealed class MitchellScriptConversionService
         private int _unsupportedCommandCount;
         private bool _isNoPlay;
 
-        public ConversionContext(string rawScriptText, HeroType heroType)
+        public ConversionContext(string rawScriptText, HeroType heroType, bool isSanctuary)
         {
             _rawScriptText = rawScriptText;
             _heroType = heroType;
+            _isSanctuary = isSanctuary;
             _heroSelectionCode = ScriptEditorInstructionService.BuildHeroObjectKey(heroType);
         }
 
@@ -229,27 +234,40 @@ public sealed class MitchellScriptConversionService
                 return false;
             }
 
-            if (tupleMatches.Count > 1)
+            _points.Remove(name);
+            if (tupleMatches.Count > ScriptDocumentFormat.MaxCoordinatePeriod)
             {
-                _warnings.Add(
-                    $"Line {lineNumber}: '{name}' defines {tupleMatches.Count} dynamic coordinates; degraded to the first coordinate.");
-            }
-
-            var first = tupleMatches[0];
-            if (!TryParseDouble(first.Groups["x"].Value, out var rawX) ||
-                !TryParseDouble(first.Groups["y"].Value, out var rawY))
-            {
-                _warnings.Add($"Line {lineNumber}: failed to parse coordinate values for '{name}'.");
+                _warnings.Add($"Line {lineNumber}: '{name}' exceeds the limit of {ScriptDocumentFormat.MaxCoordinatePeriod} coordinates.");
                 return true;
             }
 
-            if (rawX < 0 || rawX > ReferenceWidth || rawY < 0 || rawY > ReferenceHeight)
+            var coordinates = new PlacementCoordinate[tupleMatches.Count];
+            for (var i = 0; i < tupleMatches.Count; i++)
             {
-                _warnings.Add(
-                    $"Line {lineNumber}: coordinate '{name} = ({rawX}, {rawY})' is outside the 1280x720 reference range.");
+                var tuple = tupleMatches[i];
+                if (!TryParseDouble(tuple.Groups["x"].Value, out var rawX) ||
+                    !TryParseDouble(tuple.Groups["y"].Value, out var rawY))
+                {
+                    _warnings.Add($"Line {lineNumber}: failed to parse coordinate values for '{name}'.");
+                    return true;
+                }
+
+                if (rawX < 0 || rawX > ReferenceWidth || rawY < 0 || rawY > ReferenceHeight)
+                {
+                    _warnings.Add(
+                        $"Line {lineNumber}: coordinate '{name} = ({rawX}, {rawY})' is outside the 1280x720 reference range.");
+                }
+
+                coordinates[i] = new PlacementCoordinate(ScaleCoordinate(rawX), ScaleCoordinate(rawY));
             }
 
-            _points[name] = (ScaleCoordinate(rawX), ScaleCoordinate(rawY));
+            // Sanctuary lists platform positions starting at round 1, not remainder 0.
+            if (_isSanctuary && coordinates.Length is 2 or 4)
+            {
+                coordinates = [coordinates[^1], .. coordinates.AsSpan(0, coordinates.Length - 1)];
+            }
+
+            _points[name] = coordinates;
             return true;
         }
 
@@ -336,7 +354,7 @@ public sealed class MitchellScriptConversionService
 
             var towerToken = args[0];
             var pointName = args[1];
-            if (!_points.TryGetValue(pointName, out var coordinate))
+            if (!_points.TryGetValue(pointName, out var coordinates))
             {
                 AddUnsupportedInstruction(lineNumber, rawLine, $"Undefined point '{pointName}'");
                 return;
@@ -382,8 +400,9 @@ public sealed class MitchellScriptConversionService
                 SelectedMonkeyTower = selectionCode,
                 MonkeyBindingId = bindingId,
                 MonkeyObjectId = objectId,
-                PositionX = coordinate.X,
-                PositionY = coordinate.Y,
+                PositionX = coordinates[0].X,
+                PositionY = coordinates[0].Y,
+                AdditionalCoordinates = coordinates.Length > 1 ? coordinates[1..] : null,
                 IntervalToNextInstructionMs = DefaultInstructionIntervalMilliseconds
             });
         }

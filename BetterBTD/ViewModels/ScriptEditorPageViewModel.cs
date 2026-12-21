@@ -577,7 +577,7 @@ public sealed class ScriptEditorPageViewModel : ObservableObject, IDropTarget
         ArgumentNullException.ThrowIfNull(rawScriptText);
 
         var hero = ResolveCurrentHeroType();
-        var conversionResult = MitchellScriptConversionService.Instance.Convert(rawScriptText, hero);
+        var conversionResult = MitchellScriptConversionService.Instance.Convert(rawScriptText, hero, SelectedMap);
         if (conversionResult.IsNoPlay || conversionResult.Document.Instructions.Count == 0)
         {
             return conversionResult;
