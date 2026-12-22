@@ -208,9 +208,9 @@ public sealed class ScriptExperienceTests
             var flow = UpgradeContext(Trained(), Runtime(new(), []), 1).TaskFlow;
             var path = store.GetPath(flow);
             var trained = Trained();
-            trained.Data.Upgrades["0:Top:1"] = [new(98, 100), new(99, 100)];
-            trained.Data.Upgrades["0:Middle:0"] = [new(98, 100), new(99, 100), new(70, 100)];
-            trained.Data.Upgrades["1:Top:0"] = [new(98, 100), new(99, 100), new(101, 105)];
+            trained.Data.Upgrades["0:Top:1"] = [new(70, 100)];
+            trained.Data.Upgrades["0:Middle:0"] = [new(98, 120), new(99, 105)];
+            trained.Data.Upgrades["1:Top:0"] = [];
             await store.SaveAsync(path, trained, CancellationToken.None);
             var loaded = await store.LoadAsync(path, ScriptExperienceMode.Apply, CancellationToken.None);
             Assert.NotNull(loaded);
@@ -218,8 +218,11 @@ public sealed class ScriptExperienceTests
             Assert.Null(await store.LoadAsync(path, ScriptExperienceMode.Off, CancellationToken.None));
             var original = await File.ReadAllBytesAsync(path);
             var bounds = await store.LoadUpgradeBoundsAsync(flow, CancellationToken.None);
-            Assert.Single(bounds);
+            Assert.Equal(3, bounds.Count);
             Assert.Equal(1510, bounds["0:Top:0"]);
+            Assert.Equal(100, bounds["0:Top:1"]);
+            Assert.Equal(105, bounds["0:Middle:0"]);
+            Assert.False(bounds.ContainsKey("1:Top:0"));
             Assert.Equal(original, await File.ReadAllBytesAsync(path));
             flow.Document.Metadata.Mode = "Other";
             Assert.Empty(await store.LoadUpgradeBoundsAsync(flow, CancellationToken.None));

@@ -85,12 +85,8 @@ internal sealed class ScriptExperienceStore(string directory)
 
         foreach (var (key, samples) in session.Data.Upgrades)
         {
-            var recent = samples.TakeLast(5).ToArray();
-            if (recent.Length < 3) continue;
-            var upper = recent.Max(sample => sample.Success);
-            var lowestSuccess = recent.Min(sample => sample.Success);
-            if (recent.All(sample => sample.LastMiss < lowestSuccess && sample.LastMiss >= upper * 0.85))
-                bounds[key] = upper;
+            if (samples.Count > 0)
+                bounds[key] = samples[^1].Success;
         }
         return bounds;
     }
