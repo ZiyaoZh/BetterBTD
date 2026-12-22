@@ -112,8 +112,10 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
     [InlineData(false, true)]
     [InlineData(true, false)]
     [InlineData(true, true, true)]
+    [InlineData(true, false, false, false)]
+    [InlineData(false, false, false, false)]
     public async Task TowerUpgradeWaitsForPlacementAndReselectsWithoutUpgradingHero(
-        bool hero, bool recovers, bool firstClickClosesPanel = false)
+        bool hero, bool recovers, bool firstClickClosesPanel = false, bool cooperative = true)
     {
         var input = new RecordingScriptInputService();
         var time = DateTimeOffset.UtcNow;
@@ -165,7 +167,8 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
             UpgradeOperationIntervalMilliseconds = 0
         };
         var context = TestScriptExecutionContextFactory.Create(instruction, services,
-            [new ScriptMonkeyObjectDocument { BindingId = "druid", ObjectId = "Tower:Druid", SelectionCode = "Druid", PlacementOrder = 1 }]);
+            [new ScriptMonkeyObjectDocument { BindingId = "druid", ObjectId = "Tower:Druid", SelectionCode = "Druid", PlacementOrder = 1 }],
+            deployment: cooperative ? new DeploymentRun(new("test", "v1", [], [], []), cooperative: true) : null);
         var target = new WpfPoint(120, 240);
         context.State.UpsertMonkeyState("druid", "Tower:Druid", "Druid", 1).LastKnownCoordinate = target;
         var handler = new UpgradeMonkeyInstructionHandler();
@@ -179,7 +182,8 @@ public sealed class UpgradeMonkeyInstructionHandlerTests
         {
             await Assert.ThrowsAsync<ScriptExecutionException>(() => handler.HandleAsync(context, CancellationToken.None));
             Assert.Empty(input.PressedHotkeys);
-            Assert.Equal(3, input.Clicks.Count);
+            Assert.Equal(cooperative ? 3 : 1, input.Clicks.Count);
+            Assert.Empty(input.PressedKeys);
         }
         Assert.All(input.Clicks, click => Assert.Equal(target, click.Coordinate));
     }

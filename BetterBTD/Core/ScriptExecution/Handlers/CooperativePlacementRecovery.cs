@@ -7,7 +7,7 @@ namespace BetterBTD.Core.ScriptExecution.Handlers;
 // Only for a detected placement that appeared to succeed. A detected failure
 // already has its own search/yield path and must never enter this one.
 internal sealed class CooperativePlacementRecovery(
-    ScriptInstructionExecutionContext context, ScriptMonkeyRuntimeState tower, WpfPoint point, int upper)
+    ScriptInstructionExecutionContext context, ScriptMonkeyRuntimeState tower, WpfPoint point, int? upper)
 {
     private long _sequence;
     private DateTimeOffset _lastCapture;
@@ -16,12 +16,24 @@ internal sealed class CooperativePlacementRecovery(
     {
         var instruction = context.Step.Instruction;
         if (context.SoloUpgradeBounds is not { Count: > 0 } bounds ||
-            context.Options.Deployment is not { Cooperative: true } ||
-            context.Step.CommandType != ScriptCommandType.UpgradeMonkey || instruction.UpgradeDetectionEnabled == false ||
-            !context.State.TryGetMonkeyState(instruction.TargetMonkeyBindingId, out var tower) ||
-            tower.ProvisionalPlacement != point || tower.ExpectedUpgradeLevels != ScriptUpgradeLevelState.Empty ||
             !Enum.TryParse<UpgradePathType>(instruction.UpgradePath, true, out var path) ||
             !bounds.TryGetValue($"{context.Step.Index}:{path}:0", out var upper))
+            return null;
+
+        return Create(context, point, upper);
+    }
+
+    public static CooperativePlacementRecovery? ForRepeatedHero(
+        ScriptInstructionExecutionContext context, WpfPoint point) => Create(context, point, null);
+
+    private static CooperativePlacementRecovery? Create(
+        ScriptInstructionExecutionContext context, WpfPoint point, int? upper)
+    {
+        var instruction = context.Step.Instruction;
+        if (context.Options.Deployment is not { Cooperative: true } ||
+            context.Step.CommandType != ScriptCommandType.UpgradeMonkey || instruction.UpgradeDetectionEnabled == false ||
+            !context.State.TryGetMonkeyState(instruction.TargetMonkeyBindingId, out var tower) ||
+            tower.ProvisionalPlacement != point || tower.ExpectedUpgradeLevels != ScriptUpgradeLevelState.Empty)
             return null;
 
         return new(context, tower, point, upper);
@@ -37,7 +49,8 @@ internal sealed class CooperativePlacementRecovery(
 
         _lastCapture = frame.CapturedAt;
         _sequence = frame.SourceFrameSequence;
-        if (gold <= upper * 1.5) return false;
+        if (upper is null) return closed && IsClosed(frame);
+        if (gold <= upper.Value * 1.5) return false;
         if (closed) return IsClosed(frame);
 
         var panel = frame.LeftUpgradePanel.IsVisible == true ? frame.LeftUpgradePanel : frame.RightUpgradePanel;
@@ -47,11 +60,12 @@ internal sealed class CooperativePlacementRecovery(
     private static bool IsClosed(GameStageStateSnapshot frame) =>
         frame is { LeftUpgradePanel.IsVisible: false, RightUpgradePanel.IsVisible: false };
 
-    public async Task TryOnceAsync(CancellationToken token)
+    public async Task<bool> TryOnceAsync(CancellationToken token)
     {
-        if (tower.ProvisionalPlacement != point) return;
+        if (tower.ProvisionalPlacement != point) return false;
+        var reason = upper is null ? "Repeated hero selection" : $"Repeated failure above solo range (upper={upper})";
         await ScriptExecutionOperations.CheckpointAsync(context, "UpgradeMonkeyVerifyPlacement",
-            $"Repeated selection or upgrade failure above solo range (upper={upper}). Checking '{tower.BindingId}' at {point}.",
+            $"{reason}. Checking '{tower.BindingId}' at {point}.",
             token).ConfigureAwait(false);
         var click = context.RuntimeServices.Input.PreparePlacementClick(point, token);
         var settled = DateTimeOffset.UtcNow;
@@ -63,7 +77,7 @@ internal sealed class CooperativePlacementRecovery(
             if (current is null || current.CapturedAt > settled) break;
             await ScriptExecutionOperations.DelayAsync(context, 50, "UpgradeMonkeyVerifyFrame", token).ConfigureAwait(false);
         } while (DateTimeOffset.UtcNow - settled < TimeSpan.FromSeconds(1));
-        if (!HasEvidence(current, settled, closed: true)) return;
+        if (!HasEvidence(current, settled, closed: true)) return false;
 
         // Consume before input. Never offset around an occupied footprint, replay
         // earlier steps, reset levels or count this as a second placement step.
@@ -87,7 +101,7 @@ internal sealed class CooperativePlacementRecovery(
             }, token).ConfigureAwait(false);
 
             if (await PlaceMonkeyInstructionHandler.WaitForPlacementModeExitAfterClickAsync(
-                context, 75, token, cooperative: true, afterClick: DateTimeOffset.UtcNow).ConfigureAwait(false)) return;
+                    context, 75, token, cooperative: true, afterClick: DateTimeOffset.UtcNow).ConfigureAwait(false)) return true;
         }
         catch (ScriptExecutionException ex) when (ScriptInstructionHandlerSupport.IsWaitTimeout(ex))
         {
@@ -107,5 +121,6 @@ internal sealed class CooperativePlacementRecovery(
             return frame is { IsInLevel: true, IsPlacingMonkey: false } && IsClosed(frame) &&
                 frame.CapturedAt > cancelled && !(frame.ValidUntil <= DateTimeOffset.UtcNow);
         }, token).ConfigureAwait(false);
+        return false;
     }
 }

@@ -202,7 +202,8 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                 messageKey: "Editor.Runtime.Error.UpgradePanelNotDetected");
 
         var (currentLevel, gold, _) = await ReadUpgradeLevelAsync(
-            context, instruction, panelSnapshot, targetCoordinate, upgradePath, cancellationToken).ConfigureAwait(false);
+            context, instruction, panelSnapshot, targetCoordinate, upgradePath, cancellationToken,
+            allowHeroRecovery: true).ConfigureAwait(false);
         if (currentLevel >= targetLevel)
         {
             await ScriptExecutionOperations.CheckpointAsync(
@@ -313,19 +314,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
             {
                 // A readable panel can belong to a nearby teammate's tower. Break the
                 // selection and confirm closure before targeting the runtime point again.
-                await ScriptInstructionHandlerSupport.CloseUpgradePanelAsync(context, cancellationToken).ConfigureAwait(false);
-                var closedAfter = DateTimeOffset.UtcNow;
-                await ScriptExecutionOperations.WaitUntilAsync(context, new ScriptWaitOptions
-                {
-                    TimeoutMilliseconds = 10000, PollIntervalMilliseconds = 100,
-                    Description = "multiplayer panel closed before reselection"
-                }, async token =>
-                {
-                    var frame = await context.RuntimeServices.GameStageState.CaptureSnapshotAsync(token).ConfigureAwait(false);
-                    return frame is { IsInLevel: true, IsPlacingMonkey: false,
-                               LeftUpgradePanel.IsVisible: false, RightUpgradePanel.IsVisible: false } &&
-                           frame.CapturedAt > closedAfter && !(frame.ValidUntil <= DateTimeOffset.UtcNow);
-                }, cancellationToken).ConfigureAwait(false);
+                var closedAfter = await CloseAndVerifyPanelAsync(context, cancellationToken).ConfigureAwait(false);
                 // Two full unsuccessful batches, separated by the normal verified reselection.
                 if (recovery is not null && richMisses >= 2 * pressesBeforeReselect)
                 {
@@ -385,18 +374,40 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
         monkeyState.SetExpectedUpgradeLevel(upgradePath, targetLevel);
     }
 
+    private static async Task<DateTimeOffset> CloseAndVerifyPanelAsync(
+        ScriptInstructionExecutionContext context, CancellationToken cancellationToken)
+    {
+        await ScriptInstructionHandlerSupport.CloseUpgradePanelAsync(context, cancellationToken).ConfigureAwait(false);
+        var closedAfter = DateTimeOffset.UtcNow;
+        await ScriptExecutionOperations.WaitUntilAsync(context, new ScriptWaitOptions
+        {
+            TimeoutMilliseconds = 10000, PollIntervalMilliseconds = 100,
+            Description = "multiplayer panel closed before reselection"
+        }, async token =>
+        {
+            var frame = await context.RuntimeServices.GameStageState.CaptureSnapshotAsync(token).ConfigureAwait(false);
+            return frame is { IsInLevel: true, IsPlacingMonkey: false,
+                       LeftUpgradePanel.IsVisible: false, RightUpgradePanel.IsVisible: false } &&
+                   frame.CapturedAt > closedAfter && !(frame.ValidUntil <= DateTimeOffset.UtcNow);
+        }, cancellationToken).ConfigureAwait(false);
+        return closedAfter;
+    }
+
     private static async Task<(int Level, int? Gold, bool Reselected)> ReadUpgradeLevelAsync(
         ScriptInstructionExecutionContext context,
         ScriptInstructionDocument instruction,
         GameStageStateSnapshot? panelSnapshot,
         WpfPoint targetCoordinate,
         UpgradePathType upgradePath,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool allowHeroRecovery = false)
     {
         const int maxRetries = 10;
         const int retryIntervalMilliseconds = 100;
         const int maxReselections = 2;
+        var cooperative = context.Options.Deployment is { Cooperative: true };
         var reselections = 0;
+        var sawHero = false;
         var previousSelection = DateTimeOffset.MinValue;
 
         for (var attempt = 0; ; attempt++)
@@ -422,19 +433,39 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                 // The first reselect may only dismiss the hero panel. A missing observation is not a closed panel.
                 var closedAfterReselect = reselections > 0 &&
                     panelSnapshot is { LeftUpgradePanel.IsVisible: false, RightUpgradePanel.IsVisible: false };
-                if (ready && panelSnapshot is { IsInLevel: true, IsPlacingMonkey: false } &&
+                var heroVisible = cooperative && allowHeroRecovery && ready && panelSnapshot is { IsInLevel: true, IsPlacingMonkey: false } &&
+                    !(panelSnapshot.ValidUntil <= DateTimeOffset.UtcNow) && panel is { IsVisible: true, IsHeroPanel: true };
+                if (cooperative && ready && panelSnapshot is { IsInLevel: true, IsPlacingMonkey: false } &&
                     reselections < maxReselections && (wrongPanel || closedAfterReselect))
                 {
+                    sawHero |= heroVisible;
                     await ScriptExecutionOperations.CheckpointAsync(
                         context, "UpgradeMonkeySelectRetry",
                         $"No tower paths detected. Selecting {ScriptInstructionHandlerSupport.FormatPoint(targetCoordinate)} again.",
                         cancellationToken).ConfigureAwait(false);
                     ScriptExecutionOperations.ClickMouseAtScriptCoordinate(context, targetCoordinate, cancellationToken, clickCount: 1);
-                    if (context.Options.Deployment is { Cooperative: true } run)
-                        run.CurrentPanelUpgradeConfirmed = false;
+                    if (context.Options.Deployment is { } run) run.CurrentPanelUpgradeConfirmed = false;
                     previousSelection = panelSnapshot.CapturedAt;
                     reselections++;
                     attempt = 0;
+                }
+                else if (reselections == maxReselections && sawHero && heroVisible &&
+                         CooperativePlacementRecovery.ForRepeatedHero(context, targetCoordinate) is { } recovery)
+                {
+                    // A reselect may have merely closed the hero panel. Only a second
+                    // positive hero observation after exhausting both clicks permits a preview.
+                    await CloseAndVerifyPanelAsync(context, cancellationToken).ConfigureAwait(false);
+                    if (!await recovery.TryOnceAsync(cancellationToken).ConfigureAwait(false))
+                        throw ScriptInstructionHandlerSupport.CreateExecutionException(
+                            context, "UpgradeMonkeyPanel", "Failed to detect the upgrade panel for the selected monkey.",
+                            messageKey: "Editor.Runtime.Error.UpgradePanelNotDetected");
+
+                    panelSnapshot = await ScriptInstructionHandlerSupport.WaitForUpgradePanelVisibleAsync(
+                        context, targetCoordinate, 5000, DefaultUpgradeOperationIntervalMilliseconds,
+                        cancellationToken).ConfigureAwait(false);
+                    allowHeroRecovery = false;
+                    attempt = -1;
+                    continue;
                 }
                 else
                 {
