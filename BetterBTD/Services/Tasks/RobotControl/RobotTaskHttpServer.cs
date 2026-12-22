@@ -376,6 +376,20 @@ public sealed class RobotTaskHttpServer
             return;
         }
 
+        if (request.HttpMethod == "GET" && IsPath(pathSegments, "api", "robot-task", "deployment-overlay.png"))
+        {
+            var png = await DeploymentOverlay.CaptureAsync(cancellationToken).ConfigureAwait(false);
+            if (png == null)
+            {
+                context.Response.StatusCode = (int)HttpStatusCode.NoContent;
+                return;
+            }
+            context.Response.ContentType = "image/png";
+            context.Response.ContentLength64 = png.Length;
+            await context.Response.OutputStream.WriteAsync(png, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         if (request.HttpMethod == "GET" && IsPath(pathSegments, "api", "robot-task", "screenshot"))
         {
             var screenshot = await CaptureScreenshotAsync(cancellationToken).ConfigureAwait(false);

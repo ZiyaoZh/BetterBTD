@@ -30,6 +30,33 @@ public sealed class DeploymentTests
         Assert.Same(images[0], DeploymentOverlayElement.TowerImage(keys[0].ToLowerInvariant()));
     }
 
+    [Fact]
+    public async Task BroadcastGuideUsesTransparentReferenceCanvasAtScaledClientSize()
+    {
+        var markers = DeploymentMarker.Build(DeploymentPlan.Build(Flow()), null).ToArray();
+        var result = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                var element = new DeploymentOverlayElement(Guid.NewGuid(), markers, 1280, 720);
+                result.SetResult(element.RenderPngAsync().GetAwaiter().GetResult());
+            }
+            catch (Exception error)
+            {
+                result.SetException(error);
+            }
+        }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        var png = await result.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        using var image = OpenCvSharp.Cv2.ImDecode(png, OpenCvSharp.ImreadModes.Unchanged);
+        Assert.Equal((1920, 1080, 4), (image.Width, image.Height, image.Channels()));
+        Assert.Equal(0, image.At<OpenCvSharp.Vec4b>(50, 50).Item3);
+        Assert.True(image.At<OpenCvSharp.Vec4b>(400, 200).Item3 > 0);
+        Assert.True(image.At<OpenCvSharp.Vec4b>(400, 800).Item3 > 0);
+    }
+
     [Theory]
     [InlineData(0, 0)]
     [InlineData(900, 470)]
