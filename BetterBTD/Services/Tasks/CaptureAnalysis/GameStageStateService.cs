@@ -12,7 +12,19 @@ namespace BetterBTD.Services.Tasks.CaptureAnalysis;
 
 public sealed class GameStageStateService : IGameStageStateService
 {
+    private readonly Action? _dismissPause;
     private GameStageStateService() { }
+    private readonly CaptureVisionSession _stageFrames = CaptureVisionSession.Shared;
+
+    internal GameStageStateService(Action dismissPause, CaptureVisionSession? frames = null)
+    {
+        _dismissPause = dismissPause;
+        _stageFrames = frames ?? CaptureVisionSession.Shared;
+    }
+
+    internal static bool IsUnexpectedPause(VisionSnapshot? vision) =>
+        vision is { Status: "recognized", PageId: "pause", PopupId: null } &&
+        vision.Controls.Any(c => c.Id == "resume" && c.CanClick);
 
     public static GameStageStateService Instance { get; } = new();
 
@@ -101,21 +113,38 @@ public sealed class GameStageStateService : IGameStageStateService
     private static int? ReadNumber(JsonElement? value) =>
         value is { ValueKind: JsonValueKind.Number } number && number.TryGetInt32(out var result) ? result : null;
 
-    public Task<GameStageStateSnapshot?> CaptureSnapshotAsync(CancellationToken cancellationToken = default)
+    public async Task<GameStageStateSnapshot?> CaptureSnapshotAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var vision = CaptureVisionSession.Shared.ReadLatest(out var info);
+        var vision = _stageFrames.ReadLatest(out var info);
+        // Only ordinary stage reads recover. Intentional pause settings use their own vision reads.
+        if (_dismissPause is not null && IsUnexpectedPause(vision) && info.ValidUntil > DateTimeOffset.UtcNow)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var session = info.Session;
+            _dismissPause();
+            var sent = DateTimeOffset.UtcNow;
+            do
+            {
+                await Task.Delay(60, cancellationToken).ConfigureAwait(false);
+                vision = _stageFrames.ReadLatest(out info);
+                if (vision is not null && info.Session != session) return null;
+                if (info.CapturedAt > sent && vision is { Status: "recognized", PageId: not "pause" })
+                    break;
+                if (DateTimeOffset.UtcNow - sent >= TimeSpan.FromSeconds(2)) return null;
+            } while (true);
+        }
         if (vision is null)
         {
             SnapshotObserved?.Invoke(new GameUiSnapshot());
-            return Task.FromResult<GameStageStateSnapshot?>(null);
+            return null;
         }
 
         var debug = ExecutionObservationScope.Current;
         var snapshot = FromVision(vision, info.CapturedAt, info.Sequence, info.ValidUntil);
         SnapshotObserved?.Invoke(GameUiStateService.Observe(vision, info.Sequence, info.CapturedAt, snapshot, info.ValidUntil));
         debug?.Describe($"{vision.Status} page={vision.PageId} popup={vision.PopupId} gold={snapshot.Gold} round={snapshot.Round} placing={snapshot.IsPlacingMonkey}");
-        return Task.FromResult<GameStageStateSnapshot?>(snapshot);
+        return snapshot;
     }
 
     public Task<ScriptObstacleConfirmationSnapshot?> GetObstacleConfirmationAsync(
@@ -358,7 +387,8 @@ public sealed class GameStageStateService : IGameStageStateService
     }
 
     public Task<bool?> GetIsInLevelAsync(CancellationToken cancellationToken = default) =>
-        ReadAsync(s => s.IsInLevel, cancellationToken);
+        // ToggleAutoStart owns the pause menu and verifies its own Escape.
+        Instance.ReadAsync(s => s.IsInLevel, cancellationToken);
 
     public Task<int?> GetGoldAsync(CancellationToken cancellationToken = default) =>
         ReadAsync(s => s.Gold, cancellationToken);

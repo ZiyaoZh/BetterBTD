@@ -76,12 +76,14 @@ internal sealed class ScriptExperienceStore(string directory)
 
     private readonly object _writeLock = new();
 
-    // Only project upper bounds. Cooperative handlers never receive the learning session.
-    internal async Task<IReadOnlyDictionary<string, int>> LoadUpgradeBoundsAsync(ScriptTaskFlow flow, CancellationToken token)
+    internal async Task<ScriptExperienceSession> LoadCooperativeAsync(ScriptTaskFlow flow, CancellationToken token)
     {
         var session = await LoadAsync(GetPath(flow), ScriptExperienceMode.Apply, token).ConfigureAwait(false);
-        if (session is null) return new Dictionary<string, int>();
+        return new(ScriptExperienceMode.Apply, session?.Data ?? new(), readOnly: true);
+    }
 
+    internal static IReadOnlyDictionary<string, int> UpgradeBounds(ScriptExperienceSession session)
+    {
         // A full interval is more informative than a first press with surplus cash.
         var bounds = new Dictionary<string, int>(session.Data.FirstPressUpperBounds);
 

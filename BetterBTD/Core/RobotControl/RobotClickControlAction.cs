@@ -77,10 +77,36 @@ internal sealed class RobotClickControlAction : IRobotGameAction
 
         var bounds = control.Bounds;
         cancellationToken.ThrowIfCancellationRequested();
-        context.InputSimulation.ClickMouseAtScriptCoordinate(bounds.X + bounds.Width / 2d, bounds.Y + bounds.Height / 2d);
+        var x = bounds.X + bounds.Width / 2d;
+        var y = bounds.Y + bounds.Height / 2d;
+        if (control.Id == "giveCash")
+        {
+            var click = context.InputSimulation.PreparePlacementClick(new(x, y), cancellationToken);
+            var latest = await ObserveAfterClickAsync(context.GameUiState, current.SourceFrameSequence,
+                DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+            context.ObservedSnapshot = latest;
+            if (!context.InputSimulation.IsCursorOnTarget(new(x, y)) || !CanGiveCash(latest, request, control))
+                return RobotActionResult.Failed(RobotActionErrorCodes.InvalidGameState, "Cash button changed before click.");
+            click(cancellationToken);
+            current = latest;
+        }
+        else
+        {
+            context.InputSimulation.ClickMouseAtScriptCoordinate(x, y);
+        }
         context.ObservedSnapshot = await ObserveAfterClickAsync(
             context.GameUiState, current.SourceFrameSequence, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
         return RobotActionResult.Completed("Click sent. Inspect the observed state to verify its effect.");
+    }
+
+    internal static bool CanGiveCash(GameUiSnapshot latest, RobotActionRequest request, RobotControlSnapshot expected)
+    {
+        Resolve(latest, request, out var target);
+        return latest.Vision is { PageId: "battle", PopupId: null } vision &&
+            target is { Id: "giveCash", InstanceId: not null } && target.InstanceId == expected.InstanceId &&
+            target.Bounds == expected.Bounds && vision.Controls.Any(c => c.Id == "closeCoopPanel") &&
+            !vision.Controls.Any(c => c.InstanceId == target.InstanceId && c.Id is "removePlayer" or "playerDisconnected") &&
+            latest.ValidUntil > DateTimeOffset.UtcNow && DateTimeOffset.UtcNow - latest.CapturedAt < TimeSpan.FromMilliseconds(150);
     }
 
     internal static async Task<GameUiSnapshot> ObserveAfterClickAsync(

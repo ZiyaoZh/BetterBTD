@@ -330,6 +330,8 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
             ["checkpoint"] = result.Failure?.Checkpoint
         };
         if (run != null) data["deployment"] = run.Snapshot();
+        if (run?.Cooperative == true && result.Status == ScriptExecutionStatus.Completed)
+            data["supportsGuardedGiveCash"] = true;
         return result.Status switch
         {
             ScriptExecutionStatus.Completed => RobotActionResult.Completed("Script completed.", data),

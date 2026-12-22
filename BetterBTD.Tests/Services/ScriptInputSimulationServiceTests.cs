@@ -15,6 +15,18 @@ namespace BetterBTD.Tests.Services;
 public sealed class ScriptInputSimulationServiceTests
 {
     [Fact]
+    public void CursorGuardChecksScaledPositionAndForeground()
+    {
+        var environment = CreateEnvironment((point, _) => new Point(point.X / 2, point.Y / 2),
+            cursor: () => new Point(500, 100));
+        var service = new ScriptInputSimulationService(environment, new RecordingInputSimulationCommandDispatcher());
+        Assert.True(service.IsCursorOnTarget(new(1000, 200)));
+        Assert.False(service.IsCursorOnTarget(new(1000, 300)));
+        environment.IsForeground = false;
+        Assert.False(service.IsCursorOnTarget(new(1000, 200)));
+    }
+
+    [Fact]
     public void PressHotkey_RecordsExpandedKeySequence()
     {
         var dispatcher = new RecordingInputSimulationCommandDispatcher();
@@ -273,7 +285,8 @@ public sealed class ScriptInputSimulationServiceTests
 
     private static FakeScriptInputSimulationEnvironment CreateEnvironment(
         Func<Point, GameWindowInfo, Point>? convertScriptToScreenCoordinate = null,
-        Func<Point, Point>? toVirtualDesktopAbsoluteCoordinate = null)
+        Func<Point, Point>? toVirtualDesktopAbsoluteCoordinate = null,
+        Func<Point?>? cursor = null)
     {
         var windowInfo = new GameWindowInfo(
             (nint)123,
@@ -285,6 +298,6 @@ public sealed class ScriptInputSimulationServiceTests
         return new FakeScriptInputSimulationEnvironment(
             windowInfo,
             convertScriptToScreenCoordinate,
-            toVirtualDesktopAbsoluteCoordinate);
+            toVirtualDesktopAbsoluteCoordinate, getCursorScreenPosition: cursor);
     }
 }

@@ -145,6 +145,15 @@ public sealed class ScriptInputSimulationService
         ClickMouseCore(button, clickCount, holdMilliseconds);
     }
 
+    internal bool IsCursorOnTarget(Point scriptCoordinate)
+    {
+        if (!TryGetTargetWindowInfo(out var window) || !_environment.IsForegroundWindow(window.Handle) ||
+            !_environment.TryGetCursorScreenPosition(out var cursor)) return false;
+
+        var target = ConvertScriptToScreenCoordinate(scriptCoordinate, window);
+        return Math.Abs(cursor.X - target.X) <= 2 && Math.Abs(cursor.Y - target.Y) <= 2;
+    }
+
     internal Action<CancellationToken> PreparePlacementClick(
         Point scriptCoordinate,
         CancellationToken cancellationToken)

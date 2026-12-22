@@ -1,4 +1,5 @@
-﻿using BetterBTD.Core.Config;
+﻿using BetterBTD.Services.Tasks.CaptureAnalysis;
+using BetterBTD.Core.Config;
 using BetterBTD.Core.ScriptExecution;
 using BetterBTD.Core.ScriptExecution.Runtime;
 using BetterBTD.Models;
@@ -11,13 +12,16 @@ namespace BetterBTD.Services.Tasks.ScriptExecution;
 
 public static class ScriptExecutionRuntimeServiceFactory
 {
-    public static ScriptExecutionRuntimeServices CreateDefault()
+    public static ScriptExecutionRuntimeServices CreateDefault(bool cooperative = false)
     {
+        var input = new ScriptInputServiceAdapter(ScriptInputSimulationService.Instance);
         return new ScriptExecutionRuntimeServices
         {
             Capture = new ScriptCaptureServiceAdapter(GameCaptureService.Instance),
-            Input = new ScriptInputServiceAdapter(ScriptInputSimulationService.Instance),
-            GameStageState = ScriptObservationService.Instance
+            Input = input,
+            GameStageState = cooperative
+                ? new ScriptObservationService(new GameStageStateService(() => input.PressKey(KeyId.Escape)), TimeProvider.System)
+                : ScriptObservationService.Instance
         };
     }
 }

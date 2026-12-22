@@ -314,8 +314,10 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
 
             if (evidence is not null)
             {
-                richMisses = unchangedPresses > 0 && evidence.HasEvidence(panelSnapshot, pressedAt, closed: false)
-                    ? richMisses + 1 : 0;
+                if (unchangedPresses == 0 || !evidence.HasEvidence(panelSnapshot, pressedAt, closed: false))
+                    richMisses = 0;
+                else if (observationDelay == 0)
+                    richMisses++;
             }
 
             if (cooperative && unchangedPresses >= pressesBeforeReselect &&

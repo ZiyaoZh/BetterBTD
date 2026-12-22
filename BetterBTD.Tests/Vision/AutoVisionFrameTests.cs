@@ -57,6 +57,9 @@ public sealed class AutoVisionFrameTests
         using var pause = OpenFixture("pause_coop.jpg");
         var snapshot = AutoVisionFrames.Read(pause);
         Assert.Equal("pause", snapshot.PageId);
+        Assert.True(GameStageStateService.IsUnexpectedPause(snapshot));
+        Assert.False(GameStageStateService.IsUnexpectedPause(snapshot with { PopupId = "coop_exit_confirm" }));
+        Assert.False(GameStageStateService.IsUnexpectedPause(snapshot with { Status = "transitioning" }));
         Assert.Null(snapshot.PopupId);
         Assert.Contains(snapshot.Controls, c => c.Id == "home" && c.CanClick && c.Bounds.Contains(960, 828));
         Assert.Contains(snapshot.Controls, c => c.Id == "resume" && c.CanClick && c.Bounds.Contains(1185, 828));
@@ -66,6 +69,28 @@ public sealed class AutoVisionFrameTests
         var loading = AutoVisionFrames.Read(lobby);
         Assert.Equal("coop_lobby", loading.PageId);
         Assert.Empty(loading.Controls);
+    }
+
+    [Fact]
+    public async Task CooperativeReadDismissesPauseOnceAndWaitsForBattle()
+    {
+        using var pause = OpenFixture("pause_coop.jpg");
+        using var battle = OpenFixture("coop-hud-zh.jpg");
+        var presses = 0;
+        var reads = 0;
+        bool Read(long? previous, out Mat? frame, out CaptureFrameInfo info)
+        {
+            var now = DateTimeOffset.UtcNow;
+            info = new(1, ++reads, now, now, now.AddSeconds(1));
+            frame = reads <= 2 ? pause.Clone() : battle.Clone();
+            return true;
+        }
+
+        var stage = new GameStageStateService(() => presses++, new CaptureVisionSession(Read));
+        var result = await stage.CaptureSnapshotAsync();
+        Assert.True(result?.IsInLevel);
+        Assert.Equal(1, presses);
+        Assert.Equal(3, reads);
     }
 
     [Fact]

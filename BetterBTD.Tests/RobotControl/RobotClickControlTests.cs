@@ -38,6 +38,29 @@ public sealed class RobotClickControlTests
         Assert.Empty(RobotGameStateSnapshot.From(loading).Controls);
     }
 
+    [Fact]
+    public void CashRequiresSamePlayerAndButtonOnFreshPanelAfterMouseSettles()
+    {
+        var gift = Card with { Id = "giveCash", InstanceId = "P2" };
+        var request = new RobotActionRequest { Parameters = new Dictionary<string, object?>
+            { ["controlId"] = "giveCash", ["instanceId"] = "P2" } };
+        GameUiSnapshot Panel(VisionControl button, int age = 0) => new()
+        {
+            Vision = new("recognized", "battle", null, [Card with { Id = "closeCoopPanel" }, button]),
+            CapturedAt = DateTimeOffset.UtcNow.AddMilliseconds(-age),
+            ValidUntil = DateTimeOffset.UtcNow.AddSeconds(1)
+        };
+        RobotClickControlAction.Resolve(Panel(gift), request, out var expected);
+        Assert.NotNull(expected);
+        bool Allowed(VisionControl button, int age = 0) =>
+            RobotClickControlAction.CanGiveCash(Panel(button, age), request, expected);
+        Assert.True(Allowed(gift));
+        Assert.False(Allowed(gift, 300));
+        Assert.False(Allowed(gift with { Id = "removePlayer" }));
+        Assert.False(Allowed(gift with { InstanceId = "P3" }));
+        Assert.False(Allowed(gift with { Bounds = new Rectangle(100, 300, 80, 60) }));
+    }
+
     private static RobotActionRequest Request(string? instance = null, string popup = "")
     {
         var parameters = new Dictionary<string, object?>

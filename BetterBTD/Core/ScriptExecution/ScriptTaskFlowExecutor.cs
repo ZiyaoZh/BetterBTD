@@ -136,7 +136,7 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
         using var linkedCancellationSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cancellationToken = linkedCancellationSource.Token;
         options ??= new ScriptExecutionOptions();
-        var runtimeServices = options.RuntimeServices ?? ScriptExecutionRuntimeServiceFactory.CreateDefault();
+        var runtimeServices = options.RuntimeServices ?? ScriptExecutionRuntimeServiceFactory.CreateDefault(options.Deployment?.Cooperative == true);
         var executedStepCount = 0;
         var lastCompletedStepIndex = -1;
         var normalizedStartStepIndex = taskFlow.Steps.Count == 0
@@ -172,12 +172,13 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
 
             var store = ScriptExperienceStore.Local;
             var cooperative = options.Deployment?.Cooperative == true;
-            var bounds = cooperative ? await store.LoadUpgradeBoundsAsync(taskFlow, cancellationToken).ConfigureAwait(false) : null;
             var experiencePath = cooperative || options.ExperienceMode == ScriptExperienceMode.Off
                 ? null : store.GetPath(taskFlow);
-            var experience = experiencePath is null ? null :
+            var experience = cooperative ? await store.LoadCooperativeAsync(taskFlow, cancellationToken).ConfigureAwait(false) :
+                experiencePath is null ? null :
                 await store.LoadAsync(experiencePath, options.ExperienceMode, cancellationToken).ConfigureAwait(false);
 
+            var bounds = cooperative && experience is not null ? ScriptExperienceStore.UpgradeBounds(experience) : null;
             var deployment = options.Deployment;
             var state = deployment?.State ?? new ScriptExecutionState();
             if (deployment != null) deployment.Restore(taskFlow, normalizedStartStepIndex);

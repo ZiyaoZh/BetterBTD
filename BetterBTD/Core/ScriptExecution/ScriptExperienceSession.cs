@@ -17,7 +17,7 @@ internal sealed class ScriptExperienceData
         Upgrades.Values.Any(samples => samples.Count > 0);
 }
 
-internal sealed class ScriptExperienceSession(ScriptExperienceMode mode, ScriptExperienceData data)
+internal sealed class ScriptExperienceSession(ScriptExperienceMode mode, ScriptExperienceData data, bool readOnly = false)
 {
     internal const int HistoryLimit = 20;
     public ScriptExperienceData Data => data;
@@ -44,6 +44,7 @@ internal sealed class ScriptExperienceSession(ScriptExperienceMode mode, ScriptE
 
     public void RecordPosition(int step, Point origin, Point actual)
     {
+        if (readOnly) return;
         // The most recent verified position supersedes any failed preference.
         if (origin == actual)
         {
@@ -57,6 +58,7 @@ internal sealed class ScriptExperienceSession(ScriptExperienceMode mode, ScriptE
 
     public void RecordUpgrade(string key, int? lastMiss, int success, bool firstPress = false)
     {
+        if (readOnly) return;
         // Never manufacture a lower bound for solo retry prediction.
         if (firstPress && success > 0 && lastMiss is null)
         {

@@ -170,7 +170,7 @@ public sealed class ScriptExperienceTests
             var path = store.GetPath(context.TaskFlow);
             await store.SaveAsync(path, training, stop.Token);
             var bytes = await File.ReadAllBytesAsync(path);
-            var bounds = await store.LoadUpgradeBoundsAsync(context.TaskFlow, stop.Token);
+            var bounds = ScriptExperienceStore.UpgradeBounds(await store.LoadCooperativeAsync(context.TaskFlow, stop.Token));
             Assert.Equal(2500, bounds["0:Top:0"]);
             Assert.Equal(2200, bounds["0:Top:1"]);
             Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
@@ -183,7 +183,8 @@ public sealed class ScriptExperienceTests
             solo.RecordUpgrade("0:Top:0", null, 9000, firstPress: true);
             await store.SaveAsync(path, solo, stop.Token);
             Assert.Equal(275, solo.EstimateStart("0:Top:0"));
-            Assert.Equal(310, (await store.LoadUpgradeBoundsAsync(context.TaskFlow, stop.Token))["0:Top:0"]);
+            var updated = await store.LoadCooperativeAsync(context.TaskFlow, stop.Token);
+            Assert.Equal(310, ScriptExperienceStore.UpgradeBounds(updated)["0:Top:0"]);
         }
         finally
         {
@@ -258,6 +259,7 @@ public sealed class ScriptExperienceTests
             var flow = UpgradeContext(Trained(), Runtime(new(), []), 1).TaskFlow;
             var path = store.GetPath(flow);
             var trained = Trained();
+            trained.RecordPosition(4, new(), new(2, 1));
             trained.Data.Upgrades["0:Top:1"] = [new(70, 100)];
             trained.Data.Upgrades["0:Middle:0"] = [new(98, 120), new(99, 105)];
             trained.Data.Upgrades["1:Top:0"] = [];
@@ -267,7 +269,13 @@ public sealed class ScriptExperienceTests
             Assert.NotNull(loaded.EstimateStart("0:Top:0"));
             Assert.Null(await store.LoadAsync(path, ScriptExperienceMode.Off, CancellationToken.None));
             var original = await File.ReadAllBytesAsync(path);
-            var bounds = await store.LoadUpgradeBoundsAsync(flow, CancellationToken.None);
+            var coop = await store.LoadCooperativeAsync(flow, CancellationToken.None);
+            coop.RecordPosition(4, new(), new());
+            coop.RecordUpgrade("0:Top:0", 10, 20);
+            Assert.False(coop.Dirty);
+            Assert.Equal(loaded.EstimateStart("0:Top:0"), coop.EstimateStart("0:Top:0"));
+            Assert.Equal(new Point(2, 1), coop.OrderPositions(4, new(), [new(), new(2, 1)]).First());
+            var bounds = ScriptExperienceStore.UpgradeBounds(coop);
             Assert.Equal(3, bounds.Count);
             Assert.Equal(1510, bounds["0:Top:0"]);
             Assert.Equal(100, bounds["0:Top:1"]);
@@ -275,7 +283,7 @@ public sealed class ScriptExperienceTests
             Assert.False(bounds.ContainsKey("1:Top:0"));
             Assert.Equal(original, await File.ReadAllBytesAsync(path));
             flow.Document.Metadata.Mode = "Other";
-            Assert.Empty(await store.LoadUpgradeBoundsAsync(flow, CancellationToken.None));
+            Assert.Empty(ScriptExperienceStore.UpgradeBounds(await store.LoadCooperativeAsync(flow, CancellationToken.None)));
             Assert.NotEqual(path, store.GetPath(flow));
             await File.WriteAllTextAsync(path, "{");
             var empty = await store.LoadAsync(path, ScriptExperienceMode.Apply, CancellationToken.None);
@@ -334,7 +342,9 @@ public sealed class ScriptExperienceTests
     [InlineData(3000, false, true)]
     [InlineData(2265, false, false)]
     [InlineData(3000, true, false)]
-    public async Task CooperativeStallRequiresTwoRichBatchesAndFreshFrames(int gold, bool stale, bool shouldYield)
+    [InlineData(3000, false, false, true)]
+    public async Task CooperativeStallRequiresTwoRichBatchesAndFreshFrames(
+        int gold, bool stale, bool shouldYield, bool staleFirstPress = false)
     {
         var input = new RecordingScriptInputService();
         var sequence = 0;
@@ -344,6 +354,9 @@ public sealed class ScriptExperienceTests
             return new()
             {
                 IsInLevel = true, IsPlacingMonkey = false, Gold = gold,
+                // A later cash-only poll cannot replace a missing post-press frame.
+                CapturedAt = staleFirstPress && input.PressedHotkeys.Count == 1
+                    ? DateTimeOffset.UtcNow.AddSeconds(-10) : DateTimeOffset.UtcNow,
                 SourceFrameSequence = stale ? 1 : ++sequence,
                 LeftUpgradePanel = new() { IsVisible = false },
                 RightUpgradePanel = new()
@@ -486,6 +499,7 @@ public sealed class ScriptExperienceTests
                 CommandType = "UpgradeMonkey", TargetMonkeyBindingId = "dart",
                 UpgradePath = "Top", UpgradeCount = 1, UpgradeOperationIntervalMilliseconds = 50
             }], 0, runtime, deployment: new DeploymentRun(new("test", "v1", [], [step, step with { Index = 1 }], []), cooperative: true),
+            experience: new ScriptExperienceSession(ScriptExperienceMode.Apply, new(), readOnly: true),
             bounds: withBounds ? new Dictionary<string, int> { ["0:Top:0"] = 1510 } : null);
         var tower = context.State.UpsertMonkeyState("dart", "Tower:DartMonkey", "DartMonkey", 1);
         tower.HasVerifiedPlacement = true;
