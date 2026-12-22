@@ -231,6 +231,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
 
         var policy = CreatePolicy(currentLevel);
         int? lastMiss = null;
+        var pressesAtLevel = 0;
         const int pressesBeforeReselect = 5;
         var evidence = CooperativeUpgradeEvidence.ForUpgrade(context, currentLevel);
         var richMisses = 0;
@@ -255,6 +256,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                     cancellationToken).ConfigureAwait(false);
 
                 ScriptExecutionOperations.PressHotkey(context, upgradeHotkey, cancellationToken);
+                pressesAtLevel++;
                 pressedAt = DateTimeOffset.UtcNow;
 
                 await ScriptExecutionOperations.DelayAsync(
@@ -359,7 +361,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
             {
                 if (nextLevel == currentLevel + 1 && nextGold < gold)
                 {
-                    experience.RecordUpgrade(UpgradeKey(currentLevel), lastMiss, gold.Value);
+                    experience.RecordUpgrade(UpgradeKey(currentLevel), lastMiss, gold.Value, firstPress: pressesAtLevel == 1);
                 }
                 else if (nextLevel == currentLevel)
                 {
@@ -370,6 +372,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
             if (nextLevel != currentLevel)
             {
                 lastMiss = null;
+                pressesAtLevel = 0;
                 evidence = CooperativeUpgradeEvidence.ForUpgrade(context, nextLevel);
                 richMisses = 0;
                 policy = nextLevel < targetLevel ? CreatePolicy(nextLevel) : null;

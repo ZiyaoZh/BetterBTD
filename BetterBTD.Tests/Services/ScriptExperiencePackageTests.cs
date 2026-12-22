@@ -87,6 +87,25 @@ public sealed class ScriptExperiencePackageTests : IDisposable
     }
 
     [Fact]
+    public void Standalone_RoundTripsOnlyFirstPressBoundsAndAcceptsLegacyData()
+    {
+        var legacy = JsonSerializer.Deserialize<ScriptExperienceData>(
+            """{"Version":1,"Positions":{},"Upgrades":{"1:Top:0":[{"LastMiss":90,"Success":100}]}}""");
+        Assert.NotNull(legacy);
+        Assert.True(ScriptExperienceStore.IsValid(legacy));
+        Assert.Empty(legacy.FirstPressUpperBounds);
+
+        var data = new ScriptExperienceData { FirstPressUpperBounds = { ["1:Top:0"] = 500 } };
+        File.WriteAllText(_sourceCache, JsonSerializer.Serialize(data));
+        Add(_target, "matching");
+        Assert.Equal(1, _source.ExperiencePackages.Export(_package, [_script.ScriptId], false));
+        Assert.Equal(1, _target.ExperiencePackages.Import(_package, false, false).Imported);
+        Assert.Equal(File.ReadAllText(_sourceCache), File.ReadAllText(_targetCache));
+        data.FirstPressUpperBounds["1:Top:0"] = 0;
+        Assert.False(ScriptExperienceStore.IsValid(data));
+    }
+
+    [Fact]
     public void Bundle_UpdatesScripts_PreservesAge_AndReplacesOnlyOnRequest()
     {
         File.SetLastWriteTimeUtc(_sourceCache, DateTime.UtcNow.AddDays(-40));

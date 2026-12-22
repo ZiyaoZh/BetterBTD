@@ -11,6 +11,10 @@ internal sealed class ScriptExperienceData
     public int Version { get; init; } = 1;
     public Dictionary<int, PlacementOffset> Positions { get; init; } = [];
     public Dictionary<string, List<GoldRange>> Upgrades { get; init; } = [];
+    public Dictionary<string, int> FirstPressUpperBounds { get; init; } = [];
+
+    public bool HasSamples() => Positions.Count > 0 || FirstPressUpperBounds.Count > 0 ||
+        Upgrades.Values.Any(samples => samples.Count > 0);
 }
 
 internal sealed class ScriptExperienceSession(ScriptExperienceMode mode, ScriptExperienceData data)
@@ -51,8 +55,15 @@ internal sealed class ScriptExperienceSession(ScriptExperienceMode mode, ScriptE
         Dirty = true;
     }
 
-    public void RecordUpgrade(string key, int? lastMiss, int success)
+    public void RecordUpgrade(string key, int? lastMiss, int success, bool firstPress = false)
     {
+        // Never manufacture a lower bound for solo retry prediction.
+        if (firstPress && success > 0 && lastMiss is null)
+        {
+            data.FirstPressUpperBounds[key] = success;
+            Dirty = true;
+        }
+
         if (!data.Upgrades.TryGetValue(key, out var history))
         {
             if (lastMiss is not > 0 || lastMiss >= success)
@@ -70,6 +81,7 @@ internal sealed class ScriptExperienceSession(ScriptExperienceMode mode, ScriptE
         if (lastMiss is > 0 && lastMiss < success)
         {
             Dirty = true;
+            data.FirstPressUpperBounds.Remove(key);
             history.Add(new GoldRange(lastMiss.Value, success));
             if (history.Count > HistoryLimit)
             {

@@ -150,6 +150,56 @@ public sealed class ScriptExperienceTests
         Assert.Equal(presses, input.PressedHotkeys.Count);
         Assert.Equal(4, ((QueueGameStageStateService)runtime.GameStageState).CaptureSnapshotCallCount);
         Assert.False(session.Data.Upgrades.ContainsKey("0:Top:1"));
+        Assert.Equal(50, session.Data.FirstPressUpperBounds["0:Top:1"]);
+        Assert.Null(session.EstimateStart("0:Top:1"));
+        Assert.Equal(mode == ScriptExperienceMode.Apply, session.Data.FirstPressUpperBounds.ContainsKey("0:Top:0"));
+    }
+
+    [Fact]
+    public async Task FirstPressBoundsPersistForCooperationOnlyAndNeverOverrideFullRanges()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var store = new ScriptExperienceStore(directory.FullName);
+            var training = new ScriptExperienceSession(ScriptExperienceMode.Collect, new());
+            var context = UpgradeContext(training, Runtime(new(), [Tower(0, 2500), Tower(1, 2200), Tower(2, 500)]), 2);
+            using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await new UpgradeMonkeyInstructionHandler().HandleAsync(context, stop.Token);
+            Assert.Empty(training.Data.Upgrades);
+            var path = store.GetPath(context.TaskFlow);
+            await store.SaveAsync(path, training, stop.Token);
+            var bytes = await File.ReadAllBytesAsync(path);
+            var bounds = await store.LoadUpgradeBoundsAsync(context.TaskFlow, stop.Token);
+            Assert.Equal(2500, bounds["0:Top:0"]);
+            Assert.Equal(2200, bounds["0:Top:1"]);
+            Assert.Equal(bytes, await File.ReadAllBytesAsync(path));
+
+            var solo = await store.LoadAsync(path, ScriptExperienceMode.Apply, stop.Token);
+            Assert.NotNull(solo);
+            Assert.Null(solo.EstimateStart("0:Top:0"));
+            Assert.Null(solo.EstimateStart("0:Top:1"));
+            solo.RecordUpgrade("0:Top:0", 290, 310);
+            solo.RecordUpgrade("0:Top:0", null, 9000, firstPress: true);
+            await store.SaveAsync(path, solo, stop.Token);
+            Assert.Equal(275, solo.EstimateStart("0:Top:0"));
+            Assert.Equal(310, (await store.LoadUpgradeBoundsAsync(context.TaskFlow, stop.Token))["0:Top:0"]);
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+
+    [Fact]
+    public async Task MissingFailureBalanceDoesNotTurnSecondPressIntoFirstPress()
+    {
+        var training = new ScriptExperienceSession(ScriptExperienceMode.Collect, new());
+        var runtime = Runtime(new(), [Tower(0, 500), Tower(0, 400), Tower(1, 10)]);
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await new UpgradeMonkeyInstructionHandler().HandleAsync(UpgradeContext(training, runtime, 1), stop.Token);
+        Assert.Empty(training.Data.FirstPressUpperBounds);
+        Assert.False(training.Dirty);
     }
 
     [Fact]

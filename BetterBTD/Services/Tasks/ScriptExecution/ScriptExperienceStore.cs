@@ -28,7 +28,8 @@ internal sealed class ScriptExperienceStore(string directory)
     internal static bool IsFresh(DateTime updated) => updated > DateTime.UtcNow.AddDays(-60) && updated <= DateTime.UtcNow;
 
     internal static bool IsValid(ScriptExperienceData data) =>
-        data is { Version: 1, Positions: not null, Upgrades: not null } &&
+        data is { Version: 1, Positions: not null, Upgrades: not null, FirstPressUpperBounds: not null } &&
+        data.FirstPressUpperBounds.Values.All(upper => upper > 0) &&
         data.Upgrades.Values.All(samples => samples is { Count: <= ScriptExperienceSession.HistoryLimit } &&
             samples.All(sample => sample.LastMiss > 0 && sample.LastMiss < sample.Success));
 
@@ -40,8 +41,7 @@ internal sealed class ScriptExperienceStore(string directory)
         {
             using var file = File.OpenRead(path);
             var data = JsonSerializer.Deserialize<ScriptExperienceData>(file);
-            return data is not null && IsValid(data) &&
-                (data.Positions.Count > 0 || data.Upgrades.Values.Any(samples => samples.Count > 0)) ? data : null;
+            return data is not null && IsValid(data) && data.HasSamples() ? data : null;
         }
         catch (JsonException)
         {
@@ -79,9 +79,11 @@ internal sealed class ScriptExperienceStore(string directory)
     // Only project upper bounds. Cooperative handlers never receive the learning session.
     internal async Task<IReadOnlyDictionary<string, int>> LoadUpgradeBoundsAsync(ScriptTaskFlow flow, CancellationToken token)
     {
-        var bounds = new Dictionary<string, int>();
         var session = await LoadAsync(GetPath(flow), ScriptExperienceMode.Apply, token).ConfigureAwait(false);
-        if (session is null) return bounds;
+        if (session is null) return new Dictionary<string, int>();
+
+        // A full interval is more informative than a first press with surplus cash.
+        var bounds = new Dictionary<string, int>(session.Data.FirstPressUpperBounds);
 
         foreach (var (key, samples) in session.Data.Upgrades)
         {

@@ -218,9 +218,9 @@ internal sealed class ScriptExperiencePackageService(ManagedScriptLibraryService
         bool HasStep(int index, ScriptCommandType type) =>
             index >= 0 && index < flow.Steps.Count && flow.Steps[index].CommandType == type;
 
-        if (data.Positions.Count == 0 && !data.Upgrades.Values.Any(samples => samples.Count > 0)) return false;
+        if (!data.HasSamples()) return false;
         if (data.Positions.Keys.Any(index => !HasStep(index, ScriptCommandType.PlaceMonkey))) return false;
-        foreach (var key in data.Upgrades.Keys)
+        foreach (var key in data.Upgrades.Keys.Concat(data.FirstPressUpperBounds.Keys))
         {
             var parts = key.Split(':');
             if (parts.Length != 3 || !int.TryParse(parts[0], out var index) || !HasStep(index, ScriptCommandType.UpgradeMonkey) ||
