@@ -37,6 +37,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
 
         await ScriptInstructionHandlerSupport.CancelPlacementModeIfActiveAsync(context, cancellationToken).ConfigureAwait(false);
 
+        (WpfPoint Origin, WpfPoint Point)? pending = null;
         await ScriptExecutionOperations.RetryAsync(
             context,
             new ScriptRetryOptions
@@ -85,7 +86,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
                         token).ConfigureAwait(false);
                 }
 
-                return await PlaceMonkeyWithDetectionAsync(
+                pending = await PlaceMonkeyWithDetectionAsync(
                     context,
                     instruction,
                     selectionCode,
@@ -96,9 +97,21 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
                     placementAttemptIntervalMilliseconds,
                     placementAdjustmentAttemptIntervalMilliseconds,
                     token).ConfigureAwait(false);
+                return true;
             },
             static success => success,
             cancellationToken).ConfigureAwait(false);
+
+        // A verification failure must not restart the candidate search.
+        if (pending is { } placement)
+        {
+            await VerifyCooperativePlacementAsync(context, placementHotkey, placement.Point,
+                placementAttemptIntervalMilliseconds, cancellationToken).ConfigureAwait(false);
+            cancellationToken.ThrowIfCancellationRequested();
+            MarkPlaced(context, instruction, selectionCode, placement.Origin, placement.Point);
+            await ScriptExecutionOperations.CheckpointAsync(context, "PlaceMonkeyPlaced",
+                $"Verified '{selectionCode}' at {placement.Point}.", cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private static async Task<bool> PlaceHeroAsync(
@@ -206,7 +219,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
         return true;
     }
 
-    private static async Task<bool> PlaceMonkeyWithDetectionAsync(
+    private static async Task<(WpfPoint Origin, WpfPoint Point)?> PlaceMonkeyWithDetectionAsync(
         ScriptInstructionExecutionContext context,
         ScriptInstructionDocument instruction,
         string selectionCode,
@@ -293,8 +306,9 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             }
 
             if (await WaitForPlacementModeExitAfterClickAsync(context, placementAdjustmentAttemptIntervalMilliseconds,
-                    cancellationToken, cooperative is not null).ConfigureAwait(false))
+                    cancellationToken, cooperative is not null, cooperative is null ? null : DateTimeOffset.UtcNow).ConfigureAwait(false))
             {
+                if (cooperative is not null) return (requestedCoordinate, placementCoordinate);
                 MarkPlaced(context, instruction, selectionCode, requestedCoordinate, placementCoordinate);
                 experience?.RecordPosition(context.Step.Index, requestedCoordinate, placementCoordinate);
 
@@ -304,7 +318,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
                     $"Placed '{selectionCode}' at {ScriptInstructionHandlerSupport.FormatPoint(placementCoordinate)}.",
                     cancellationToken).ConfigureAwait(false);
 
-                return true;
+                return null;
             }
         }
 
@@ -312,7 +326,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
         if (cooperative is not null && (placementFailureAdjustmentEnabled || attempt == PlacementAttempts))
         {
             cooperative.Yield(instruction.MonkeyBindingId);
-            return true;
+            return null;
         }
         throw ScriptInstructionHandlerSupport.CreateExecutionException(
             context,
@@ -325,6 +339,97 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
                 ? "Editor.Runtime.Error.PlacementOffsetFailed"
                 : "Editor.Runtime.Error.PlacementFailed",
             messageArguments: [selectionCode, ScriptInstructionHandlerSupport.FormatPoint(requestedCoordinate)]);
+    }
+
+    private static async Task VerifyCooperativePlacementAsync(
+        ScriptInstructionExecutionContext context, HotkeyBinding hotkey, WpfPoint point,
+        int selectionInterval, CancellationToken token)
+    {
+        var stage = context.RuntimeServices.GameStageState;
+        long sequence = 0;
+        var after = DateTimeOffset.UtcNow;
+        async Task<bool?> ReadPlacementAsync(CancellationToken ct, bool allowDelayedExit = false)
+        {
+            var frame = await stage.CaptureSnapshotAsync(ct).ConfigureAwait(false);
+            if (frame is not { IsInLevel: true, IsPlacingMonkey: bool placing } ||
+                frame.CapturedAt <= after || frame.ValidUntil <= DateTimeOffset.UtcNow ||
+                frame.SourceFrameSequence <= sequence) return null;
+            sequence = frame.SourceFrameSequence;
+            // A purchase may still be pending during the normal click response window.
+            if (allowDelayedExit && placing && frame.CapturedAt - after < TimeSpan.FromSeconds(1)) return null;
+            return placing;
+        }
+
+        var probes = 0;
+        Action<CancellationToken>? click = null;
+        var escaped = false;
+        async Task EscapeAsync(CancellationToken ct)
+        {
+            ScriptExecutionOperations.PressKey(context, KeyId.Escape, ct);
+            escaped = true;
+            after = DateTimeOffset.UtcNow;
+            await ScriptExecutionOperations.WaitUntilAsync(context, new ScriptWaitOptions
+            {
+                TimeoutMilliseconds = 3000, PollIntervalMilliseconds = 75, StableSuccessCount = 2,
+                Description = $"cooperative placement exit after Escape at {point}"
+            }, async inner => await ReadPlacementAsync(inner).ConfigureAwait(false) == false, ct).ConfigureAwait(false);
+        }
+
+        try
+        {
+            await ScriptExecutionOperations.WaitUntilAsync(context, new ScriptWaitOptions
+            {
+                TimeoutMilliseconds = PlacementModeActivationTimeoutMilliseconds,
+                PollIntervalMilliseconds = selectionInterval,
+                Description = $"cooperative placement verification at {point}"
+            }, async ct =>
+            {
+                var active = await ReadPlacementAsync(ct).ConfigureAwait(false);
+                if (active is null) return false;
+                if (!active.Value)
+                {
+                    click = context.RuntimeServices.Input.PreparePlacementClick(point, ct);
+                    ScriptExecutionOperations.PressHotkey(context, hotkey, ct);
+                    after = DateTimeOffset.UtcNow;
+                    return false;
+                }
+                if (click is null) return false;
+
+                click(ct);
+                click = null;
+                after = DateTimeOffset.UtcNow;
+                probes++;
+                bool? previous = null;
+                await ScriptExecutionOperations.WaitUntilAsync(context, new ScriptWaitOptions
+                {
+                    TimeoutMilliseconds = 3000, PollIntervalMilliseconds = 75,
+                    Description = $"cooperative placement probe {probes} at {point}"
+                }, async inner =>
+                {
+                    var current = await ReadPlacementAsync(inner, allowDelayedExit: true).ConfigureAwait(false);
+                    var stable = current.HasValue && current == previous;
+                    previous = current;
+                    return stable;
+                }, ct).ConfigureAwait(false);
+                if (previous != true)
+                {
+                    ScriptExecutionRuntimeDiagnostics.Info(ScriptExecutionRuntimeLogCategory.Action,
+                        $"Probe {probes} exited placement mode at {point}. Repeating at the same point.");
+                    return false;
+                }
+
+                await EscapeAsync(ct).ConfigureAwait(false);
+                return true;
+            }, token).ConfigureAwait(false);
+        }
+        catch (ScriptExecutionException ex) when (ScriptInstructionHandlerSupport.IsWaitTimeout(ex))
+        {
+            ScriptExecutionRuntimeDiagnostics.Warning(ScriptExecutionRuntimeLogCategory.Action,
+                $"Placement verification stopped at {point} after {probes} probes: {ex.Message}");
+            if (!escaped && await ReadPlacementAsync(token).ConfigureAwait(false) == true)
+                await EscapeAsync(token).ConfigureAwait(false);
+            throw;
+        }
     }
 
     internal static async Task<bool> WaitForPlacementModeExitAfterClickAsync(

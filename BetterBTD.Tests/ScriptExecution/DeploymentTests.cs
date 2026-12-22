@@ -1,4 +1,5 @@
 using System.Text.Json;
+using BetterBTD.Core.Config;
 using BetterBTD.Core.GameControl;
 using BetterBTD.Core.RobotControl;
 using BetterBTD.Core.ScriptExecution;
@@ -145,6 +146,86 @@ public sealed class DeploymentTests
         SourceFrameSequence = ++_sequence, IsInLevel = battle, IsPlacingMonkey = placing, Gold = gold
     };
 
+    private bool ProbeActive(int press) =>
+        _input.PressedHotkeys.Count == press && _input.PressedKeys.Count == 0;
+
+    [Fact]
+    public async Task ProbeRepeatsAfterDelayedExitAndRequiresEscapeBeforeCommit()
+    {
+        var flow = Flow();
+        var run = Cooperate(DeploymentPlan.Build(flow));
+        var delayed = 0;
+        var escapeReads = 0;
+        GameStageStateSnapshot Observe()
+        {
+            if (_input.PressedKeys.Count > 0)
+            {
+                Assert.Empty(run.Snapshot().Objects);
+                return Frame(++escapeReads <= 2);
+            }
+            return Frame(_input.PressedHotkeys.Count switch
+            {
+                1 => _input.Clicks.Count == 0,
+                2 => _input.Clicks.Count == 1 || ++delayed <= 4,
+                3 => true,
+                _ => false
+            });
+        }
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1), stop.Token);
+        Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
+        Assert.Equal(3, _input.PressedHotkeys.Count);
+        Assert.Single(_input.PressedHotkeys.Select(h => (h.Key, h.Modifiers)).Distinct());
+        Assert.Equal([200d, 200d, 200d], _input.Clicks.Select(c => c.Coordinate.X));
+        Assert.Equal(KeyId.Escape, Assert.Single(_input.PressedKeys));
+        Assert.True(escapeReads >= 4);
+        Assert.Equal("Placed", Assert.Single(run.Snapshot().Objects).Status);
+    }
+
+    [Theory]
+    [InlineData("noPreview")]
+    [InlineData("unknownOutcome")]
+    [InlineData("noEscapeExit")]
+    public async Task InconclusiveProbeNeverCommitsOrResumesSearch(string failure)
+    {
+        var flow = Flow();
+        var run = Cooperate(DeploymentPlan.Build(flow));
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var reads = 0;
+        GameStageStateSnapshot? Observe()
+        {
+            if (_input.PressedHotkeys.Count < 2)
+                return Frame(_input.PressedHotkeys.Count == 1 && _input.Clicks.Count == 0);
+            if (failure == "noPreview")
+            {
+                if (++reads == 6) stop.Cancel();
+                return reads switch
+                {
+                    1 => new() { IsInLevel = true, IsPlacingMonkey = true, SourceFrameSequence = ++_sequence,
+                        CapturedAt = DateTimeOffset.UtcNow.AddSeconds(-1) },
+                    2 => Frame(true, battle: false),
+                    _ => Frame(false, 0)
+                };
+            }
+            if (_input.Clicks.Count == 1 || failure == "noEscapeExit") return Frame(true);
+            return (++reads % 4) switch
+            {
+                0 => null,
+                1 => Frame(true, battle: false),
+                2 => new() { IsInLevel = true, IsPlacingMonkey = true, SourceFrameSequence = ++_sequence,
+                    ValidUntil = DateTimeOffset.UtcNow.AddSeconds(-1) },
+                _ => new() { IsInLevel = true, IsPlacingMonkey = true, SourceFrameSequence = 1 }
+            };
+        }
+        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1), stop.Token);
+        Assert.NotEqual(ScriptExecutionStatus.Completed, result.Status);
+        Assert.Equal(failure == "noPreview", stop.IsCancellationRequested);
+        Assert.Empty(run.Snapshot().Objects);
+        Assert.Equal(failure == "noPreview" ? 1 : 2, _input.Clicks.Count);
+        Assert.Equal(failure == "noEscapeExit" ? 1 : 0, _input.PressedKeys.Count);
+        Assert.All(_input.Clicks, c => Assert.Equal(200, c.Coordinate.X));
+    }
+
     [Fact]
     public async Task OccupiedOrigin_ResumeFromActualState_SkipsOnlyAAndRechecksC()
     {
@@ -165,11 +246,14 @@ public sealed class DeploymentTests
             {
                 1 => _input.PressedKeys.Count == 0,
                 2 => _input.Clicks.Count < 6,
-                4 => _input.Clicks.Count < 7,
+                3 => _input.PressedKeys.Count == 1,
+                5 => _input.Clicks.Count < 8,
+                6 => _input.PressedKeys.Count == 2,
                 _ => false
             });
         }
-        var first = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 2));
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var first = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 2), stop.Token);
         Assert.True(first.Status == ScriptExecutionStatus.Completed, first.Exception?.ToString());
         var snapshot = run.Snapshot();
         Assert.Equal("A", snapshot.Current?.BindingId);
@@ -187,7 +271,7 @@ public sealed class DeploymentTests
             if (state.CurrentStepIndex == 6 && state.CurrentCheckpoint == "StepEntered") _executor.RequestPause();
             if (state.RunState == ScriptExecutionRunState.Paused) paused.TrySetResult();
         };
-        var second = _executor.ExecuteAsync(flow, Options(run, Observe, start: 2));
+        var second = _executor.ExecuteAsync(flow, Options(run, Observe, start: 2), stop.Token);
         await paused.Task.WaitAsync(TimeSpan.FromSeconds(4));
         Assert.True(_executor.Resume());
         var result = await second.WaitAsync(TimeSpan.FromSeconds(6));
@@ -195,11 +279,11 @@ public sealed class DeploymentTests
         var final = run.Snapshot();
         Assert.Equal([2, 3, 4, 5, 9], final.SkippedIndices);
         Assert.Equal("BindingYielded", final.SkipReason);
-        Assert.Equal([200d, 201d, 201d, 200d, 199d, 800d, 200d], _input.Clicks.Select(c => c.Coordinate.X));
+        Assert.Equal([200d, 201d, 201d, 200d, 199d, 800d, 800d, 200d, 200d], _input.Clicks.Select(c => c.Coordinate.X));
         Assert.Equal(910, final.Objects.Single(o => o.BindingId == "B").X);
         Assert.Equal("Placed", final.Objects.Single(o => o.BindingId == "C").Status);
-        Assert.Single(_input.PressedKeys);
-        Assert.Equal(4, _input.PressedHotkeys.Count);
+        Assert.Equal([KeyId.Escape, KeyId.Escape, KeyId.Escape], _input.PressedKeys);
+        Assert.Equal(6, _input.PressedHotkeys.Count);
         Assert.Equal(1, snapshot.YieldedCount);
         Assert.Empty(snapshot.SkippedIndices);
     }
@@ -214,15 +298,15 @@ public sealed class DeploymentTests
         GameStageStateSnapshot Observe() => new()
         {
             IsInLevel = true, SourceFrameSequence = ++_sequence,
-            IsPlacingMonkey = _input.PressedHotkeys.Count >= 7 && _input.Clicks.Count == 0,
+            IsPlacingMonkey = _input.PressedHotkeys.Count >= 7 && (_input.Clicks.Count == 0 || ProbeActive(8)),
             Gold = _sequence % 2 == 0 ? null : 0
         };
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1), stop.Token);
         Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
-        Assert.Equal(7, _input.PressedHotkeys.Count);
-        Assert.Equal(200, Assert.Single(_input.MovedCoordinates).X);
-        Assert.Single(_input.Clicks);
+        Assert.Equal(cooperative ? 8 : 7, _input.PressedHotkeys.Count);
+        Assert.All(_input.MovedCoordinates, point => Assert.Equal(200, point.X));
+        Assert.Equal(cooperative ? 2 : 1, _input.Clicks.Count);
         Assert.Equal("Placed", Assert.Single(run.Snapshot().Objects).Status);
     }
 
@@ -286,7 +370,7 @@ public sealed class DeploymentTests
         GameStageStateSnapshot Observe() => new()
         {
             SourceFrameSequence = ++_sequence, IsInLevel = true,
-            IsPlacingMonkey = _input.PressedHotkeys.Count > 0 && _input.Clicks.Count < 3,
+            IsPlacingMonkey = ProbeActive(2) || _input.PressedHotkeys.Count > 0 && _input.Clicks.Count < 3,
             Round = _input.Clicks.Count switch { 0 => 6, 1 => 7, _ => null },
             IsWaitingForRoundStart = false
         };
@@ -295,7 +379,7 @@ public sealed class DeploymentTests
         var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1), stop.Token);
 
         Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
-        Assert.Equal([200d, 301d, 301d], _input.Clicks.Select(c => c.Coordinate.X));
+        Assert.Equal([200d, 301d, 301d, 301d], _input.Clicks.Select(c => c.Coordinate.X));
         Assert.Equal(301, Assert.Single(run.Snapshot().Objects).X);
         Assert.Equal(0, run.Snapshot().YieldedCount);
     }
@@ -319,16 +403,16 @@ public sealed class DeploymentTests
                 interrupted = true;
                 return Frame(false, battle: false);
             }
-            return Frame(_input.PressedHotkeys.Count == (interrupted ? 2 : 1) && _input.Clicks.Count < 2);
+            return Frame(ProbeActive(3) || _input.PressedHotkeys.Count == (interrupted ? 2 : 1) && _input.Clicks.Count < 2);
         }
 
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
         var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1), stop.Token);
         Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
         Assert.True(interrupted);
-        Assert.Equal(2, _input.PressedHotkeys.Count);
-        Assert.Equal([200d, 201d], _input.MovedCoordinates.Select(p => p.X));
-        Assert.Equal([200d, 201d], _input.Clicks.Select(c => c.Coordinate.X));
+        Assert.Equal(3, _input.PressedHotkeys.Count);
+        Assert.Equal([200d, 201d, 201d], _input.MovedCoordinates.Select(p => p.X));
+        Assert.Equal([200d, 201d, 201d], _input.Clicks.Select(c => c.Coordinate.X));
         Assert.Equal(201, Assert.Single(run.Snapshot().Objects).X);
     }
 
@@ -337,19 +421,20 @@ public sealed class DeploymentTests
     {
         var flow = Flow();
         var run = Cooperate(DeploymentPlan.Build(flow));
-        var exit = new GameStageStateSnapshot { SourceFrameSequence = 1, IsInLevel = true, IsPlacingMonkey = false };
+        GameStageStateSnapshot? exit = null;
         var reads = 0;
         GameStageStateSnapshot Observe()
         {
-            if (_input.Clicks.Count == 1 && ++reads <= 2) return exit;
-            return Frame(_input.PressedHotkeys.Count > 0 && _input.Clicks.Count < 2);
+            if (_input.Clicks.Count == 1 && ++reads <= 2) return exit ??= Frame(false);
+            return Frame(ProbeActive(2) || _input.PressedHotkeys.Count > 0 && _input.Clicks.Count < 2);
         }
 
-        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1));
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1), stop.Token);
         Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
-        Assert.Equal([200d, 201d], _input.Clicks.Select(c => c.Coordinate.X));
+        Assert.Equal([200d, 201d, 201d], _input.Clicks.Select(c => c.Coordinate.X));
         Assert.Equal(201, Assert.Single(run.Snapshot().Objects).X);
-        Assert.Single(_input.PressedHotkeys);
+        Assert.Equal(2, _input.PressedHotkeys.Count);
     }
 
     [Fact]
@@ -367,12 +452,13 @@ public sealed class DeploymentTests
                 adjustmentFrames++;
                 return Frame(_input.PressedHotkeys.Count == 2, battle: adjustmentFrames > 2);
             }
-            return Frame(_input.PressedHotkeys.Count > 0 && _input.Clicks.Count < 2);
+            return Frame(ProbeActive(3) || _input.PressedHotkeys.Count > 0 && _input.Clicks.Count < 2);
         }
-        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1));
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1), stop.Token);
         Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
-        Assert.Equal(2, _input.PressedHotkeys.Count);
-        Assert.Equal([200d, 201d], _input.Clicks.Select(c => c.Coordinate.X));
+        Assert.Equal(3, _input.PressedHotkeys.Count);
+        Assert.Equal([200d, 201d, 201d], _input.Clicks.Select(c => c.Coordinate.X));
         Assert.Equal(201, Assert.Single(run.Snapshot().Objects).X);
         Assert.Equal(0, run.Snapshot().YieldedCount);
     }

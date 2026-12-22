@@ -48,7 +48,12 @@ public sealed class RobotTaskRuntimeTests
                 SnapshotFactory = () => new()
                 {
                     SourceFrameSequence = ++sequence, IsInLevel = true, Gold = 600,
-                    IsPlacingMonkey = input.PressedHotkeys.Count > 0 && input.Clicks.Count == 0
+                    IsPlacingMonkey = input.PressedHotkeys.Count switch
+                    {
+                        1 => input.Clicks.Count == 0,
+                        2 => input.PressedKeys.Count == 0,
+                        _ => false
+                    }
                 }
             }
         });
@@ -97,7 +102,9 @@ public sealed class RobotTaskRuntimeTests
                 var tower = live.GetProperty("objects")[0];
                 Assert.Equal("Placed", tower.GetProperty("status").GetString());
                 Assert.Equal(plan.GetProperty("towers")[0].GetProperty("x").GetDouble(), tower.GetProperty("x").GetDouble());
-                Assert.Single(input.Clicks);
+                Assert.Equal(2, input.Clicks.Count);
+                Assert.Equal(input.Clicks[0].Coordinate, input.Clicks[1].Coordinate);
+                Assert.Equal(BetterBTD.Core.Config.KeyId.Escape, Assert.Single(input.PressedKeys));
                 break;
             }
         }
