@@ -107,7 +107,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | File | Description |
 | --- | --- |
 | [LegacyScriptModels.cs](../../../../../BetterBTD/Models/ScriptEditor/LegacyScriptModels.cs) | Script-editor input and presentation models; primary symbols: LegacyScriptFormat, LegacyActionType, LegacyUpgradeType, LegacyTargetType, LegacyMonkeyFunctionType |
-| [ScriptDocumentModels.cs](../../../../../BetterBTD/Models/ScriptEditor/ScriptDocumentModels.cs) | Script-editor input and presentation models; primary symbols: ScriptDocumentFormat, ScriptDocument, ScriptMetadataDocument, ScriptMonkeyObjectDocument, ScriptInstructionDocument |
+| [ScriptDocumentModels.cs](../../../../../BetterBTD/Models/ScriptEditor/ScriptDocumentModels.cs) | Script-editor input and presentation models; primary symbols: ScriptDocumentFormat, ScriptDocument, ScriptMetadataDocument, ScriptMonkeyObjectDocument, PlacementCoordinate |
 | [ScriptInstructionModels.cs](../../../../../BetterBTD/Models/ScriptEditor/ScriptInstructionModels.cs) | Script-editor input and presentation models; primary symbols: ScriptCommandType, ScriptCommandTypeExtensions, AutoStartStateType, UpgradePathType, SwitchDirectionType |
 | [ScriptTagCatalog.cs](../../../../../BetterBTD/Models/ScriptEditor/ScriptTagCatalog.cs) | Script-editor input and presentation models; primary symbols: ScriptTagDefinition, ScriptTagCatalog |
 | [ScriptUpgradeLevelState.cs](../../../../../BetterBTD/Models/ScriptEditor/ScriptUpgradeLevelState.cs) | Script-editor input and presentation models; primary symbols: struct |

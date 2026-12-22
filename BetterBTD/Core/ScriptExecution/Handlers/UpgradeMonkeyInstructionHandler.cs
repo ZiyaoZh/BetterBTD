@@ -40,12 +40,14 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
         var upgradeHotkey = ScriptExecutionKeyBindingResolver.ResolveUpgradeHotkey(upgradePath);
         var upgradeCount = Math.Max(1, instruction.UpgradeCount);
         var targetLevel = monkeyState.GetExpectedUpgradeLevel(upgradePath) + upgradeCount;
-        var upgradeDetectionEnabled = instruction.UpgradeDetectionEnabled != false;
+        var upgradeDetectionEnabled = context.Deployment?.RecheckingUpgrade == true ||
+            instruction.UpgradeDetectionEnabled != false;
         var upgradeOperationIntervalMilliseconds = ScriptInstructionHandlerSupport.ResolveOperationIntervalMilliseconds(
             context.Options,
             instruction.UpgradeOperationIntervalMilliseconds,
             DefaultUpgradeOperationIntervalMilliseconds);
-        var shouldSelectMonkey = ScriptInstructionHandlerSupport.ShouldSelectMonkeyForPanelInteraction(context);
+        var shouldSelectMonkey = context.Deployment?.RecheckingUpgrade == true ||
+            ScriptInstructionHandlerSupport.ShouldSelectMonkeyForPanelInteraction(context);
         var shouldCloseMonkeyPanel = ScriptInstructionHandlerSupport.ShouldCloseMonkeyPanelAfterInstruction(context);
 
         if (isHeroTarget)
@@ -419,6 +421,10 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
             if (ready && panelSnapshot is not null && panelSide.HasValue && panel?.IsHeroPanel == false &&
                 ScriptInstructionHandlerSupport.GetUpgradeLevel(panelSnapshot, panelSide.Value, upgradePath) is int level)
             {
+                if (context.Deployment is { RecheckingUpgrade: true } retry &&
+                    (panel is not { TopPathLevel: int t, MiddlePathLevel: int m, BottomPathLevel: int b } ||
+                     !retry.MatchesRetryLevels(new(t, m, b))))
+                    throw new InvalidOperationException("Cannot verify resumed tower levels.");
                 if (panel is { TopPathLevel: int top, MiddlePathLevel: int middle, BottomPathLevel: int bottom })
                     context.Deployment?.Observe(context.Step.Instruction.TargetMonkeyBindingId, new(top, middle, bottom));
                 return (level, panelSnapshot.IsInLevel == true ? panelSnapshot.Gold : null, reselections > 0);

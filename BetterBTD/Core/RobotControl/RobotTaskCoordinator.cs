@@ -30,6 +30,7 @@ public sealed class RobotTaskCoordinator
     internal RobotTaskConfiguration? Configuration { get; private set; }
 
     internal GameCaptureService Capture => _gameCaptureService;
+    internal RobotScriptRecovery Recovery { get; } = new();
 
     public async Task<RobotGameStateSnapshot> ObserveAsync(CancellationToken token)
     {
@@ -147,6 +148,7 @@ public sealed class RobotTaskCoordinator
             _lastUiSnapshot = null;
             _lastResult = null;
             _history.Clear();
+            Recovery.Clear();
             Configuration = configuration;
         }
 
@@ -163,6 +165,7 @@ public sealed class RobotTaskCoordinator
             }
 
             _runState = RobotTaskRunState.Stopping;
+            Recovery.Clear();
             _runtimeCancellationSource?.Cancel();
             _currentOperation = null;
         }
@@ -373,6 +376,7 @@ public sealed class RobotTaskCoordinator
     private async Task<GameUiSnapshot> CaptureSnapshotAsync(CancellationToken cancellationToken)
     {
         var snapshot = await _gameUiStateService.CaptureSnapshotAsync(cancellationToken).ConfigureAwait(false);
+        Recovery.Observe(RobotGameStateSnapshot.From(snapshot));
         lock (_syncRoot)
         {
             _lastUiSnapshot = snapshot;
@@ -397,6 +401,7 @@ public sealed class RobotTaskCoordinator
             CurrentSnapshot = snapshot,
             GameUiState = _gameUiStateService,
             GameCapture = _gameCaptureService,
+            Recovery = Recovery,
             InputSimulation = _inputSimulationService,
             Configuration = Configuration,
             CoordinateTransform = _coordinateTransformService
@@ -444,6 +449,7 @@ public sealed class RobotTaskCoordinator
         lock (_syncRoot)
         {
             _runState = runState;
+            if (operation.Action != "run_script") Recovery.Clear();
             _currentOperation = operation;
             _operationCancellation = cancellation;
         }
@@ -512,6 +518,12 @@ public sealed class RobotTaskCoordinator
             _operationCancellation = null;
             if (_lastUiSnapshot is null || snapshot.CapturedAt >= _lastUiSnapshot.CapturedAt)
                 _lastUiSnapshot = snapshot;
+            if (actionKey == "run_script")
+            {
+                if (result.Status == RobotActionExecutionStatus.Failed) Recovery.Observe(response.State);
+                else if (result.Status is RobotActionExecutionStatus.Cancelled or RobotActionExecutionStatus.TimedOut)
+                    Recovery.Clear();
+            }
             _history.Enqueue(response);
             if (_history.Count > 32)
                 _history.Dequeue();

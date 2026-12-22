@@ -510,6 +510,16 @@ public sealed class RobotTaskHttpServer
             return;
         }
 
+        if (request.HttpMethod == "GET" && pathSegments.Length == 5 &&
+            IsPathPrefix(pathSegments, "api", "robot-task", "operations") && pathSegments[4] == "recovery")
+        {
+            var evidence = _coordinator.Recovery.Describe(pathSegments[3], request.QueryString["image"] == "1");
+            context.Response.Headers["Cache-Control"] = "no-store";
+            await WriteJsonAsync(context, evidence == null ? HttpStatusCode.NotFound : HttpStatusCode.OK,
+                evidence, cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
         if (request.HttpMethod == "GET" && pathSegments.Length == 4 &&
             IsPathPrefix(pathSegments, "api", "robot-task", "operations"))
         {

@@ -31,6 +31,7 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
         Parameters =
         [
             new() { Key = "scriptId", DisplayName = "Script ID" },
+            new() { Key = "resumeTicket", DisplayName = "Single-use recovery ticket", IsRequired = false },
             new() { Key = "executionMode", Type = RobotActionParameterType.Enum, IsRequired = false,
                 DisplayName = "Execution mode", AllowedValues = ["normal", "cooperative"] },
             new() { Key = "planRevision", DisplayName = "Deployment revision", IsRequired = false },
@@ -79,7 +80,7 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
     internal static DeploymentRun? Prepare(DeploymentPlan plan, RobotActionRequest request)
     {
         var parameters = request.Parameters;
-        if (parameters.Keys.Any(k => k is not ("scriptId" or "executionMode" or "planRevision" or "overlay")))
+        if (parameters.Keys.Any(k => k is not ("scriptId" or "executionMode" or "planRevision" or "overlay" or "resumeTicket")))
             return null;
         string? Read(string key, string? fallback) => !parameters.TryGetValue(key, out var value) ? fallback :
             value switch
@@ -93,6 +94,9 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
         var mode = Read("executionMode", "normal");
         if (Read("planRevision", mode == "normal" ? plan.PlanRevision : null) != plan.PlanRevision)
             return null;
+        if (parameters.ContainsKey("resumeTicket") && (mode != "cooperative" ||
+            !RobotActionParameterReader.TryGetString(parameters, "resumeTicket", out var ticket) ||
+            !Guid.TryParseExact(ticket, "N", out _))) return null;
         if (mode == "normal") return new(plan, cooperative: false);
         return mode == "cooperative" && plan.CooperativeCompatible ? new(plan, cooperative: true) : null;
     }
@@ -188,9 +192,15 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
         RobotActionContext context, RobotActionRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var check = Resolve(context.CurrentSnapshot, request, Library, out _, out var path);
+        var check = Resolve(context.CurrentSnapshot, request, Library, out var id, out var path);
         if (check.CanExecute && request.Parameters.Count > 1)
-            check = PrepareFlow(path, request, out _, out _);
+        {
+            check = PrepareFlow(path, request, out _, out var run);
+            if (run != null && RobotActionParameterReader.TryGetString(request.Parameters, "resumeTicket", out var ticket)
+                && !context.Recovery.TryResume(ticket, id, run.Plan.PlanRevision, context.GameCapture.SessionId,
+                    RobotGameStateSnapshot.From(context.CurrentSnapshot), null, out _))
+                check = RobotActionPrecheckResult.Reject(RobotActionErrorCodes.InvalidGameState, "Recovery unavailable.");
+        }
         return Task.FromResult(check);
     }
 
@@ -241,6 +251,8 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
             return RobotActionResult.Failed(RobotActionErrorCodes.InvalidParameter, "Cannot load or validate the managed script.");
         }
 
+        var session = context.GameCapture.SessionId;
+        var start = 0;
         DeploymentOverlay.ClearPreview();
         void ReportProgress(object? sender, ScriptExecutionProgressSnapshot state)
         {
@@ -256,13 +268,13 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
                     ["stepIndex"] = state.CurrentStepIndex,
                     ["placementPhase"] = run.PlacementPhase,
                     ["runState"] = state.RunState,
-                    ["completedStepCount"] = state.CompletedStepCount,
+                    ["completedStepCount"] = start + state.CompletedStepCount,
                     ["totalSteps"] = flow.Steps.Count,
                     ["command"] = state.CurrentCommandType,
                     ["checkpoint"] = state.CurrentCheckpoint
                 },
-                ProgressPercent = flow.Steps.Count == 0 ? null : 100d * state.CompletedStepCount / flow.Steps.Count,
-                Message = $"{id} {state.RunState} {state.CompletedStepCount}/{flow.Steps.Count} {state.CurrentCommandType} {state.CurrentCheckpoint}".TrimEnd()
+                ProgressPercent = flow.Steps.Count == 0 ? null : 100d * (start + state.CompletedStepCount) / flow.Steps.Count,
+                Message = $"{id} {state.RunState} {start + state.CompletedStepCount}/{flow.Steps.Count} {state.CurrentCommandType} {state.CurrentCheckpoint}".TrimEnd()
             });
         }
 
@@ -273,15 +285,31 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
             return RobotActionResult.Failed(RobotActionErrorCodes.InvalidGameState, "Battle state changed before script execution.");
         }
 
+        if (request.Parameters.ContainsKey("resumeTicket"))
+        {
+            if (!RobotActionParameterReader.TryGetString(request.Parameters, "resumeTicket", out var ticket) ||
+                session != context.GameCapture.SessionId ||
+                !context.Recovery.TryResume(ticket, id, run.Plan.PlanRevision, session,
+                    RobotGameStateSnapshot.From(current), context.OperationId, out var saved, request.RequestId) || saved == null)
+                return RobotActionResult.Failed(RobotActionErrorCodes.InvalidGameState, "Recovery expired.");
+            run = saved;
+            start = run.Cursor;
+        }
+        else context.Recovery.Clear();
         var executor = ScriptTaskFlowExecutor.Instance;
         executor.ProgressChanged += ReportProgress;
         try
         {
-            var options = new ScriptExecutionOptions { Deployment = run, Overlay = OverlayOverride(request), RuntimeServices = runtimeServices };
+            var options = new ScriptExecutionOptions
+            {
+                Deployment = run, StartStepIndex = start, Overlay = OverlayOverride(request), RuntimeServices = runtimeServices,
+                OnFailure = run.Cooperative ? failure => context.Recovery.Capture(context.GameCapture, session,
+                    context.OperationId, id, run, failure) : null
+            };
             var result = await executor.ExecuteAsync(flow, options, cancellationToken).ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
             context.ObservedSnapshot = await context.GameUiState.CaptureSnapshotAsync(cancellationToken).ConfigureAwait(false);
-            return ToActionResult(id, result, run);
+            return ToActionResult(id, result, run, start);
         }
         finally
         {
@@ -289,13 +317,14 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
         }
     }
 
-    internal static RobotActionResult ToActionResult(string id, ScriptExecutionResult result, DeploymentRun? run = null)
+    internal static RobotActionResult ToActionResult(string id, ScriptExecutionResult result, DeploymentRun? run = null, int start = 0)
     {
         var data = new Dictionary<string, object?>
         {
             ["scriptId"] = id,
-            ["executedStepCount"] = result.ExecutedStepCount,
-            ["lastCompletedStepIndex"] = result.LastCompletedStepIndex,
+            ["executedStepCount"] = start + result.ExecutedStepCount,
+            ["startStepIndex"] = start,
+            ["lastCompletedStepIndex"] = Math.Max(start - 1, result.LastCompletedStepIndex),
             ["failedStepIndex"] = result.Failure?.StepIndex,
             ["commandType"] = result.Failure?.CommandType,
             ["checkpoint"] = result.Failure?.Checkpoint

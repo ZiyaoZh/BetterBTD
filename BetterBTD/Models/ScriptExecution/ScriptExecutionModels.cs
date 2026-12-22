@@ -57,6 +57,7 @@ public sealed class ScriptExecutionWindowSettings
 
 public sealed class ScriptExecutionOptions
 {
+    internal Action<ScriptExecutionFailureDetails>? OnFailure { get; init; }
     public bool? Overlay { get; init; }
 
     internal BetterBTD.Core.ScriptExecution.DeploymentRun? Deployment { get; init; }

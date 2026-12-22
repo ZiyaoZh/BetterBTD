@@ -30,6 +30,7 @@ public sealed class GameCaptureService
     private Task? _captureLoopTask;
     private Mat? _latestFrame;
     private long _session;
+    internal long SessionId { get { lock (_syncRoot) return _session; } }
     private long _captureAttemptSequence;
     private long _publishedFrameSequence;
     private long _latestFrameSequence;

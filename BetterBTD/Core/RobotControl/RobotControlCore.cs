@@ -250,6 +250,7 @@ public sealed class RobotTaskRuntimeOptions
 
 public sealed class RobotActionContext
 {
+    internal RobotScriptRecovery Recovery { get; init; } = new();
     internal AutoTaskRequest? PreparedTask { get; set; }
     internal RobotTaskConfiguration? Configuration { get; init; }
 

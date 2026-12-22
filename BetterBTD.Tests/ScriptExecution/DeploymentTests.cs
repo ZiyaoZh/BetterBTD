@@ -4,6 +4,7 @@ using BetterBTD.Core.GameControl;
 using BetterBTD.Core.RobotControl;
 using BetterBTD.Core.ScriptExecution;
 using BetterBTD.Core.ScriptExecution.Humanization;
+using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.GameElements;
 using BetterBTD.Models.RobotControl;
 using BetterBTD.Models.ScriptEditor;
@@ -498,6 +499,89 @@ public sealed class DeploymentTests
     }
 
     [Fact]
+    public async Task ResumeTicketRestoresWaitOnceWithoutReplayingYieldedPrefix()
+    {
+        var flow = Flow();
+        var run = Cooperate(DeploymentPlan.Build(flow));
+        run.Restore(flow, 0);
+        run.Yield("A");
+        for (var i = 0; i < 6; i++)
+        {
+            var skip = run.Begin();
+            run.Complete(flow.Steps[i], skip);
+        }
+        Assert.False(run.Begin());
+        var recovery = new RobotScriptRecovery();
+        recovery.Save("robot-1", "script", 7, run, 6, "image");
+        var entry = JsonSerializer.SerializeToElement(recovery.Describe("robot-1", false));
+        Assert.Equal(JsonValueKind.Null, entry.GetProperty("screenshot").ValueKind);
+        var ticket = Assert.IsType<string>(entry.GetProperty("ticket").GetString());
+        var frame = new RobotGameStateSnapshot
+        {
+            UiState = GameUiStateId.InLevel, PageId = "battle", Round = 32, IsCoop = true,
+            SourceFrameSequence = 49, ValidUntil = DateTimeOffset.UtcNow.AddMinutes(1)
+        };
+        Assert.False(recovery.TryResume(ticket, "script", "changed", 7, frame, "robot-2", out _));
+        Assert.False(recovery.TryResume(ticket, "script", run.Plan.PlanRevision, 8, frame, "robot-2", out _));
+        Assert.True(recovery.TryResume(ticket, "script", run.Plan.PlanRevision, 7, frame, null, out _));
+        Assert.True(recovery.TryResume(ticket, "script", run.Plan.PlanRevision, 7, frame, "robot-2", out var saved));
+        Assert.Same(run, saved);
+        Assert.False(recovery.TryResume(ticket, "script", run.Plan.PlanRevision, 7, frame, "robot-3", out _));
+        var result = await _executor.ExecuteAsync(flow, Options(run, () => Frame(false), run.Cursor, 7));
+        Assert.Equal(ScriptExecutionStatus.Completed, result.Status);
+        Assert.Equal(7, run.Cursor);
+        Assert.Contains(run.Snapshot().Objects, o => o.BindingId == "A" && o.Status == "Yielded");
+        Assert.Empty(_input.Clicks);
+        Assert.Empty(_input.PressedHotkeys);
+        Assert.Equal(7, RobotScriptAction.ToActionResult("script", result, run, 6).Data["executedStepCount"]);
+    }
+
+    [Fact]
+    public void UpgradeResumeRequiresKnownBindingAndConsistentLevels()
+    {
+        var flow = Flow();
+        var run = Cooperate(DeploymentPlan.Build(flow));
+        run.Restore(flow, 0);
+        var a = run.State.UpsertMonkeyState("A", "DartMonkey", "DartMonkey");
+        a.LastKnownCoordinate = new System.Windows.Point(200, 400);
+        run.Begin();
+        run.Complete(flow.Steps[0], false);
+        run.Begin();
+        run.Complete(flow.Steps[1], false);
+        run.Begin();
+        Assert.Equal("VerifyUpgrade", run.RetryKind(2));
+        a.ExpectedUpgradeLevels = new(2, 0, 0);
+        Assert.Null(run.RetryKind(2));
+        a.ExpectedUpgradeLevels = new(0, 0, 0);
+        Assert.True(run.PrepareRetry(2));
+        Assert.True(run.RecheckingUpgrade);
+        Assert.True(run.MatchesRetryLevels(new(0, 0, 0)));
+        Assert.True(run.MatchesRetryLevels(new(1, 0, 0)));
+        Assert.True(run.MatchesRetryLevels(new(2, 0, 0)));
+        Assert.False(run.MatchesRetryLevels(new(0, 1, 0)));
+        Assert.False(run.MatchesRetryLevels(new(3, 0, 0)));
+    }
+
+    [Fact]
+    public void UnknownPlacementAndChangedMatchCannotResume()
+    {
+        var run = Cooperate(DeploymentPlan.Build(Flow()));
+        var recovery = new RobotScriptRecovery();
+        recovery.Save("robot-1", "script", 7, run, 0, null);
+        recovery.Observe(new RobotGameStateSnapshot { PageId = "defeat", SourceFrameSequence = 1,
+            ValidUntil = DateTimeOffset.UtcNow.AddMinutes(1) });
+        Assert.Equal(JsonValueKind.Null, JsonSerializer.SerializeToElement(recovery.Describe("robot-1", false))
+            .GetProperty("ticket").ValueKind);
+        run.Begin();
+        Assert.False(run.PrepareRetry(0));
+        Assert.Null(run.RetryKind(1));
+        recovery.Save("robot-2", "script", 7, run, 0, null);
+        Assert.Null(recovery.Describe("robot-1", true));
+        Assert.Equal(JsonValueKind.Null, JsonSerializer.SerializeToElement(recovery.Describe("robot-2", true))
+            .GetProperty("ticket").ValueKind);
+    }
+
+    [Fact]
     public void Contract_RequiresMatchingRevisionAndSupportedParameters()
     {
         var flow = Flow();
@@ -512,6 +596,11 @@ public sealed class DeploymentTests
         args["planRevision"] = plan.PlanRevision;
         Assert.DoesNotContain(new RobotScriptAction().Metadata.Parameters, p => p.Key == "minimumGold");
         Assert.True(RobotScriptAction.Prepare(plan, request)?.Cooperative);
+        args["resumeTicket"] = "bad";
+        Assert.Null(RobotScriptAction.Prepare(plan, request));
+        args["resumeTicket"] = Guid.NewGuid().ToString("N");
+        Assert.True(RobotScriptAction.Prepare(plan, request)?.Cooperative);
+        args.Remove("resumeTicket");
         args["minimumGold"] = JsonSerializer.SerializeToElement(new { A = 170, B = 170, C = 170 });
         Assert.Null(RobotScriptAction.Prepare(plan, request));
         args.Remove("minimumGold");

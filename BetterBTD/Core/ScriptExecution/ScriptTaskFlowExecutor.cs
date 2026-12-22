@@ -305,6 +305,7 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
                 MessageKey = instructionError?.MessageKey ?? ex.Data["LocalizationKey"] as string ?? string.Empty,
                 MessageArguments = instructionError?.MessageArguments ?? ex.Data["LocalizationArguments"] as object?[] ?? []
             };
+            options.OnFailure?.Invoke(failure);
             if (observation is not null)
             {
                 var archived = executionSession.RuntimeLogger.ArchiveFailure(observation, failure, progress, ex);

@@ -169,6 +169,42 @@ internal sealed class DeploymentRun(DeploymentPlan plan, bool cooperative)
         if (start == 0) State.SeedMonkeyStates(flow.Document.MonkeyObjects);
     }
 
+    internal int Cursor => _cursor;
+    internal bool RecheckingUpgrade { get; private set; }
+
+    internal string? RetryKind(int failedIndex)
+    {
+        if (!Cooperative || failedIndex != _cursor || _cursor >= plan.Steps.Length) return null;
+        var step = plan.Steps[_cursor];
+        if (!_inFlight) return "BeforeInstruction";
+        if (step.Command == nameof(Wait)) return "Wait";
+        if (step is { Command: nameof(UpgradeMonkey), BindingId: { } id, Before: { } before, After: not null }
+            && _objects.GetValueOrDefault(id)?.Status == "Placed"
+            && State.TryGetMonkeyState(id, out var tower) && tower.ExpectedUpgradeLevels == before
+            && tower.LastKnownCoordinate != null)
+            return "VerifyUpgrade";
+        return null;
+    }
+
+    internal bool PrepareRetry(int failedIndex)
+    {
+        var kind = RetryKind(failedIndex);
+        if (kind == null) return false;
+        RecheckingUpgrade = kind == "VerifyUpgrade";
+        _inFlight = false;
+        CurrentPanelUpgradeConfirmed = false;
+        return true;
+    }
+
+    internal bool MatchesRetryLevels(ScriptUpgradeLevelState levels)
+    {
+        var step = plan.Steps[_cursor];
+        return step.Before is { } a && step.After is { } b &&
+            levels.Top >= a.Top && levels.Top <= b.Top &&
+            levels.Middle >= a.Middle && levels.Middle <= b.Middle &&
+            levels.Bottom >= a.Bottom && levels.Bottom <= b.Bottom;
+    }
+
     public bool Begin()
     {
         _inFlight = true;
@@ -211,6 +247,7 @@ internal sealed class DeploymentRun(DeploymentPlan plan, bool cooperative)
             }
         }
         if (!skipped && (id == null || _objects.GetValueOrDefault(id)?.Status != "Yielded")) _successful++;
+        RecheckingUpgrade = false;
         PlacementPhase = null;
         _inFlight = false;
         Publish();

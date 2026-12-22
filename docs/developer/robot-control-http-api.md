@@ -146,6 +146,15 @@ $state.data.deployment
 
 `completedStepCount` 和终态 `executedStepCount` 沿用流程计数，包含让出和跳过。实测值是最近一次完整读取的面板等级，空值表示未知。让出只代表机器人放弃该绑定，保留原计划建议，不能推断队友已建塔。已出售显示为 `Sold`。只在局次和版本一致时消费快照，终态、停止、切图或失联应撤下标记。参见[执行与实测说明](reference/script-engine.md#多人协作与教程遮罩)。
 
+### 同局协作故障续跑
+
+仅适用于执行器报告失败的协作脚本。先检查 `GET actions` 中 `run_script.parameters` 包含 `resumeTicket`，并通过原操作 ID 确认终态为 Failed。旧服务不支持时保持观测，禁止当作普通启动发送。
+
+- `GET operations/{operationId}/recovery?image=1` 读取最近一次故障，沿用机器人鉴权。响应含 operationId、scriptId、planRevision、index（零基）、kind、expires、ticket 和 screenshot。图片结构同 GET screenshot，来自执行器报错时最近有效帧，可能已经过期。缺图或省略 image 时为 null。仅内存保留 90 秒，过期或不存在返回 404。图片可能包含玩家信息，票据与图片不得写入公开日志。
+- 只有 ticket 非空才能提交。BeforeInstruction 表示处理器未进入，Wait 重做等待，VerifyUpgrade 重新选择已放置普通塔并核对三路等级，仅补齐未达标的升级。结果未知的放置、出售等没有恢复候选。不能提交任意 startStepIndex。
+- `POST actions/run_script/start` 使用原 scriptId、executionMode=cooperative 和 planRevision，在 parameters 内增加 resumeTicket，顶层附唯一 requestId。仍走原预检与独占操作。服务端验证版本、捕获会话、协作战场、新鲜帧、回合和执行游标，一次消费凭据，复用原运行状态。观察到结算、离开、回合倒退等情况时失效。此判断依赖连续观测，不能代替游戏提供的局次标识。
+- 202 返回新操作，后续监控、取消使用新 ID。响应丢失时查询原 recovery 路由，凭据消费后返回 operationId、successor、requestId，只有请求编号相符才能接管。不得重发。进度和终态步数含恢复起点之前的前缀，终态另有 startStepIndex。取消、超时和重启不支持续跑。
+
 ### 参数化自动任务
 
 先请求 `GET tasks/{taskKey}` 确认服务器支持所需参数。旧版可能忽略 `options`，尤其不能依赖旧版执行 `maxRuns` 限制。当前开放下表五种任务，收集活动和奥德赛尚未开放识图。所有写入与启动都需要监听口令。
