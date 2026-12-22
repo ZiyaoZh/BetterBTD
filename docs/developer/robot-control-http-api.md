@@ -99,7 +99,6 @@ GET /api/robot-task/scripts?taskKey=loopstage&map=MonkeyMeadow&difficulty=Easy&m
 |---|---|
 | `GET scripts/{scriptId}/deployment-plan` | 只读托管脚本。无需战场或游戏输入，未知 ID 返回 404 |
 | `POST scripts/{scriptId}/deployment-preview` | 无请求体，开启或替换本机攻略遮罩。返回 `enabled` 和 `planRevision`。有运行任务时返回 409。只在识别到无弹窗的战场后绘制 |
-| `GET deployment-overlay.png` | 使用机器人鉴权，返回单独绘制的 1920 × 1080 透明教程 PNG（image/png），不含游戏帧、桌面或其他遮罩。没有有效标记时返回 204，调用方应在无图、过期或断线时撤下旧图。 |
 | `DELETE deployment-preview` | 关闭预览，不取消脚本，也不清空其他遮罩 |
 | `POST actions/run_script/start` | 传 `parameters.scriptId`。默认 `executionMode=normal`。两种模式省略 `overlay` 都跟随本机 `ScriptOverlayEnabled`（初始关闭）。显式布尔值只覆盖当次运行，执行结束自动清理。启动脚本会替换已有预览 |
 | `GET operations/{operationId}` | 轮询运行中和终态的 `data.deployment`。刚受理或尚未进入执行器时可能没有该字段 |

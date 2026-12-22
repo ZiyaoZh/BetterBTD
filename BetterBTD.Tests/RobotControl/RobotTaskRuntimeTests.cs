@@ -459,7 +459,6 @@ public sealed class RobotTaskRuntimeTests
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("events")).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("status")).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("screenshot")).StatusCode);
-            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("deployment-overlay.png")).StatusCode);
             client.DefaultRequestHeaders.Authorization = new("Bearer", "BTBTD-WRONG1");
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync(start, null)).StatusCode);
             client.DefaultRequestHeaders.Authorization = new("Bearer", token);
@@ -472,9 +471,6 @@ public sealed class RobotTaskRuntimeTests
             Assert.Equal("InLevel", game.RootElement.GetProperty("uiState").GetString());
             Assert.Equal(JsonValueKind.Array, game.RootElement.GetProperty("controls").ValueKind);
             Assert.False(game.RootElement.GetProperty("isFresh").GetBoolean());
-            using var overlay = await client.GetAsync("deployment-overlay.png");
-            Assert.Equal(HttpStatusCode.NoContent, overlay.StatusCode);
-            Assert.True(overlay.Headers.CacheControl?.NoStore);
             using var missing = await client.GetAsync("screenshot");
             Assert.Equal(HttpStatusCode.ServiceUnavailable, missing.StatusCode);
             Assert.True(missing.Headers.CacheControl?.NoStore);

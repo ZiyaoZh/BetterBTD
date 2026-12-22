@@ -162,30 +162,6 @@ internal sealed class DeploymentOverlayElement(Guid id, DeploymentMarker[] marke
         }
     }
 
-    // Render only the guide. Never include the game frame, desktop or other mask elements.
-    internal Task<byte[]> RenderPngAsync()
-    {
-        var visual = new DrawingVisual();
-        using (var dc = visual.RenderOpen())
-        {
-            dc.PushTransform(new ScaleTransform(1920d / width, 1080d / height));
-            Draw(dc, new DpiScale(1, 1));
-            dc.Pop();
-        }
-
-        var bitmap = new RenderTargetBitmap(1920, 1080, 96, 96, PixelFormats.Pbgra32);
-        bitmap.Render(visual);
-        bitmap.Freeze();
-        return Task.Run(() =>
-        {
-            using var stream = new MemoryStream();
-            var encoder = new PngBitmapEncoder();
-            encoder.Frames.Add(BitmapFrame.Create(bitmap));
-            encoder.Save(stream);
-            return stream.ToArray();
-        });
-    }
-
     public override void Draw(DrawingContext dc, DpiScale dpi)
     {
         dc.PushTransform(new ScaleTransform(width / 1920d, height / 1080d));

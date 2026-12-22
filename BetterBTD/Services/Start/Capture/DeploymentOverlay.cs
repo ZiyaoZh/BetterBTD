@@ -17,29 +17,6 @@ internal sealed class DeploymentOverlay : IDisposable
     private readonly DeploymentRun? _run;
     private readonly ScriptExecutionSession? _execution;
     private DeploymentOverlayElement? _element;
-    private DateTimeOffset? _visibleUntil;
-    private Task<byte[]>? _png;
-
-    internal static async Task<byte[]?> CaptureAsync(CancellationToken token)
-    {
-        var overlay = Volatile.Read(ref _current);
-        if (overlay == null) return null;
-        return await overlay._timer.Dispatcher.InvokeAsync(overlay.ReadPngAsync,
-            DispatcherPriority.Background, token).Task.Unwrap().WaitAsync(token).ConfigureAwait(false);
-    }
-
-    private bool CanExport => _current == this && _visibleUntil > DateTimeOffset.UtcNow &&
-        (_execution == null || _execution.RunState == ScriptExecutionRunState.Running) &&
-        GameCaptureService.Instance.IsRunning;
-
-    private async Task<byte[]?> ReadPngAsync()
-    {
-        if (!CanExport || _element == null) return null;
-        var element = _element;
-        var bytes = await (_png ??= element.RenderPngAsync());
-        return CanExport && element == _element ? bytes : null;
-    }
-
     private bool _reading;
     private bool _entered;
     private long? _session;
@@ -99,18 +76,13 @@ internal sealed class DeploymentOverlay : IDisposable
                 info.ValidUntil <= DateTimeOffset.UtcNow || !mask.TryShowTargetOverlay(out Models.GameWindowInfo window) ||
                 !GameCaptureService.Instance.TryGetCurrentWindowInfo(out var captured) || captured.Handle != window.Handle)
             {
-                _visibleUntil = null;
                 mask.RemoveElement(_id);
                 return;
             }
             _entered = true;
             var markers = DeploymentMarker.Build(_plan, _run?.Snapshot()).ToArray();
             if (_element == null || !_element.Matches(markers, window.ClientWidth, window.ClientHeight))
-            {
                 _element = new DeploymentOverlayElement(_id, markers, window.ClientWidth, window.ClientHeight);
-                _png = null;
-            }
-            _visibleUntil = markers.Length == 0 ? null : info.ValidUntil;
             mask.ShowElement(_element);
         }
         finally
