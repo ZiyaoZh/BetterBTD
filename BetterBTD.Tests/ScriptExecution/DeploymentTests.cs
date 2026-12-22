@@ -498,7 +498,7 @@ public sealed class DeploymentTests
     }
 
     [Fact]
-    public void Contract_RequiresMatchingRevision_RejectsUnsafeCommands()
+    public void Contract_RequiresMatchingRevisionAndSupportedParameters()
     {
         var flow = Flow();
         var plan = DeploymentPlan.Build(flow);
@@ -517,10 +517,78 @@ public sealed class DeploymentTests
         args.Remove("minimumGold");
         flow.Document.Instructions[0].PositionX++;
         Assert.Null(RobotScriptAction.Prepare(DeploymentPlan.Build(flow), request));
-        flow.Document.Instructions.Add(new() { CommandType = "MouseClick" });
-        var unsafePlan = DeploymentPlan.Build(ScriptTaskFlowService.Instance.Build(flow.Document));
-        Assert.False(unsafePlan.CooperativeCompatible);
         Assert.Contains(new RobotScriptAction().Metadata.Parameters,
             p => p.Key == "executionMode" && p.AllowedValues.Contains("cooperative"));
+    }
+
+    [Theory]
+    [InlineData("MouseClick")]
+    [InlineData("RemoveObstacle")]
+    [InlineData("PlaceHeroInventory")]
+    public void CooperativePlanChecksOnlyUsedCoordinates(string command)
+    {
+        var instruction = new ScriptInstructionDocument
+        {
+            CommandType = command, PositionX = 1920, RequiresAbilityCoordinate = true, SelectedInventoryItem = "Inventory1"
+        };
+        var flow = ScriptTaskFlowService.Instance.Build(new ScriptDocument { Instructions = [instruction] });
+        var plan = DeploymentPlan.Build(flow);
+        Assert.False(plan.CooperativeCompatible);
+        Assert.Equal("OutsideCanvas", Assert.Single(plan.Warnings).Code);
+        if (command == "PlaceHeroInventory")
+        {
+            instruction.RequiresAbilityCoordinate = false;
+            plan = DeploymentPlan.Build(flow);
+            Assert.True(plan.CooperativeCompatible);
+            Assert.Null(plan.Steps[0].X);
+        }
+    }
+
+    [Fact]
+    public async Task CooperativeScriptRunsIndependentCommandsThroughStandardHandlers()
+    {
+        var flow = ScriptTaskFlowService.Instance.Build(new ScriptDocument
+        {
+            Instructions =
+            [
+                new() { CommandType = "MouseClick", PositionX = 427, PositionY = 1021, ClickCount = 2 },
+                new() { CommandType = "RemoveObstacle", PositionX = 321, PositionY = 654, ObstaclePrice = 450 },
+                new() { CommandType = "PlaceHeroInventory", SelectedInventoryItem = "Inventory1",
+                    RequiresAbilityCoordinate = true, PositionX = 700, PositionY = 400 },
+                new() { CommandType = "FreeplayBoundary" }
+            ]
+        });
+        var plan = DeploymentPlan.Build(flow);
+        var run = Assert.IsType<DeploymentRun>(RobotScriptAction.Prepare(plan, new RobotActionRequest
+        {
+            Parameters = new Dictionary<string, object?> { ["executionMode"] = "cooperative", ["planRevision"] = plan.PlanRevision }
+        }));
+        Assert.True(run.Cooperative);
+        Assert.Empty(plan.Towers);
+        var stage = new QueueGameStageStateService([Frame(false)],
+            [null, new() { ConfirmCoordinate = new(900, 500), CanClick = true, SourceFrameSequence = 12 }, null],
+            [],
+            [
+                new() { Stage = ScriptFreeplayUiStage.VictoryStats, ActionCoordinate = new(960, 910) },
+                new() { Stage = ScriptFreeplayUiStage.VictoryRewards, ActionCoordinate = new(1220, 845) },
+                new() { Stage = ScriptFreeplayUiStage.FreeplayIntro, ActionCoordinate = new(960, 760) },
+                new() { Stage = ScriptFreeplayUiStage.InLevel }
+            ]);
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var result = await _executor.ExecuteAsync(flow, new ScriptExecutionOptions
+        {
+            Deployment = run, RequireCaptureService = false, RequireTargetWindow = false,
+            OverrideInstructionIntervalMs = 0, HumanizationPolicy = ScriptHumanizationPolicy.Off,
+            RuntimeServices = new() { Capture = new NullScriptCaptureService(), Input = _input, GameStageState = stage }
+        }, stop.Token);
+        Assert.Equal(ScriptExecutionStatus.Completed, result.Status);
+        Assert.Equal(4, run.Snapshot().SuccessfulCount);
+        Assert.Empty(run.Snapshot().SkippedIndices);
+        Assert.Equal(2, _input.PressedHotkeys.Count);
+        Assert.Equal(new System.Windows.Point[]
+        {
+            new(427, 1021), new(427, 1021), new(321, 654), new(900, 500),
+            new(700, 400), new(960, 910), new(1220, 845), new(960, 760)
+        }, _input.Clicks.Select(click => click.Coordinate));
     }
 }

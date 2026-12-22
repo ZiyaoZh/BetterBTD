@@ -105,6 +105,8 @@ GET /api/robot-task/scripts?taskKey=loopstage&map=MonkeyMeadow&difficulty=Easy&m
 
 计划的 `scriptId`、`planRevision`（规范化文档摘要）和运行响应外层的 `operationId` 分别标识脚本、内容和本次运行。普通模式也可提供版本锁。预检和执行前都会拒绝不匹配的版本。协作模式必须提供计划版本。客户端不计算或传入塔价。此前的 `minimumGold` 参数已移除，旧客户端仍发送该参数时请求会被拒绝，请同步更新客户端和服务端。放置检测和微调遵循脚本设置，详见[脚本引擎](reference/script-engine.md)。
 
+协作部署计划支持 `MouseClick`、`RemoveObstacle`、`PlaceHeroInventory` 和 `FreeplayBoundary`。这些步骤不绑定猴塔。前两种指令以及需要指定目标的英雄道具在步骤中提供 `x`、`y`，越出 1920 × 1080 画布时仍会产生阻断警告 `OutsideCanvas`。旧版服务端可能返回 `UnsafeCommand`，请以当前服务端生成的计划为准。
+
 以下 PowerShell 示例沿用本页的 `$base` 和 `$headers`，仅用于已确认每只普通飞镖猴 170 金币足够的脚本。根据实际战场调整价格。单独预览可只执行前两次脚本请求和 DELETE。
 
 ```powershell

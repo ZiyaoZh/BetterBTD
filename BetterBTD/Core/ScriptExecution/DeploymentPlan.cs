@@ -38,7 +38,8 @@ internal sealed record DeploymentPlan(string ScriptId, string PlanRevision, Depl
             var i = step.Instruction;
             var command = step.CommandType;
             void Warn(string code, bool blocking = true) => warnings.Add(new(step.Index, code, blocking));
-            var coordinate = command is PlaceMonkey or ModifyMonkeyCoordinate;
+            var coordinate = command is PlaceMonkey or ModifyMonkeyCoordinate or MouseClick or RemoveObstacle ||
+                command == PlaceHeroInventory && i.RequiresAbilityCoordinate;
             if (coordinate && (i.PositionX is < 0 or >= 1920 || i.PositionY is < 0 or >= 1080))
                 Warn("OutsideCanvas");
 
@@ -103,6 +104,8 @@ internal sealed record DeploymentPlan(string ScriptId, string PlanRevision, Depl
                     ability = i.SelectedActivatedAbility;
                     Warn("GlobalAbility", !Enum.TryParse<ActivatedAbilityType>(ability, true, out var skill) || !Enum.IsDefined(skill));
                     break;
+                // Independent steps use the regular handlers even after a tower binding was yielded.
+                case MouseClick or RemoveObstacle or PlaceHeroInventory or FreeplayBoundary:
                 case Comment or NextRound or ToggleAutoStart: break;
                 default: Warn(Enum.IsDefined(command) ? "UnsafeCommand" : "UnknownCommand"); break;
             }
