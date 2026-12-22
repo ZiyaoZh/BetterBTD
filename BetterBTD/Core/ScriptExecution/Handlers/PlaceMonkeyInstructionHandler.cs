@@ -561,8 +561,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
             monkeyDocument?.PlacementOrder ?? 0);
         runtimeState.ResetExpectedUpgradeLevels();
         runtimeState.SetPlacement(instruction, requestedCoordinate, placementCoordinate);
-        runtimeState.ProvisionalPlacement = context.Options.Deployment?.Cooperative == true &&
-            instruction.PlacementDetectionEnabled != false && !ScriptEditorInstructionService.IsHeroSelectionCode(selectionCode)
-            ? placementCoordinate : null;
+        runtimeState.HasVerifiedPlacement = context.Options.Deployment?.Cooperative == true &&
+            instruction.PlacementDetectionEnabled != false && !ScriptEditorInstructionService.IsHeroSelectionCode(selectionCode);
     }
 }

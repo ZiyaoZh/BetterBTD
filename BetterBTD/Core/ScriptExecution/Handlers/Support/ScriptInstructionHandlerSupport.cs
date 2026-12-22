@@ -512,12 +512,13 @@ internal static class ScriptInstructionHandlerSupport
             : null;
     }
 
-    public static async Task<GameStageStateSnapshot> WaitForUpgradePanelVisibleAsync(
+    public static async Task<GameStageStateSnapshot?> WaitForUpgradePanelVisibleAsync(
         ScriptInstructionExecutionContext context,
         WpfPoint targetCoordinate,
         int timeoutMilliseconds,
         int panelPollIntervalMilliseconds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? observedLevel = null)
     {
         return await WaitForUpgradePanelVisibleAsync(
             context,
@@ -525,16 +526,17 @@ internal static class ScriptInstructionHandlerSupport
             timeoutMilliseconds,
             panelPollIntervalMilliseconds,
             MonkeyPanelSelectionAttemptTimeoutMilliseconds,
-            cancellationToken).ConfigureAwait(false);
+            cancellationToken, observedLevel).ConfigureAwait(false);
     }
 
-    public static async Task<GameStageStateSnapshot> WaitForUpgradePanelVisibleAsync(
+    public static async Task<GameStageStateSnapshot?> WaitForUpgradePanelVisibleAsync(
         ScriptInstructionExecutionContext context,
         WpfPoint targetCoordinate,
         int timeoutMilliseconds,
         int panelPollIntervalMilliseconds,
         int selectionAttemptTimeoutMilliseconds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        int? observedLevel = null)
     {
         ArgumentNullException.ThrowIfNull(context);
 
@@ -544,7 +546,7 @@ internal static class ScriptInstructionHandlerSupport
         var effectiveSelectionAttemptTimeoutMilliseconds = Math.Max(0, selectionAttemptTimeoutMilliseconds);
         var startedAt = DateTimeOffset.UtcNow;
         var selectionAttempt = 0;
-        var recovery = CooperativePlacementRecovery.ForUpgrade(context, targetCoordinate);
+        var evidence = CooperativeUpgradeEvidence.ForUpgrade(context, observedLevel);
         var closedAttempts = 0;
 
         while (true)
@@ -622,22 +624,23 @@ internal static class ScriptInstructionHandlerSupport
                     return visibleSnapshot!;
                 }
 
-                if (recovery is not null)
+                if (evidence is not null)
                 {
                     // The final shortened poll often returns exactly the preceding capture.
                     if (visibleSnapshot is not null && visibleSnapshot.CapturedAt == lastClosedFrame &&
                         !(visibleSnapshot.ValidUntil <= DateTimeOffset.UtcNow)) continue;
-                    closedFrames = recovery.HasEvidence(visibleSnapshot, selectionAttemptStartedAt, closed: true)
+                    closedFrames = evidence.HasEvidence(visibleSnapshot, selectionAttemptStartedAt, closed: true)
                         ? closedFrames + 1 : 0;
                     lastClosedFrame = closedFrames > 0 ? visibleSnapshot?.CapturedAt : null;
                 }
             }
 
             closedAttempts = closedFrames >= 2 ? closedAttempts + 1 : 0;
-            if (recovery is not null && closedAttempts >= 3)
+            if (evidence is not null && closedAttempts >= 3)
             {
-                await recovery.TryOnceAsync(cancellationToken).ConfigureAwait(false);
-                recovery = null;
+                cancellationToken.ThrowIfCancellationRequested();
+                context.Options.Deployment?.Yield(context.Step.Instruction.TargetMonkeyBindingId, "UpgradePanelUnavailable");
+                return null;
             }
 
             await ScriptExecutionOperations.CheckpointAsync(

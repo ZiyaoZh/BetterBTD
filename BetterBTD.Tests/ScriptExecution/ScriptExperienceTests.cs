@@ -281,56 +281,65 @@ public sealed class ScriptExperienceTests
     [InlineData(3000, false, true)]
     [InlineData(2265, false, false)]
     [InlineData(3000, true, false)]
-    public async Task CooperativeStallRequiresTwoRichBatchesAndFreshFrames(int gold, bool stale, bool replace)
+    public async Task CooperativeStallRequiresTwoRichBatchesAndFreshFrames(int gold, bool stale, bool shouldYield)
     {
         var input = new RecordingScriptInputService();
         var sequence = 0;
         var context = CooperativeUpgrade(input, () =>
         {
-            var placement = input.PressedHotkeys.Count == 11 && input.Clicks.Count == 2;
-            var visible = input.Clicks.Count > input.PressedKeys.Count + (replace && input.Clicks.Count >= 3 ? 1 : 0);
+            var visible = input.Clicks.Count > input.PressedKeys.Count;
             return new()
             {
-                IsInLevel = true, IsPlacingMonkey = placement, Gold = gold,
+                IsInLevel = true, IsPlacingMonkey = false, Gold = gold,
                 SourceFrameSequence = stale ? 1 : ++sequence,
                 LeftUpgradePanel = new() { IsVisible = false },
                 RightUpgradePanel = new()
                 {
                     IsVisible = visible, MiddlePathLevel = 0, BottomPathLevel = 0,
-                    TopPathLevel = input.PressedHotkeys.Count >= (replace ? 12 : 11) ? 1 : 0
+                    TopPathLevel = input.PressedHotkeys.Count >= 11 ? 1 : 0
                 }
             };
         });
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(6));
         await new UpgradeMonkeyInstructionHandler().HandleAsync(context, stop.Token);
-        Assert.Equal(replace ? 4 : 3, input.Clicks.Count);
-        Assert.Equal(replace ? 12 : 11, input.PressedHotkeys.Count);
+        Assert.Equal(shouldYield ? 2 : 3, input.Clicks.Count);
+        Assert.Equal(shouldYield ? 10 : 11, input.PressedHotkeys.Count);
         Assert.All(input.Clicks, click => Assert.Equal(new Point(120, 240), click.Coordinate));
-        Assert.Null(context.State.MonkeyStates["dart"].ProvisionalPlacement);
-        Assert.Equal(1, context.State.MonkeyStates["dart"].ExpectedUpgradeLevels.Top);
+        if (shouldYield) AssertYielded(context, "UpgradeStalled");
+        else Assert.Equal(1, context.State.MonkeyStates["dart"].ExpectedUpgradeLevels.Top);
+    }
+
+    private static void AssertYielded(ScriptInstructionExecutionContext context, string reason)
+    {
+        var run = Assert.IsType<DeploymentRun>(context.Options.Deployment);
+        run.Complete(context.Step, false);
+        var snapshot = run.Snapshot();
+        var tower = Assert.Single(snapshot.Objects);
+        Assert.Equal("Yielded", tower.Status);
+        Assert.Equal(reason, tower.Reason);
+        Assert.Equal(0, snapshot.SuccessfulCount);
+        Assert.True(run.Begin());
     }
 
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, false)]
     [InlineData(true, true)]
-    public async Task RepeatedHeroAfterReselectionsChecksOriginalPointOnce(bool hero, bool expired)
+    public async Task RepeatedHeroYieldsOnlyAfterConfirmedReselections(bool hero, bool expired)
     {
         var input = new RecordingScriptInputService();
         var sequence = 0;
         var context = CooperativeUpgrade(input, () =>
         {
             var selected = input.PressedKeys.Count == 0 && input.Clicks.Count is 1 or 3;
-            var tower = input.Clicks.Count >= 5;
             return new()
             {
                 SourceFrameSequence = ++sequence, IsInLevel = true, Gold = 304,
                 ValidUntil = expired && selected ? DateTimeOffset.UtcNow.AddSeconds(-1) : null,
-                IsPlacingMonkey = input.PressedHotkeys.Count == 1 && input.Clicks.Count == 3,
+                IsPlacingMonkey = false,
                 LeftUpgradePanel = new()
                 {
-                    IsVisible = selected || tower, IsHeroPanel = selected && hero,
-                    TopPathLevel = tower ? (input.PressedHotkeys.Count == 2 ? 1 : 0) : null
+                    IsVisible = selected, IsHeroPanel = selected && hero
                 },
                 RightUpgradePanel = new() { IsVisible = false }
             };
@@ -340,10 +349,10 @@ public sealed class ScriptExperienceTests
         if (hero && !expired)
         {
             await handler.HandleAsync(context, stop.Token);
-            Assert.Equal(5, input.Clicks.Count);
-            Assert.Equal(2, input.PressedHotkeys.Count);
-            Assert.Equal(1, context.State.MonkeyStates["dart"].ExpectedUpgradeLevels.Top);
-            Assert.Null(context.State.MonkeyStates["dart"].ProvisionalPlacement);
+            Assert.Equal(3, input.Clicks.Count);
+            Assert.Empty(input.PressedHotkeys);
+            Assert.Single(input.PressedKeys);
+            AssertYielded(context, "RepeatedHeroSelection");
         }
         else
         {
@@ -355,59 +364,58 @@ public sealed class ScriptExperienceTests
     }
 
     [Fact]
-    public async Task MissingPanelRecoversAtActualPointBeforeFirstUpgradePress()
+    public async Task MissingPanelYieldsWithoutPurchasingAfterThreeFailedSelections()
     {
         var input = new RecordingScriptInputService();
         var context = CooperativeUpgrade(input, () => new()
         {
-            IsInLevel = true, IsPlacingMonkey = input.PressedHotkeys.Count == 1 && input.Clicks.Count == 3,
-            Gold = 3000, LeftUpgradePanel = new() { IsVisible = false },
-            RightUpgradePanel = new() { IsVisible = input.Clicks.Count >= 5, TopPathLevel = 0 }
-        });
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        await ScriptInstructionHandlerSupport.WaitForUpgradePanelVisibleAsync(
-            context, new Point(120, 240), 4000, 15, 150, stop.Token);
-        Assert.Single(input.PressedHotkeys);
-        Assert.Equal(5, input.Clicks.Count);
-        Assert.Null(context.State.MonkeyStates["dart"].ProvisionalPlacement);
-    }
-
-    [Fact]
-    public async Task OccupiedPointCancelsWithoutOffsetOrSecondPurchase()
-    {
-        var input = new RecordingScriptInputService();
-        var context = CooperativeUpgrade(input, () => new()
-        {
-            IsInLevel = true, Gold = 3000,
-            IsPlacingMonkey = input.PressedHotkeys.Count > 0 && input.PressedKeys.Count == 0,
+            IsInLevel = true, IsPlacingMonkey = false, Gold = 3000,
             LeftUpgradePanel = new() { IsVisible = false }, RightUpgradePanel = new() { IsVisible = false }
         });
-        var point = new Point(120, 240);
-        var recovery = CooperativePlacementRecovery.ForUpgrade(context, point);
-        Assert.NotNull(recovery);
         using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        await recovery.TryOnceAsync(stop.Token);
-        await recovery.TryOnceAsync(stop.Token);
-        Assert.Single(input.PressedHotkeys);
-        Assert.Single(input.PressedKeys);
-        Assert.Equal(point, Assert.Single(input.Clicks).Coordinate);
-        Assert.Null(CooperativePlacementRecovery.ForUpgrade(context, point));
+        var result = await ScriptInstructionHandlerSupport.WaitForUpgradePanelVisibleAsync(
+            context, new Point(120, 240), 4000, 15, 150, stop.Token);
+        Assert.Null(result);
+        Assert.Empty(input.PressedHotkeys);
+        Assert.Equal(3, input.Clicks.Count);
+        AssertYielded(context, "UpgradePanelUnavailable");
+    }
+
+    [Theory]
+    [InlineData(200, 301, false)]
+    [InlineData(200, 700, false)]
+    [InlineData(200, 701, true)]
+    [InlineData(999, 1499, false)]
+    [InlineData(999, 1500, true)]
+    [InlineData(1000, 1500, false)]
+    [InlineData(1000, 1501, true)]
+    [InlineData(1510, 2265, false)]
+    [InlineData(1510, 2266, true)]
+    public void UpgradeEvidenceRequiresStrictSurplus(int upper, int gold, bool expected)
+    {
+        var evidence = new CooperativeUpgradeEvidence(UpgradePathType.Top, 1, upper);
+        var frame = new GameStageStateSnapshot
+        {
+            IsInLevel = true, IsPlacingMonkey = false, Gold = gold,
+            LeftUpgradePanel = new() { IsVisible = true, TopPathLevel = 1, MiddlePathLevel = 3, BottomPathLevel = 0 }
+        };
+        Assert.Equal(expected, evidence.HasEvidence(frame, DateTimeOffset.MinValue, closed: false));
+        Assert.False(evidence.HasEvidence(frame, DateTimeOffset.MinValue, closed: false));
     }
 
     [Fact]
-    public async Task PopupDuringFinalCheckDoesNotAuthorizePlacement()
+    public void UpgradeEvidenceMatchesRouteAndLevelAcrossPlatformMoves()
     {
-        var input = new RecordingScriptInputService();
-        var context = CooperativeUpgrade(input, () => new() { IsInLevel = false, Gold = 3000 });
-        var point = new Point(120, 240);
-        var recovery = CooperativePlacementRecovery.ForUpgrade(context, point);
-        Assert.NotNull(recovery);
-        await recovery.TryOnceAsync(CancellationToken.None);
-        Assert.Empty(input.Clicks);
-        Assert.Empty(input.PressedHotkeys);
-        Assert.Null(CooperativePlacementRecovery.ForUpgrade(context, new Point(121, 240)));
+        var context = CooperativeUpgrade(new(), () => new());
+        var tower = context.State.MonkeyStates["dart"];
+        tower.LastKnownCoordinate = new Point(240, 120);
+        tower.SetExpectedUpgradeLevel(UpgradePathType.Middle, 3);
+        var evidence = CooperativeUpgradeEvidence.ForUpgrade(context);
+        Assert.NotNull(evidence);
+        Assert.False(evidence.HasEvidence(new() { IsInLevel = false, Gold = 3000 }, DateTimeOffset.MinValue, true));
+        Assert.Null(CooperativeUpgradeEvidence.ForUpgrade(context, 1));
         context.Step.Instruction.UpgradeDetectionEnabled = false;
-        Assert.Null(CooperativePlacementRecovery.ForUpgrade(context, point));
+        Assert.Null(CooperativeUpgradeEvidence.ForUpgrade(context));
     }
 
     private static ScriptInstructionExecutionContext CooperativeUpgrade(
@@ -418,15 +426,17 @@ public sealed class ScriptExperienceTests
             Capture = new NullScriptCaptureService(), Input = input,
             GameStageState = new QueueGameStageStateService([]) { SnapshotFactory = snapshot }
         };
+        var step = new DeploymentStep(0, "UpgradeMonkey", "dart", null, null, "Top", null, null, null, null, null);
         var context = TestScriptExecutionContextFactory.Create(
             [new ScriptInstructionDocument
             {
                 CommandType = "UpgradeMonkey", TargetMonkeyBindingId = "dart",
                 UpgradePath = "Top", UpgradeCount = 1, UpgradeOperationIntervalMilliseconds = 50
-            }], 0, runtime, deployment: new DeploymentRun(new("test", "v1", [], [], []), cooperative: true),
+            }], 0, runtime, deployment: new DeploymentRun(new("test", "v1", [], [step, step with { Index = 1 }], []), cooperative: true),
             bounds: withBounds ? new Dictionary<string, int> { ["0:Top:0"] = 1510 } : null);
         var tower = context.State.UpsertMonkeyState("dart", "Tower:DartMonkey", "DartMonkey", 1);
-        tower.ProvisionalPlacement = tower.LastKnownCoordinate = new Point(120, 240);
+        tower.HasVerifiedPlacement = true;
+        tower.LastKnownCoordinate = new Point(120, 240);
         return context;
     }
 

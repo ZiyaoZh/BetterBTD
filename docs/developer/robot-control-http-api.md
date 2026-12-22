@@ -144,6 +144,8 @@ $state.data.deployment
 }
 ```
 
+协作模式下，`Yielded` 的 `reason` 包括放置位置不可用 `PositionUnavailable`、连续选塔未打开面板 `UpgradePanelUnavailable`、升级按键连续无效 `UpgradeStalled` 和反复误选英雄 `RepeatedHeroSelection`。升级阶段让出会终止当前升级，后续关联指令计入 `skippedIndices`，不会补放。详见[协作升级停滞与让出](reference/script-engine.md#协作升级停滞与让出)。
+
 `completedStepCount` 和终态 `executedStepCount` 沿用流程计数，包含让出和跳过。实测值是最近一次完整读取的面板等级，空值表示未知。让出只代表机器人放弃该绑定，保留原计划建议，不能推断队友已建塔。已出售显示为 `Sold`。只在局次和版本一致时消费快照，终态、停止、切图或失联应撤下标记。参见[执行与实测说明](reference/script-engine.md#多人协作与教程遮罩)。
 
 ### 同局协作故障续跑

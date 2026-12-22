@@ -112,7 +112,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                 cancellationToken).ConfigureAwait(false);
         }
 
-        monkeyState.ProvisionalPlacement = null;
+        if (context.Options.Deployment?.IsYielded(instruction.TargetMonkeyBindingId) == true) return;
         if (shouldCloseMonkeyPanel)
         {
             await ScriptInstructionHandlerSupport
@@ -196,16 +196,20 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
             shouldSelectMonkey,
             true,
             upgradeOperationIntervalMilliseconds,
-            cancellationToken).ConfigureAwait(false)
-            ?? throw ScriptInstructionHandlerSupport.CreateExecutionException(
+            cancellationToken).ConfigureAwait(false);
+        if (context.Options.Deployment?.IsYielded(instruction.TargetMonkeyBindingId) == true) return;
+        if (panelSnapshot is null)
+            throw ScriptInstructionHandlerSupport.CreateExecutionException(
                 context,
                 "UpgradeMonkeyPanel",
                 "Failed to detect the upgrade panel for the selected monkey.",
                 messageKey: "Editor.Runtime.Error.UpgradePanelNotDetected");
 
-        var (currentLevel, gold, _) = await ReadUpgradeLevelAsync(
+        var initial = await ReadUpgradeLevelAsync(
             context, instruction, panelSnapshot, targetCoordinate, upgradePath, cancellationToken,
-            allowHeroRecovery: true).ConfigureAwait(false);
+            allowHeroYield: monkeyState.HasVerifiedPlacement).ConfigureAwait(false);
+        if (initial is null) return;
+        var (currentLevel, gold, _) = initial.Value;
         if (currentLevel >= targetLevel)
         {
             await ScriptExecutionOperations.CheckpointAsync(
@@ -228,8 +232,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
         var policy = CreatePolicy(currentLevel);
         int? lastMiss = null;
         const int pressesBeforeReselect = 5;
-        if (currentLevel > 0) monkeyState.ProvisionalPlacement = null;
-        var recovery = CooperativePlacementRecovery.ForUpgrade(context, targetCoordinate);
+        var evidence = CooperativeUpgradeEvidence.ForUpgrade(context, currentLevel);
         var richMisses = 0;
         var unchangedPresses = 0;
         var deployment = context.Options.Deployment;
@@ -285,11 +288,15 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                         targetCoordinate,
                         UpgradePanelDetectionTimeoutMilliseconds,
                         upgradeOperationIntervalMilliseconds,
-                        cancellationToken).ConfigureAwait(false);
+                        cancellationToken, currentLevel).ConfigureAwait(false);
             }
 
-            var (nextLevel, nextGold, reselected) = await ReadUpgradeLevelAsync(
-                context, instruction, panelSnapshot, targetCoordinate, upgradePath, cancellationToken).ConfigureAwait(false);
+            if (panelSnapshot is null) return;
+            var result = await ReadUpgradeLevelAsync(
+                context, instruction, panelSnapshot, targetCoordinate, upgradePath, cancellationToken,
+                allowHeroYield: monkeyState.HasVerifiedPlacement).ConfigureAwait(false);
+            if (result is null) return;
+            var (nextLevel, nextGold, reselected) = result.Value;
             if (deployment is { Cooperative: true })
             {
                 // A successful hotkey verifies this selection. Later presses may simply
@@ -303,10 +310,9 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                     unchangedPresses++;
             }
 
-            if (recovery is not null)
+            if (evidence is not null)
             {
-                if (nextLevel > 0) monkeyState.ProvisionalPlacement = null;
-                richMisses = unchangedPresses > 0 && recovery.HasEvidence(panelSnapshot, pressedAt, closed: false)
+                richMisses = unchangedPresses > 0 && evidence.HasEvidence(panelSnapshot, pressedAt, closed: false)
                     ? richMisses + 1 : 0;
             }
 
@@ -318,21 +324,23 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                 // selection and confirm closure before targeting the runtime point again.
                 var closedAfter = await CloseAndVerifyPanelAsync(context, cancellationToken).ConfigureAwait(false);
                 // Two full unsuccessful batches, separated by the normal verified reselection.
-                if (recovery is not null && richMisses >= 2 * pressesBeforeReselect)
+                if (evidence is not null && richMisses >= 2 * pressesBeforeReselect)
                 {
-                    await recovery.TryOnceAsync(cancellationToken).ConfigureAwait(false);
-                    recovery = null;
+                    cancellationToken.ThrowIfCancellationRequested();
+                    deployment?.Yield(instruction.TargetMonkeyBindingId, "UpgradeStalled");
+                    return;
                 }
                 panelSnapshot = await ScriptInstructionHandlerSupport.WaitForUpgradePanelVisibleAsync(
                     context, targetCoordinate, UpgradePanelDetectionTimeoutMilliseconds,
-                    upgradeOperationIntervalMilliseconds, cancellationToken).ConfigureAwait(false);
-                (nextLevel, nextGold, _) = await ReadUpgradeLevelAsync(
-                    context, instruction, panelSnapshot, targetCoordinate, upgradePath, cancellationToken).ConfigureAwait(false);
-                if (recovery is not null)
-                {
-                    if (nextLevel > 0) monkeyState.ProvisionalPlacement = null;
-                    if (!recovery.HasEvidence(panelSnapshot, closedAfter, closed: false)) richMisses = 0;
-                }
+                    upgradeOperationIntervalMilliseconds, cancellationToken, currentLevel).ConfigureAwait(false);
+                if (panelSnapshot is null) return;
+                result = await ReadUpgradeLevelAsync(
+                    context, instruction, panelSnapshot, targetCoordinate, upgradePath, cancellationToken,
+                    allowHeroYield: monkeyState.HasVerifiedPlacement).ConfigureAwait(false);
+                if (result is null) return;
+                (nextLevel, nextGold, _) = result.Value;
+                if (evidence is not null && !evidence.HasEvidence(panelSnapshot, closedAfter, closed: false))
+                    richMisses = 0;
                 unchangedPresses = 0;
                 reselected = true;
             }
@@ -362,6 +370,8 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
             if (nextLevel != currentLevel)
             {
                 lastMiss = null;
+                evidence = CooperativeUpgradeEvidence.ForUpgrade(context, nextLevel);
+                richMisses = 0;
                 policy = nextLevel < targetLevel ? CreatePolicy(nextLevel) : null;
             }
 
@@ -395,14 +405,14 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
         return closedAfter;
     }
 
-    private static async Task<(int Level, int? Gold, bool Reselected)> ReadUpgradeLevelAsync(
+    private static async Task<(int Level, int? Gold, bool Reselected)?> ReadUpgradeLevelAsync(
         ScriptInstructionExecutionContext context,
         ScriptInstructionDocument instruction,
         GameStageStateSnapshot? panelSnapshot,
         WpfPoint targetCoordinate,
         UpgradePathType upgradePath,
         CancellationToken cancellationToken,
-        bool allowHeroRecovery = false)
+        bool allowHeroYield)
     {
         const int maxRetries = 10;
         const int retryIntervalMilliseconds = 100;
@@ -439,7 +449,7 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                 // The first reselect may only dismiss the hero panel. A missing observation is not a closed panel.
                 var closedAfterReselect = reselections > 0 &&
                     panelSnapshot is { LeftUpgradePanel.IsVisible: false, RightUpgradePanel.IsVisible: false };
-                var heroVisible = cooperative && allowHeroRecovery && ready && panelSnapshot is { IsInLevel: true, IsPlacingMonkey: false } &&
+                var heroVisible = cooperative && allowHeroYield && ready && panelSnapshot is { IsInLevel: true, IsPlacingMonkey: false } &&
                     !(panelSnapshot.ValidUntil <= DateTimeOffset.UtcNow) && panel is { IsVisible: true, IsHeroPanel: true };
                 if (cooperative && ready && panelSnapshot is { IsInLevel: true, IsPlacingMonkey: false } &&
                     reselections < maxReselections && (wrongPanel || closedAfterReselect))
@@ -455,23 +465,12 @@ public sealed class UpgradeMonkeyInstructionHandler : ScriptInstructionHandlerBa
                     reselections++;
                     attempt = 0;
                 }
-                else if (reselections == maxReselections && sawHero && heroVisible &&
-                         CooperativePlacementRecovery.ForRepeatedHero(context, targetCoordinate) is { } recovery)
+                else if (reselections == maxReselections && sawHero && heroVisible)
                 {
-                    // A reselect may have merely closed the hero panel. Only a second
-                    // positive hero observation after exhausting both clicks permits a preview.
                     await CloseAndVerifyPanelAsync(context, cancellationToken).ConfigureAwait(false);
-                    if (!await recovery.TryOnceAsync(cancellationToken).ConfigureAwait(false))
-                        throw ScriptInstructionHandlerSupport.CreateExecutionException(
-                            context, "UpgradeMonkeyPanel", "Failed to detect the upgrade panel for the selected monkey.",
-                            messageKey: "Editor.Runtime.Error.UpgradePanelNotDetected");
-
-                    panelSnapshot = await ScriptInstructionHandlerSupport.WaitForUpgradePanelVisibleAsync(
-                        context, targetCoordinate, 5000, DefaultUpgradeOperationIntervalMilliseconds,
-                        cancellationToken).ConfigureAwait(false);
-                    allowHeroRecovery = false;
-                    attempt = -1;
-                    continue;
+                    cancellationToken.ThrowIfCancellationRequested();
+                    context.Options.Deployment?.Yield(instruction.TargetMonkeyBindingId, "RepeatedHeroSelection");
+                    return null;
                 }
                 else
                 {

@@ -119,7 +119,7 @@ public sealed class ScriptMonkeyRuntimeState
 
     public int PlacementOrder { get; set; }
 
-    internal Point? ProvisionalPlacement { get; set; }
+    internal bool HasVerifiedPlacement { get; set; }
 
     public Point? LastKnownCoordinate { get; set; }
     internal ScriptInstructionDocument? CyclicPlacement { get; private set; }

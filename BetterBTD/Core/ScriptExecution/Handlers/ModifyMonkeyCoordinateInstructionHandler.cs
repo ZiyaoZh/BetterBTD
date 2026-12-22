@@ -32,7 +32,7 @@ public sealed class ModifyMonkeyCoordinateInstructionHandler : ScriptInstruction
 
         var updatedCoordinate = new WpfPoint(instruction.PositionX, instruction.PositionY);
         monkeyState.OverrideCoordinate(updatedCoordinate);
-        monkeyState.ProvisionalPlacement = null;
+        monkeyState.HasVerifiedPlacement = false;
 
         await ScriptExecutionOperations.CheckpointAsync(
             context,

@@ -208,13 +208,17 @@ internal sealed class DeploymentRun(DeploymentPlan plan, bool cooperative)
     public bool Begin()
     {
         _inFlight = true;
-        return plan.Steps[_cursor].BindingId is { } id && _objects.GetValueOrDefault(id)?.Status == "Yielded";
+        return plan.Steps[_cursor].BindingId is { } id && IsYielded(id);
     }
 
-    public void Yield(string id)
+    internal bool IsYielded(string id) => _objects.GetValueOrDefault(id)?.Status == "Yielded";
+
+    public void Yield(string id, string reason = "PositionUnavailable")
     {
+        ScriptExecutionRuntimeDiagnostics.Info(ScriptExecutionRuntimeLogCategory.Action, $"Yielding binding '{id}': {reason}.");
+        CurrentPanelUpgradeConfirmed = false;
         State.RemoveMonkeyState(id);
-        _objects[id] = new(id, "Yielded", null, null, null, "PositionUnavailable");
+        _objects[id] = new(id, "Yielded", null, null, null, reason);
     }
 
     public void Observe(string id, ScriptUpgradeLevelState levels)

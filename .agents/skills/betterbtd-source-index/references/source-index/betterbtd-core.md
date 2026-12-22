@@ -118,7 +118,7 @@ Paths are relative to the repository root. Open the linked file and verify curre
 | --- | --- |
 | [ActivateAbilityInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/ActivateAbilityInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: ActivateAbilityInstructionHandler |
 | [CommentInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/CommentInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: CommentInstructionHandler |
-| [CooperativePlacementRecovery.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/CooperativePlacementRecovery.cs) | Script instruction handlers and support code; primary symbols: CooperativePlacementRecovery |
+| [CooperativeUpgradeEvidence.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/CooperativeUpgradeEvidence.cs) | Script instruction handlers and support code; primary symbols: CooperativeUpgradeEvidence |
 | [FreeplayBoundaryInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/FreeplayBoundaryInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: FreeplayBoundaryInstructionHandler |
 | [IScriptInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/IScriptInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: IScriptInstructionHandler |
 | [ModifyMonkeyCoordinateInstructionHandler.cs](../../../../../BetterBTD/Core/ScriptExecution/Handlers/ModifyMonkeyCoordinateInstructionHandler.cs) | Script instruction handlers and support code; primary symbols: ModifyMonkeyCoordinateInstructionHandler |
