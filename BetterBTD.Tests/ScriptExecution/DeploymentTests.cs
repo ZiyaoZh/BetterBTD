@@ -255,6 +255,52 @@ public sealed class DeploymentTests
     }
 
     [Fact]
+    public async Task CyclicPlacement_HiddenRoundDuringAdjustment_ExhaustsCandidatesAndYields()
+    {
+        var flow = Flow();
+        flow.Steps[0].Instruction.AdditionalCoordinates = [new(300, 400)];
+        var run = Cooperate(DeploymentPlan.Build(flow));
+        GameStageStateSnapshot Observe() => _input.PressedHotkeys.Count == 0
+            ? new GameStageStateSnapshot
+            {
+                SourceFrameSequence = ++_sequence, IsInLevel = true, IsPlacingMonkey = false,
+                Round = 7, IsWaitingForRoundStart = false
+            }
+            : Frame(_input.PressedKeys.Count == 0);
+
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1), stop.Token);
+
+        Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
+        Assert.Equal([300d, 301d, 301d, 300d, 299d], _input.Clicks.Select(c => c.Coordinate.X));
+        Assert.Single(_input.PressedHotkeys);
+        Assert.Equal(1, run.Snapshot().YieldedCount);
+    }
+
+    [Fact]
+    public async Task CyclicPlacement_AdjustmentUsesNewRoundThenRetainsItWhenHidden()
+    {
+        var flow = Flow();
+        flow.Steps[0].Instruction.AdditionalCoordinates = [new(300, 400)];
+        var run = Cooperate(DeploymentPlan.Build(flow));
+        GameStageStateSnapshot Observe() => new()
+        {
+            SourceFrameSequence = ++_sequence, IsInLevel = true,
+            IsPlacingMonkey = _input.PressedHotkeys.Count > 0 && _input.Clicks.Count < 3,
+            Round = _input.Clicks.Count switch { 0 => 6, 1 => 7, _ => null },
+            IsWaitingForRoundStart = false
+        };
+
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(8));
+        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1), stop.Token);
+
+        Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
+        Assert.Equal([200d, 301d, 301d], _input.Clicks.Select(c => c.Coordinate.X));
+        Assert.Equal(301, Assert.Single(run.Snapshot().Objects).X);
+        Assert.Equal(0, run.Snapshot().YieldedCount);
+    }
+
+    [Fact]
     public async Task DialogDuringAdjustmentMoveRearmsAtSamePointBeforeMouseDown()
     {
         var flow = Flow();

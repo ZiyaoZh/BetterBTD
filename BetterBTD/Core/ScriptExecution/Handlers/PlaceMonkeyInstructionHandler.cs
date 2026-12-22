@@ -259,10 +259,11 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
                 var click = context.RuntimeServices.Input.PreparePlacementClick(placementCoordinate, cancellationToken);
                 await SelectAsync((round, token) =>
                 {
-                    if (instruction.AdditionalCoordinates is { Length: > 0 })
+                    // The preview can hide the round across several attempts. Keep the last
+                    // resolved origin and apply only this candidate's offset until it is visible again.
+                    if (instruction.AdditionalCoordinates is { Length: > 0 } && round is int visibleRound)
                     {
-                        if (round is not >= 0) return false;
-                        var current = ScriptInstructionHandlerSupport.CoordinateForRound(instruction, round.Value);
+                        var current = ScriptInstructionHandlerSupport.CoordinateForRound(instruction, visibleRound);
                         if (current != requestedCoordinate)
                         {
                             requestedCoordinate = current;
