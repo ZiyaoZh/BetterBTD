@@ -184,6 +184,33 @@ public sealed class DeploymentTests
     }
 
     [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task ProbeWithoutAffordablePreviewAcceptsPreviousClickAfterOneSecond(int purchases)
+    {
+        var flow = Flow();
+        var run = Cooperate(DeploymentPlan.Build(flow));
+        DateTimeOffset? beforeRetry = null;
+        GameStageStateSnapshot Observe()
+        {
+            var clicks = _input.Clicks.Count;
+            if (clicks == purchases && _input.PressedHotkeys.Count == purchases)
+                beforeRetry = DateTimeOffset.UtcNow;
+            return Frame(clicks < purchases && _input.PressedHotkeys.Count > clicks,
+                gold: clicks == purchases ? 0 : 500);
+        }
+
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var result = await _executor.ExecuteAsync(flow, Options(run, Observe, end: 1), stop.Token);
+        Assert.True(result.Status == ScriptExecutionStatus.Completed, result.Exception?.ToString());
+        Assert.True(_input.PressedHotkeys.Count > purchases);
+        Assert.True(DateTimeOffset.UtcNow - beforeRetry >= TimeSpan.FromSeconds(1));
+        Assert.Equal(purchases, _input.Clicks.Count);
+        Assert.Empty(_input.PressedKeys);
+        Assert.Equal("Placed", Assert.Single(run.Snapshot().Objects).Status);
+    }
+
+    [Theory]
     [InlineData("noPreview")]
     [InlineData("unknownOutcome")]
     [InlineData("noEscapeExit")]
@@ -205,7 +232,7 @@ public sealed class DeploymentTests
                     1 => new() { IsInLevel = true, IsPlacingMonkey = true, SourceFrameSequence = ++_sequence,
                         CapturedAt = DateTimeOffset.UtcNow.AddSeconds(-1) },
                     2 => Frame(true, battle: false),
-                    _ => Frame(false, 0)
+                    _ => null
                 };
             }
             if (_input.Clicks.Count == 1 || failure == "noEscapeExit") return Frame(true);

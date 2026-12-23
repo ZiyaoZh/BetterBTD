@@ -348,6 +348,8 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
         var stage = context.RuntimeServices.GameStageState;
         long sequence = 0;
         var after = DateTimeOffset.UtcNow;
+        DateTimeOffset? previewDeadline = null;
+        var observedAt = after;
         async Task<bool?> ReadPlacementAsync(CancellationToken ct, bool allowDelayedExit = false)
         {
             var frame = await stage.CaptureSnapshotAsync(ct).ConfigureAwait(false);
@@ -355,6 +357,7 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
                 frame.CapturedAt <= after || frame.ValidUntil <= DateTimeOffset.UtcNow ||
                 frame.SourceFrameSequence <= sequence) return null;
             sequence = frame.SourceFrameSequence;
+            observedAt = frame.CapturedAt;
             // A purchase may still be pending during the normal click response window.
             if (allowDelayedExit && placing && frame.CapturedAt - after < TimeSpan.FromSeconds(1)) return null;
             return placing;
@@ -388,15 +391,24 @@ public sealed class PlaceMonkeyInstructionHandler : ScriptInstructionHandlerBase
                 if (active is null) return false;
                 if (!active.Value)
                 {
+                    // A purchase can leave too little cash to select the same tower again.
+                    if (observedAt >= previewDeadline)
+                    {
+                        ScriptExecutionRuntimeDiagnostics.Info(ScriptExecutionRuntimeLogCategory.Action,
+                            $"No placement preview after 1 second at {point}. Accepting the previous placement.");
+                        return true;
+                    }
                     click = context.RuntimeServices.Input.PreparePlacementClick(point, ct);
                     ScriptExecutionOperations.PressHotkey(context, hotkey, ct);
                     after = DateTimeOffset.UtcNow;
+                    previewDeadline ??= after.AddSeconds(1);
                     return false;
                 }
                 if (click is null) return false;
 
                 click(ct);
                 click = null;
+                previewDeadline = null;
                 after = DateTimeOffset.UtcNow;
                 probes++;
                 bool? previous = null;
