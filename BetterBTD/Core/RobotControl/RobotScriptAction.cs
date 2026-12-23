@@ -2,6 +2,7 @@ using System.Collections.Specialized;
 using System.IO;
 using BetterBTD.Services.Start.Capture;
 using System.Text.Json;
+using BetterBTD.Core.AutoTasks.Runtime;
 using BetterBTD.Core.ScriptExecution;
 using BetterBTD.Core.ScriptExecution.Handlers;
 using BetterBTD.Core.ScriptExecution.Runtime;
@@ -18,6 +19,61 @@ namespace BetterBTD.Core.RobotControl;
 internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = null,
     ScriptExecutionRuntimeServices? runtimeServices = null) : IRobotGameAction
 {
+    internal static RobotControlSnapshot? BattleNotice(GameUiSnapshot snapshot)
+    {
+        if (snapshot.ValidUntil is not { } until || until <= DateTimeOffset.UtcNow ||
+            snapshot.Vision is not { Status: "recognized", PageId: "battle" } vision)
+            return null;
+        var button = vision.PopupId switch
+        {
+            "monkey_teams_intro" or "golden_bloon_intro" or "battle_tutorial" or "hero_unlock" => "dismiss",
+            "player_level_up" => "advance",
+            "monkey_unlock" => "unlock",
+            _ => null
+        };
+        if (button == null) return null;
+        var clickable = vision.Controls.Select(RobotControlSnapshot.From).Where(c => c.CanClick).Take(2).ToArray();
+        return clickable.Length == 1 && clickable[0].Id == button ? clickable[0] : null;
+    }
+
+    // Run inline under the script's input lease, never in the HTTP observation loop.
+    internal static async Task HandleBattleNoticesAsync(IGameUiStateService service,
+        Action<RobotControlSnapshot> click, CancellationToken token)
+    {
+        var current = await service.CaptureSnapshotAsync(token).ConfigureAwait(false);
+        if (BattleNotice(current) == null) return;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+        limit.CancelAfter(TimeSpan.FromSeconds(8));
+        var sent = new HashSet<string>();
+        var clearFrames = 0;
+        try
+        {
+            while (true)
+            {
+                var next = await RobotClickControlAction.ObserveAfterClickAsync(service, current.SourceFrameSequence,
+                    DateTimeOffset.UtcNow, limit.Token).ConfigureAwait(false);
+                if (next.Vision is { Status: "recognized", PageId: "battle", PopupId: null } &&
+                    next.ValidUntil > DateTimeOffset.UtcNow)
+                {
+                    if (++clearFrames >= 2) return;
+                }
+                else clearFrames = 0;
+                if (BattleNotice(next) is { } button && next.Vision?.PopupId is { } popup &&
+                    current.Vision?.PopupId == popup && BattleNotice(current)?.Bounds == button.Bounds &&
+                    sent.Add(popup))
+                {
+                    limit.Token.ThrowIfCancellationRequested();
+                    click(button);
+                }
+                current = next;
+            }
+        }
+        catch (OperationCanceledException ex) when (!token.IsCancellationRequested && limit.IsCancellationRequested)
+        {
+            throw new TimeoutException("Battle notice did not clear safely.", ex);
+        }
+    }
+
     private ManagedScriptLibraryService Library => library ?? ManagedScriptLibraryService.Instance;
 
     internal sealed record ScriptInfo(string ScriptId, string Name, string Map, string Difficulty, string Mode, string Hero, string[] TaskKeys, bool Available = true);
@@ -300,8 +356,22 @@ internal sealed class RobotScriptAction(ManagedScriptLibraryService? library = n
         executor.ProgressChanged += ReportProgress;
         try
         {
+            long nextCheck = 0;
+            async Task CheckBattleNotice(CancellationToken token)
+            {
+                if (Environment.TickCount64 < nextCheck) return;
+                nextCheck = Environment.TickCount64 + 300;
+                await HandleBattleNoticesAsync(context.GameUiState, button =>
+                {
+                    if (context.GameCapture.SessionId != session)
+                        throw new InvalidOperationException("Capture session changed.");
+                    var b = button.Bounds;
+                    context.InputSimulation.ClickMouseAtScriptCoordinate(b.X + b.Width / 2d, b.Y + b.Height / 2d);
+                }, token).ConfigureAwait(false);
+            }
             var options = new ScriptExecutionOptions
             {
+                CheckBattleNotice = run.Cooperative ? CheckBattleNotice : null,
                 Deployment = run, StartStepIndex = start, Overlay = OverlayOverride(request), RuntimeServices = runtimeServices,
                 OnFailure = run.Cooperative ? failure => context.Recovery.Capture(context.GameCapture, session,
                     context.OperationId, id, run, failure) : null

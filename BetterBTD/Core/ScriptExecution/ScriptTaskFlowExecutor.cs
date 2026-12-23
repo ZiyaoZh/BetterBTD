@@ -155,7 +155,10 @@ public sealed class ScriptTaskFlowExecutor : IScriptTaskFlowExecutionEngine
         var humanizationPolicy = options.HumanizationPolicy ?? ScriptHumanizationPolicy.Create(options.HumanizationProfile);
         using var observation = ExecutionObservationScope.Begin(runtimeLoggingEnabled, isolated: true);
         using var humanizationScope = ScriptInputHumanizationScope.Push(humanizationPolicy);
-        var executionSession = new ScriptExecutionSession(taskFlow.SourceFilePath, enableFileLogging: runtimeLoggingEnabled);
+        var executionSession = new ScriptExecutionSession(taskFlow.SourceFilePath, enableFileLogging: runtimeLoggingEnabled)
+        {
+            CheckBattleNotice = options.CheckBattleNotice
+        };
 
         EnterRunningState(executionSession, linkedCancellationSource);
         try

@@ -4,6 +4,7 @@ namespace BetterBTD.Core.ScriptExecution;
 
 public sealed class ScriptExecutionSession
 {
+    internal Func<CancellationToken, Task>? CheckBattleNotice { get; init; }
     private readonly object _syncRoot = new();
     private readonly AsyncManualResetEvent _resumeGate = new(initialState: true);
     private readonly ScriptExecutionProgressSnapshot _progressSnapshot;
@@ -230,9 +231,11 @@ public sealed class ScriptExecutionSession
 
         cancellationToken.ThrowIfCancellationRequested();
         await WaitIfPausedAsync(cancellationToken).ConfigureAwait(false);
+        if (CheckBattleNotice != null && checkpoint is "BeforeInstruction" or "WaitPolling" or "WaitTime")
+            await CheckBattleNotice(cancellationToken).ConfigureAwait(false);
     }
 
-    public async Task DelayAsync(int milliseconds, CancellationToken cancellationToken)
+    public async Task DelayAsync(int milliseconds, CancellationToken cancellationToken, bool checkNotices = false)
     {
         var remaining = Math.Max(0, milliseconds);
         while (remaining > 0)
@@ -243,6 +246,8 @@ public sealed class ScriptExecutionSession
             var delaySlice = Math.Min(remaining, 100);
             await Task.Delay(delaySlice, cancellationToken).ConfigureAwait(false);
             remaining -= delaySlice;
+            if (checkNotices && CheckBattleNotice != null && remaining > 0)
+                await CheckBattleNotice(cancellationToken).ConfigureAwait(false);
         }
 
         await WaitIfPausedAsync(cancellationToken).ConfigureAwait(false);

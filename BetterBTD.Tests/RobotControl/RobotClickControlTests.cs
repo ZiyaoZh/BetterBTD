@@ -98,6 +98,41 @@ public sealed class RobotClickControlTests
             RobotClickControlAction.ObserveAfterClickAsync(frames, 6, clickedAt, timeout.Token));
     }
 
+    [Theory]
+    [InlineData("Expert", true, true)]
+    [InlineData("Advanced", true, false)]
+    [InlineData("Expert", false, false)]
+    public void CollectionClickRequiresMatchingCoopCard(string tier, bool collectionBonus, bool expected)
+    {
+        var card = Card with { Value = JsonSerializer.SerializeToElement(new { tier, collectionBonus }) };
+        var screen = new GameUiSnapshot { Vision = new("recognized", "coop_maps", null, [card]) };
+        var request = new RobotActionRequest { Parameters = new Dictionary<string, object?>
+            { ["controlId"] = "map", ["instanceId"] = "Logs", ["collectionTier"] = "Expert" } };
+        Assert.Equal(expected, RobotClickControlAction.Resolve(screen, request, out _).CanExecute);
+        Assert.False(RobotClickControlAction.Resolve(Screen(card), request, out _).CanExecute);
+    }
+
+    [Fact]
+    public async Task CooperativeNoticesRequireStableIsolatedControlsAndReobserve()
+    {
+        int sequence = 0;
+        GameUiSnapshot Frame(string? popup, string button = "dismiss", bool extra = false) => new()
+        {
+            SourceFrameSequence = ++sequence,
+            CapturedAt = DateTimeOffset.UtcNow.AddSeconds(3),
+            ValidUntil = DateTimeOffset.UtcNow.AddSeconds(4),
+            Vision = new("recognized", "battle", popup, extra ? [Card, Card with { Id = button }] : [Card with { Id = button }])
+        };
+        Assert.Null(RobotScriptAction.BattleNotice(Frame("continue_confirm")));
+        Assert.Null(RobotScriptAction.BattleNotice(Frame("hero_unlock", extra: true)));
+        Assert.Null(RobotScriptAction.BattleNotice(Frame("player_level_up")));
+        var frames = new Frames(Frame("battle_tutorial"), Frame("monkey_teams_intro"), Frame("monkey_teams_intro"),
+            Frame("monkey_teams_intro"), Frame("player_level_up", "advance"), Frame("player_level_up", "advance"), Frame(null), Frame(null));
+        var clicks = new List<string>();
+        await RobotScriptAction.HandleBattleNoticesAsync(frames, c => clicks.Add(c.Id), CancellationToken.None);
+        Assert.Equal(["dismiss", "advance"], clicks);
+    }
+
     private sealed class Frames(params GameUiSnapshot[] frames) : IGameUiStateService
     {
         private readonly Queue<GameUiSnapshot> _frames = new(frames);

@@ -44,8 +44,11 @@
 ### 对局与多人大厅
 
 - `gold`、`round`、`isPlacingMonkey` 来自本次战场快照，零金币有效。暂停菜单 `isPaused=true`，无弹窗战场为 false，回合间等待可查 `roundControl.value`。`isCoop` 在多人大厅、多人选图、合作提示、合作退局确认或看到队友控件时为 true。缺少证据时返回 `null`，例如升级面板遮住队友入口时。所有未知数值或开关均用 `null`。
+- 多人选图页 `coop_maps` 打开搜索后可出现 `collectionFilter`。筛选后重新读取地图卡片，每张 `map` 的 `value` 包含 `tier` 和布尔值 `collectionBonus`。筛选结果可以跨级别。仅将可点击、级别匹配且加成为 true 的卡片作为候选。使用 `click_control` 时可附带 `collectionTier`（例如 `Expert`），必须同时传入地图 `instanceId`。服务在点击前再次核对多人选图页、无弹窗、卡片级别和加成，缺少证据时拒绝。省略参数保留普通选图行为。
 - 识别到无弹窗的 `coop_lobby` 时返回 `lobby`，其他页面为 `null`。字段有 `map`（如 Hedge）、`difficulty`、`mode`、`partition`、`slots`（slot1 至 slot4）、`joined`、`capacity`、`readyAvailable`、`loading` 和 `hostEvidence`。四栏状态齐全时统计 occupied 为已加入，occupied 加 waiting 为容量，closed 不计。空控件表示加载，人数和容量未知。部分栏位缺失时加载状态和两项统计均未知。
 - `hostEvidence` 列出可点击的更换地图、公开和栏位管理控件 ID，空数组无法判定身份。公开后准备按钮居中，按最新的 `ready` 控件判断可用性。发车前连续确认人数和准备状态，不要用单帧推断玩家持续在线。脚本运行时只读观测。
+机器人以 `executionMode=cooperative` 运行脚本时，在指令开始和等待检查点串行处理猴子小队、金气球、教学、英雄解锁、玩家升级和猴子解锁提示。仅处理连续新帧上相同且唯一可点击的对应按钮，点击后复查。进入处理后若 8 秒仍未恢复战场则中断脚本。客户端不得在脚本运行时另发并行点击。普通脚本执行模式不启用此行为。
+
 多人房间加载地图时仍返回 `coop_lobby`，占位画面没有可操作控件。开局合作说明返回 `battle` 和 `coop_intro`，点击 `dismiss` 后重新观测，部分模式还会显示规则提示。重连倒计时返回 `battle` 和 `coop_reconnecting`，仅有只读的 `message`，此时 `isCoop=true`，金币、回合未知，请等待新帧。重连失败后蓝色双按钮提示返回 `coop_rejoin_confirm`，可用 `confirm` 请求重新加入或用 `cancel` 打开放弃重连二次确认 `coop_abandon_confirm`。二次确认的 `confirm` 退出，`cancel` 返回。两层均需明确操作，先停止正在执行的脚本，再按新帧确认结果。多人暂停沿用 `pause`，底部为 `store`、`home`、`resume`。点击 `home` 后的 `coop_exit_confirm` 提供 `cancel`（返回暂停）和 `confirm`（离开对局）。导航不会自动确认退局。
 
 网络不可用提示 `network_error` 是独立共享弹窗，页面 ID 始终为 `null`，即使刚刚识别到背景页面也不会继承。只提供只读的 `message` 区域和可点击的 `dismiss`，关闭后应重新读帧。支持共享弹窗处理的自动任务可关闭该提示，关闭不代表网络已经恢复。无标题的中文“无法连接。请检查网络连接。”也使用该 ID，可用 pageId 空字符串、popupId 为 network_error 和 controlId 为 dismiss 校验操作。

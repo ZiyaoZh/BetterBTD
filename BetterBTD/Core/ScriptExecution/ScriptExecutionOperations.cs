@@ -436,7 +436,7 @@ public static class ScriptExecutionOperations
         ScriptExecutionRuntimeDiagnostics.Trace(
             ScriptExecutionRuntimeLogCategory.State,
             $"Delay requested at checkpoint '{checkpoint}' | duration={Math.Max(0, milliseconds)} ms.");
-        await context.ExecutionSession.DelayAsync(milliseconds, cancellationToken).ConfigureAwait(false);
+        await context.ExecutionSession.DelayAsync(milliseconds, cancellationToken, checkNotices: checkpoint == "WaitTime").ConfigureAwait(false);
     }
 
     private static string FormatPoint(WpfPoint point)

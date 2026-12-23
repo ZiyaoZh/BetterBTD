@@ -16,6 +16,7 @@ internal sealed class RobotClickControlAction : IRobotGameAction
         Parameters =
         [
             new() { Key = "controlId", DisplayName = "Control ID" },
+            new() { Key = "collectionTier", DisplayName = "Required collection bonus map tier", IsRequired = false },
             new() { Key = "instanceId", DisplayName = "Instance ID", IsRequired = false },
             new() { Key = "pageId", DisplayName = "Expected page ID", IsRequired = false },
             new() { Key = "popupId", DisplayName = "Expected popup ID (empty for none)", IsRequired = false }
@@ -51,6 +52,15 @@ internal sealed class RobotClickControlAction : IRobotGameAction
             return RobotActionPrecheckResult.Reject(RobotActionErrorCodes.InvalidParameter, "Ambiguous control. Specify a unique instanceId.");
         if (candidates.Length == 0 || !candidates[0].CanClick)
             return RobotActionPrecheckResult.Reject(RobotActionErrorCodes.InvalidGameState, "Control is absent or unavailable.");
+
+        if (parameters.ContainsKey("collectionTier") &&
+            (state.PageId != "coop_maps" || state.PopupId != null || id != "map" ||
+             !parameters.ContainsKey("instanceId") ||
+             candidates[0].Value is not { ValueKind: System.Text.Json.JsonValueKind.Object } value ||
+             !value.TryGetProperty("collectionBonus", out var bonus) || bonus.ValueKind != System.Text.Json.JsonValueKind.True ||
+             !value.TryGetProperty("tier", out var tier) || tier.ValueKind != System.Text.Json.JsonValueKind.String ||
+             !Matches("collectionTier", tier.GetString())))
+            return RobotActionPrecheckResult.Reject(RobotActionErrorCodes.InvalidGameState, "Collection map changed.");
 
         target = candidates[0];
         return RobotActionPrecheckResult.Success();

@@ -221,7 +221,28 @@ public sealed class AutoVisionFrameTests
         Assert.Equal(6, cards.Length);
         var candy = Assert.Single(cards, c => c.InstanceId == "Candy Falls");
         Assert.True(candy.CanClick);
+        Assert.False(candy.Value.GetProperty("collectionBonus").GetBoolean());
         Assert.True(candy.Bounds.Contains(536, 573));
+    }
+
+    [Fact]
+    public void CoopMapReportsCollectionGiftOnlyOnMarkedCard()
+    {
+        using var source = OpenFixture("collection-results.jpg");
+        using var gifts = source.Resize(new Size(1920, 1080));
+        var expert = Assert.Single(AutoVisionFrames.Read(gifts).Controls, c => c.Id == "map" &&
+            c.Value.GetProperty("tier").GetString() == "Expert" && c.Value.GetProperty("collectionBonus").GetBoolean());
+        using var lobby = OpenFixture("coop-maps3-zh.jpg");
+        using var grid = lobby.Resize(new Size(1920, 1080));
+        var candy = Assert.Single(AutoVisionFrames.Read(grid).Controls, c => c.InstanceId == "Candy Falls");
+        // The fixtures cover different events. Transfer only the gift region, retaining the co-op overlay.
+        using var gift = gifts.SubMat(new Rect(expert.Bounds.X + 310, expert.Bounds.Y + 116, 68, 60));
+        using var destination = grid.SubMat(new Rect(candy.Bounds.X + 310, candy.Bounds.Y + 116, 68, 60));
+        gift.CopyTo(destination);
+        var snapshot = AutoVisionFrames.Read(grid);
+        Assert.Equal("coop_maps", snapshot.PageId);
+        var marked = Assert.Single(snapshot.Controls, c => c.Id == "map" && c.Value.GetProperty("collectionBonus").GetBoolean());
+        Assert.Equal("Candy Falls", marked.InstanceId);
     }
 
     [Fact]

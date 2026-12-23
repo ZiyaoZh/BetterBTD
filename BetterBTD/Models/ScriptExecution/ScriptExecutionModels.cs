@@ -57,6 +57,7 @@ public sealed class ScriptExecutionWindowSettings
 
 public sealed class ScriptExecutionOptions
 {
+    internal Func<CancellationToken, Task>? CheckBattleNotice { get; init; }
     internal Action<ScriptExecutionFailureDetails>? OnFailure { get; init; }
     public bool? Overlay { get; init; }
 

@@ -8,7 +8,7 @@ internal sealed class CoopMapsPage() : GamePage("coop_maps")
             new Button("collectionFilter", "收集活动筛选"), new Button("monkeyTeamsFilter", "猴子小队挑战筛选")];
 }
 
-internal sealed record CoopMapInfo(string Tier);
+internal sealed record CoopMapInfo(string Tier, bool CollectionBonus);
 
 internal sealed class CoopMapCard() : GameControl("map", "地图卡", true)
 {
@@ -18,7 +18,7 @@ internal sealed class CoopMapCard() : GameControl("map", "地图卡", true)
     public override bool Matches(VisualControl visual) => visual.Map is not null;
     protected override string InstanceId(VisualControl visual) => visual.Label;
     protected override object? ReadValue(VisualControl visual) =>
-        visual.Map is { } map ? new CoopMapInfo(map.Tier) : null;
+        visual.Map is { } map ? new CoopMapInfo(map.Tier, map.CollectionBonus) : null;
 }
 
 internal sealed class CoopLobbyPage() : GamePage("coop_lobby")
