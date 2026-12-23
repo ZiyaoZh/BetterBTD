@@ -179,6 +179,28 @@ public sealed class MapSearchFlowTests
     }
 
     [Fact]
+    public async Task Collection_DarkVictoryStatsClicksNextOncePerFrame()
+    {
+        using var source = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Vision", "Fixtures", "coop-victory-stats-zh.jpg"));
+        using var image = new Bitmap(source, 1280, 720);
+        using (var g = Graphics.FromImage(image))
+        using (var background = new SolidBrush(Color.FromArgb(19, 20, 24)))
+        {
+            g.FillRectangle(background, 0, 0, 350, 720);
+            g.FillRectangle(background, 930, 0, 350, 720);
+            g.FillRectangle(Brushes.SteelBlue, 510, 300, 260, 165);
+        }
+
+        var targets = new List<string>();
+        var (executor, state, _) = CreateNavigation(AutoTaskKind.Collection, (_, c) => targets.Add(c.Id));
+        var frame = GameUiStateService.Observe(new VisionReader().Read(image), 1, DateTimeOffset.UtcNow);
+        Assert.Equal(GameUiStateId.StageSettlement, frame.State);
+        Assert.True((await executor.ExecuteAsync(state, frame)).Succeeded);
+        await executor.ExecuteAsync(state, frame);
+        Assert.Equal(["next"], targets);
+    }
+
+    [Fact]
     public async Task Collection_ReplaysRewardsOneCardPerFreshFrameThenReturnsToMaps()
     {
         var targets = new List<string>();

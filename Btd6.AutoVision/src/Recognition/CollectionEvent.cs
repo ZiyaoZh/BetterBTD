@@ -47,6 +47,9 @@ internal sealed class CollectionEvent(Bitmap image)
             Count(x - 32, 399, 64, 8, c => c.GetBrightness() > .15) > 65;
         bool HasCaption(int x) => Count(x - 65, 412, 130, 25, White) >= 20 &&
             Count(x - 40, 448, 80, 20, c => c.G > 160 && c.R > 110 && c.B < 110) > 8;
+        // A dark battlefield can surround a single bright victory panel.
+        // Require dark background across at least two thirds of the banner area.
+        if (Count(510, 174, 260, 12, Background) < 520) return null;
         int[] centers = Rim(540) && Rim(740) ? [540, 740] :
             Rim(440) && Rim(640) && Rim(840) ? [440, 640, 840] : [];
         if (centers.Length == 0) return null;

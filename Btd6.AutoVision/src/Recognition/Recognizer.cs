@@ -630,7 +630,7 @@ internal sealed class Recognizer
         return (double)total / (offsets.Length * 3);
     }
 
-    private static ProfileDefinition[] ReadDefinitions(byte[] json)
+    internal static ProfileDefinition[] ReadDefinitions(byte[] json)
     {
         var definitions = JsonSerializer.Deserialize<ProfileDefinition[]>(json,
             JsonSerializerOptions.Web) ?? throw new InvalidDataException("识别配置为空。");
@@ -655,7 +655,7 @@ internal sealed class Recognizer
     private static IEnumerable<int[]> Regions(ProfileDefinition definition) =>
         definition.Anchors.Concat(definition.Controls.Select(c => c.Bounds)).Select(area => area.Offsets());
 
-    private static byte[][][] ReadModel(byte[] config, ProfileDefinition[] definitions, string modelPath)
+    internal static byte[][][] ReadModel(byte[] config, ProfileDefinition[] definitions, string modelPath)
     {
         using var input = new BinaryReader(new GZipStream(File.OpenRead(modelPath), CompressionMode.Decompress));
         if (input.ReadInt32() != Magic || !input.ReadBytes(32).SequenceEqual(SHA256.HashData(config)) ||
