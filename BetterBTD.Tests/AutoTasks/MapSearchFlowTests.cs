@@ -193,8 +193,10 @@ public sealed class MapSearchFlowTests
     [Theory]
     [InlineData("battle", "battle_tutorial")]
     [InlineData("battle", "hero_unlock")]
+    [InlineData("battle", "golden_bloon_intro")]
+    [InlineData("battle", "monkey_teams_intro")]
     [InlineData("maps", "map_locked_notice")]
-    public async Task MonkeyXp_DismissesStarterAccountNoticesOnce(string page, string popup)
+    public async Task MonkeyXp_DismissesNoticesOnce(string page, string popup)
     {
         var targets = new List<string>();
         var (executor, state, _) = CreateNavigation(AutoTaskKind.MonkeyXp,
@@ -202,7 +204,7 @@ public sealed class MapSearchFlowTests
         var dismiss = new VisionControl("dismiss", null, new Rectangle(840, 714, 236, 88), "available", true, default);
         var snapshot = GameUiStateService.Observe(new VisionSnapshot("recognized", page, popup, [dismiss]),
             1, DateTimeOffset.UtcNow);
-        Assert.Equal(popup == "battle_tutorial", GameUiActionExecutor.IsBattleIntro(snapshot));
+        Assert.Equal(popup is "battle_tutorial" or "golden_bloon_intro" or "monkey_teams_intro", GameUiActionExecutor.IsBattleIntro(snapshot));
         Assert.Equal(popup == "hero_unlock", GameUiActionExecutor.IsBattleLevelUp(snapshot));
         await executor.ExecuteAsync(state, snapshot);
         await executor.ExecuteAsync(state, snapshot);

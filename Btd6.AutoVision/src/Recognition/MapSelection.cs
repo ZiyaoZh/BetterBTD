@@ -179,8 +179,14 @@ internal sealed class MapSelection
         try
         {
             var frame = new Frame(data);
-            if (controls.Any(GamePages.Maps.SearchQuery.Matches) && FindGoldenBloonFilter(frame) is { } filter)
-                controls.Add(new VisualControl("金气球挑战筛选", filter, null));
+            if (controls.Any(GamePages.Maps.SearchQuery.Matches))
+            {
+                if (FindChallengeFilter(frame, MonkeyTeamsSamples, Color.FromArgb(255, 120, 18), 120, 1) is { } teams)
+                    controls.Add(new VisualControl("猴子小队挑战筛选", teams, null));
+                else if (FindChallengeFilter(frame, GoldenBloonSamples, Color.FromArgb(239, 199, 22),
+                    Area.ReferenceHeight - 32, 3) is { } golden)
+                    controls.Add(new VisualControl("金气球挑战筛选", golden, null));
+            }
             var modes = ReadSpecialModes(frame);
             if (modes.Count > 0)
             {
@@ -257,18 +263,29 @@ internal sealed class MapSelection
         (0, 16, Color.FromArgb(241, 192, 17))
     ];
 
-    private static Area? FindGoldenBloonFilter(Frame frame)
+    // The orange ribbon and dark shield also appear on cards. Require the cyan button around them.
+    private static readonly (int X, int Y, Color Color)[] MonkeyTeamsSamples =
+    [
+        (-23, -7, Color.FromArgb(23, 187, 238)), (23, -7, Color.FromArgb(23, 187, 238)),
+        (0, -22, Color.FromArgb(27, 191, 242)), (-16, 19, Color.FromArgb(17, 181, 232)),
+        (16, 19, Color.FromArgb(17, 181, 232)), (-10, -9, Color.FromArgb(0, 37, 67)),
+        (10, -9, Color.FromArgb(0, 37, 67)), (0, 13, Color.FromArgb(3, 38, 66)),
+        (-16, 7, Color.FromArgb(254, 125, 21)), (16, 7, Color.FromArgb(254, 125, 21))
+    ];
+
+    private static Area? FindChallengeFilter(Frame frame, (int X, int Y, Color Color)[] samples,
+        Color center, int lastY, int step)
     {
         const int halfSize = 32;
         Area? best = null;
         int bestError = int.MaxValue;
-        for (int y = halfSize; y <= Area.ReferenceHeight - halfSize; y += 3)
-        for (int x = halfSize; x <= Area.ReferenceWidth - halfSize; x += 3)
+        for (int y = halfSize; y <= lastY; y += step)
+        for (int x = halfSize; x <= Area.ReferenceWidth - halfSize; x += step)
         {
-            if (Error(frame.Read(x, y), Color.FromArgb(239, 199, 22)) > 64)
+            if (Error(frame.Read(x, y), center) > 64)
                 continue;
             int error = 0;
-            foreach (var sample in GoldenBloonSamples)
+            foreach (var sample in samples)
             {
                 int difference = Error(frame.Read(x + sample.X, y + sample.Y), sample.Color);
                 if (difference > 78)
@@ -278,7 +295,7 @@ internal sealed class MapSelection
                 }
                 error += difference;
             }
-            if (error < bestError && error <= 30 * GoldenBloonSamples.Length)
+            if (error < bestError && error <= 30 * samples.Length)
             {
                 bestError = error;
                 best = new Area(x - halfSize, y - halfSize, 2 * halfSize, 2 * halfSize);

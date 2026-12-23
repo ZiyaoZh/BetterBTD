@@ -169,7 +169,7 @@ internal sealed class Recognizer
         {
             var anchors = definition.Anchors.Select(a => new Anchor(a.Offsets())).ToArray();
             if (definition.Key is "impoppable_intro" or "sandbox_intro" or "chimps_intro" or
-                "half_cash_intro" or "deflation_intro" or "freeplay_intro" or "golden_bloon_intro" or
+                "half_cash_intro" or "deflation_intro" or "freeplay_intro" or "golden_bloon_intro" or "monkey_teams_intro" or
                 "race_intro" or "coop_intro")
                 MaskIntroBackdrop(anchors, samples[i]);
             else if (definition.Key is "chimps_intro_shrinking" or "deflation_intro_shrinking" or "freeplay_intro_shrinking")

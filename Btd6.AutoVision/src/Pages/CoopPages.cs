@@ -4,7 +4,8 @@ internal sealed class CoopMapsPage() : GamePage("coop_maps")
         [GamePages.Maps.Back, new CoopMapCard(), GamePages.Maps.SearchQuery,
             GamePages.Maps.CloseSearch, GamePages.Maps.NextPage, .. GamePages.Maps.Tiers,
             new Button("previousPage", "上一页"), new Button("search", "搜索"),
-            new Button("goldenBloonFilter", "金气球挑战筛选")];
+            new Button("goldenBloonFilter", "金气球挑战筛选"),
+            new Button("monkeyTeamsFilter", "猴子小队挑战筛选")];
 }
 
 internal sealed record CoopMapInfo(string Tier);

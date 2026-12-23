@@ -3720,6 +3720,50 @@
     "name": "金色气球挑战提示"
   },
   {
+    "key": "monkey_teams_intro",
+    "screen": "monkey_teams_intro",
+    "anchors": [
+      {
+        "x": 878,
+        "y": 175,
+        "w": 164,
+        "h": 144
+      },
+      {
+        "x": 683,
+        "y": 350,
+        "w": 90,
+        "h": 65
+      },
+      {
+        "x": 1147,
+        "y": 350,
+        "w": 90,
+        "h": 65
+      },
+      {
+        "x": 850,
+        "y": 728,
+        "w": 215,
+        "h": 61
+      }
+    ],
+    "controls": [
+      {
+        "label": "OK",
+        "bounds": {
+          "x": 835,
+          "y": 712,
+          "w": 245,
+          "h": 94
+        }
+      }
+    ],
+    "limit": 12,
+    "bias": -6,
+    "name": "猴子小队挑战提示"
+  },
+  {
     "key": "race_intro",
     "screen": "race_intro",
     "anchors": [

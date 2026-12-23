@@ -68,7 +68,7 @@ public sealed class GameUiStateService : IGameUiStateService
             return vision.PopupId switch
             {
                 "network_error" => GameUiStateId.NetworkUnavailableDialog,
-                "coop_intro" or "battle_tutorial" or "golden_bloon_intro" or "chimps_intro" or "deflation_intro" or "impoppable_intro" or
+                "coop_intro" or "battle_tutorial" or "golden_bloon_intro" or "monkey_teams_intro" or "chimps_intro" or "deflation_intro" or "impoppable_intro" or
                 "half_cash_intro" or "sandbox_intro" or "apopalypse_intro" or "race_intro" => GameUiStateId.StageHint,
                 "player_level_up" or "hero_unlock" => GameUiStateId.LevelUp,
                 "monkey_unlock" => GameUiStateId.InstaMonkeyReward,

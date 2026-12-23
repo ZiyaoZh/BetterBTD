@@ -95,6 +95,7 @@ internal sealed class NavigationGraph
         Edge("maps", "closeSearch", "maps", EdgeUse.Route);
         Edge("maps", "searchQuery", "maps", EdgeUse.Manual);
         Edge("maps", "goldenBloonFilter", "maps", EdgeUse.GoalAction);
+        Edge("maps", "monkeyTeamsFilter", "maps", EdgeUse.GoalAction);
         Opens(Edge("maps", "map", "difficulty", EdgeUse.GoalAction), "map_locked_notice");
         foreach (var control in GamePages.Maps.Tiers.Cast<GameControl>().Append(GamePages.Maps.NextPage)
             .Append(GamePages.Maps.Controls.Single(c => c.Id == "previousPage")))
@@ -115,8 +116,8 @@ internal sealed class NavigationGraph
                     "apopalypse" => "apopalypse_intro", "impoppable" => "impoppable_intro",
                     "halfCash" => "half_cash_intro", _ => null
                 };
-                ViaLoading(entry with { Interruptions = intro is null ? ["overwrite_save", "golden_bloon_intro", "battle_tutorial"] :
-                    ["overwrite_save", intro, "golden_bloon_intro", "battle_tutorial"] });
+                ViaLoading(entry with { Interruptions = intro is null ? ["overwrite_save", "golden_bloon_intro", "battle_tutorial", "monkey_teams_intro"] :
+                    ["overwrite_save", intro, "golden_bloon_intro", "battle_tutorial", "monkey_teams_intro"] });
             }
         }
     }

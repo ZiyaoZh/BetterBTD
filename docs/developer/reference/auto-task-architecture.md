@@ -66,6 +66,7 @@ PreparingStage
 
 - 循环刷关按脚本目标选择地图、难度和玩法，通过战场与结算页面推进下一轮。
 - 黑框按地图卡的身份、可点击状态和奖章选择下一关。标准奖章还要区分难度。[地图徽章识别](badge-recognition.md)
+- 猴子小队的搜索按钮为 `monkeyTeamsFilter`，与金气球筛选独立。进图后的 `monkey_teams_intro` 归为 `StageHint`，通过当帧的 `dismiss` 关闭并重新识别。
 - 金气球在搜索画面定位可点击的 `goldenBloonFilter` 并记录点击前的卡片排列。确认结果要求更新的帧序号与时间、已变化的排列，以及唯一可点击的新手地图候选。任一可点击卡片无法解析时继续等待。[筛选结果确认](../../../BetterBTD/Services/Tasks/AutoTasks/GoldBalloonFilterAttempt.cs)
 - [刷竞速](../../../BetterBTD/Core/AutoTasks/Strategies/RaceAutoTaskStrategy.cs)使用一个托管脚本。任务从主页的 `race` 进入 `event_race`，点击 `start` 后处理可选的 `race_intro`。战场归属与输入交接见[导航与脚本协同](navigation-script-coordination.md)。
 
