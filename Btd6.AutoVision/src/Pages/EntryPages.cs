@@ -12,5 +12,5 @@ internal sealed class HomePage() : GamePage("home")
             new Button("trophyStore", "奖杯商店"), new Button("legends", "传奇"),
             new Button("monkeyMoneyShop", "猴币商店"), new Button("tv", "电视"),
             new Button("messages", "消息"), new Button("profile", "个人资料"),
-            new Button("odyssey", "征程"), new Button("race", "竞速"), new Button("boss", "BOSS 活动")];
+            new Button("collection", "收集活动"), new Button("odyssey", "征程"), new Button("race", "竞速"), new Button("boss", "BOSS 活动")];
 }

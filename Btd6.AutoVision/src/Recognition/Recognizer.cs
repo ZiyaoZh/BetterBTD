@@ -239,6 +239,8 @@ internal sealed class Recognizer
                 new("弹窗正文", new(515, 510, 890, 145), null),
                 new("OK", new(840, 714, 236, 88), null)
             ], "battle_tutorial");
+        if (CollectionEvent.Read(bitmap) is { } collection)
+            return collection;
         if (MonkeyInventoryPage.Read(bitmap) is { } monkeys)
             return monkeys;
         // Portraits and scroll position can change all the large legacy anchors.
@@ -496,6 +498,8 @@ internal sealed class Recognizer
                 (best.Id != "maps" || !GamePages.Maps.IsPlaceholder(control.Definition)))
                 visible.Add(control.Definition);
         }
+        if (best.Id == "home" && CollectionEvent.HomeIcon(bitmap) is { } gift)
+            visible.Add(gift);
         if (best.Id == "home" && LocateRaceIcon(bitmap, frame) is { } race)
             visible.Add(race);
         if (best.Profile.Definition.Key == "race_victory")

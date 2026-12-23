@@ -8,6 +8,9 @@ internal sealed record MapProgress(string Tier,
     [property: JsonConverter(typeof(JsonStringEnumConverter<MapBorder>))] MapBorder Border,
     [property: JsonIgnore] string MedalNames)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool CollectionBonus { get; init; }
+
     public string[] Medals => MedalNames.Split('、', StringSplitOptions.RemoveEmptyEntries);
 
     [JsonIgnore]
@@ -142,14 +145,15 @@ internal sealed class MapSelection
         foreach (int x in columns)
         {
             bool locked = allowLocks && CardLock.IsPresent(pixels.Read, x + 181, y + 152);
-            var border = locked || coop ? MapBorder.Default : ReadBorder(pixels, x, y);
+            bool bonus = HasCollectionBonus(pixels, x, y);
+            var border = locked || coop ? MapBorder.Default : ReadBorder(pixels, x, y, bonus);
             if (border is null)
                 continue;
 
             ReadArtwork(pixels, x, y, artwork);
             double error;
             MapTemplate? candidate = null;
-            var map = coop && !locked ? FindCoopMap(artwork, out error, out candidate)
+            var map = (coop || bonus) && !locked ? FindCoopMap(artwork, out error, out candidate)
                 : FindMap(artwork, locked, out error);
             // Some co-op thumbnails (notably Candy Falls) sit four pixels lower
             // at 720p. Retry only a distinct near miss and require the same winner.
@@ -164,7 +168,7 @@ internal sealed class MapSelection
 
             totalError += error;
             var medals = locked || coop ? [] : ReadMedals(pixels, x, y, border.Value);
-            var progress = new MapProgress(map.Tier, border.Value, string.Join("、", medals));
+            var progress = new MapProgress(map.Tier, border.Value, string.Join("、", medals)) { CollectionBonus = bonus };
             var bounds = new Area(x, y, 362, 281);
             cards.Add(new VisualControl(map.Name, bounds, locked ? "锁定" : coop ? null : progress.Describe(), progress));
         }
@@ -181,6 +185,8 @@ internal sealed class MapSelection
             var frame = new Frame(data);
             if (controls.Any(GamePages.Maps.SearchQuery.Matches))
             {
+                if (CollectionFilter(frame) is { } gift)
+                    controls.Add(new VisualControl("收集活动筛选", gift, null));
                 if (FindChallengeFilter(frame, MonkeyTeamsSamples, Color.FromArgb(255, 120, 18), 120, 1) is { } teams)
                     controls.Add(new VisualControl("猴子小队挑战筛选", teams, null));
                 else if (FindChallengeFilter(frame, GoldenBloonSamples, Color.FromArgb(239, 199, 22),
@@ -273,6 +279,20 @@ internal sealed class MapSelection
         (-16, 7, Color.FromArgb(254, 125, 21)), (16, 7, Color.FromArgb(254, 125, 21))
     ];
 
+    private static Area? CollectionFilter(Frame frame)
+    {
+        static bool Blue(Color c) => c.B > 170 && c.G > 130 && c.R < 100;
+        for (int x = 1220; x < Area.ReferenceWidth - 32; x++)
+        {
+            if (!Blue(frame.Read(x - 26, 43)) || !Blue(frame.Read(x + 26, 43)) ||
+                !Blue(frame.Read(x, 17)) || !CollectionEvent.Gold(frame.Read(x, 52))) continue;
+            if (CollectionEvent.Red(frame.Read(x - 12, 32)) && CollectionEvent.Red(frame.Read(x + 12, 32)) &&
+                CollectionEvent.Red(frame.Read(x - 12, 48)) && CollectionEvent.Red(frame.Read(x + 12, 48)))
+                return new(x - 30, 12, 60, 60);
+        }
+        return null;
+    }
+
     private static Area? FindChallengeFilter(Frame frame, (int X, int Y, Color Color)[] samples,
         Color center, int lastY, int step)
     {
@@ -335,14 +355,29 @@ internal sealed class MapSelection
         return green <= 3 && dark >= 130 ? "关闭" : null;
     }
 
-    private static MapBorder? ReadBorder(Frame frame, int x, int y)
+    // The gift obscures the right border and part of the artwork. Verify the bow,
+    // vertical ribbon and both flanks before using the opposite border and trimmed match.
+    private static bool HasCollectionBonus(Frame frame, int x, int y)
+    {
+        int red = 0, yellow = 0;
+        for (int dx = 0; dx <= 12; dx += 3)
+        {
+            if (CollectionEvent.Red(frame.Read(x + 316 + dx, y + 129))) red++;
+            if (CollectionEvent.Red(frame.Read(x + 357 + dx, y + 129))) red++;
+            if (CollectionEvent.Gold(frame.Read(x + 336 + dx, y + 159))) yellow++;
+        }
+        return red >= 7 && yellow >= 3 && CollectionEvent.Red(frame.Read(x + 324, y + 161)) &&
+            CollectionEvent.Red(frame.Read(x + 361, y + 161));
+    }
+
+    private static MapBorder? ReadBorder(Frame frame, int x, int y, bool bonus)
     {
         Span<int> counts = stackalloc int[BorderColors.Length];
         counts.Clear();
         for (int dy = 74; dy <= 204; dy += 13)
         {
-            var inner = frame.Read(x + 353, y + dy);
-            var outer = frame.Read(x + 355, y + dy);
+            var inner = frame.Read(x + (bonus ? 8 : 353), y + dy);
+            var outer = frame.Read(x + (bonus ? 6 : 355), y + dy);
             for (int i = 0; i < BorderColors.Length; i++)
             {
                 if (Math.Min(Error(inner, BorderColors[i].Color), Error(outer, BorderColors[i].Color)) <= 51)

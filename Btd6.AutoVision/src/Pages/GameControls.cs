@@ -42,6 +42,13 @@ internal class Button(string id, string label) : GameControl(id, label, true)
     protected override object? ReadValue(VisualControl visual) => null;
 }
 
+internal sealed class CollectionCard() : Button("card", "翻卡")
+{
+    public override bool Repeated => true;
+    public override bool Matches(VisualControl visual) => visual.Label.StartsWith(Label, StringComparison.Ordinal);
+    protected override string InstanceId(VisualControl visual) => visual.Label[Label.Length..];
+}
+
 internal sealed class TextLabel(string id, string label) : GameControl(id, label, false)
 {
     public override string Kind => "label";

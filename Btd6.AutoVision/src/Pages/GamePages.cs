@@ -1,5 +1,6 @@
 internal static class GamePages
 {
+    public static RewardPage Reward { get; } = new();
     public static HomePage Home { get; } = new();
     public static MapsPage Maps { get; } = new();
     public static DifficultyPage DifficultyPicker { get; } = new();
@@ -18,6 +19,9 @@ internal static class GamePages
     public static IReadOnlyList<GamePage> All { get; } =
         [new BasicPage("welcome", new Button("start", "开始")), new BasicPage("loading"),
             new BasicPage("mail", new Button("back", "返回"), new Button("redeem", "兑换代码")),
+            new BasicPage("collection_cards", new Counter("cardCount", "卡片数量"), new CollectionCard(),
+                new Button("continue", "继续")),
+            new BasicPage("collection_event", new Button("back", "返回"), new Button("collect", "收集"), new Button("play", "开始")),
             new BasicPage("event_race", new Button("back", "返回"), new Button("start", "竞速！"),
                 new Button("leaderboard", "积分榜"), new Button("racePass", "赛事通行证"),
                 new TextLabel("entryStatus", "竞速入场状态")),
@@ -27,7 +31,7 @@ internal static class GamePages
                 new Button("start", "开始"), new Button("local", "本地网络")),
             new CoopLobbyPage(), new CoopMapsPage(), new MonkeyInventoryPage(), new MonkeyUpgradesPage(), new HeroesPage(), Maps, DifficultyPicker, .. Modes, Battle, Pause,
             new VictoryStatsPage(), new VictoryRewardsPage(), new GameOverStatsPage(), new DefeatPage(),
-            new MapReviewPage(), new RewardPage()];
+            new MapReviewPage(), Reward];
     public static IReadOnlyList<GamePage> GraphNodes { get; } =
         All.Where(page => page.NavigationRole == NavigationRole.GraphNode).ToArray();
     private static readonly IReadOnlyDictionary<string, GamePage> ById =

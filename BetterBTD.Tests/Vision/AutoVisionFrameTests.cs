@@ -10,6 +10,33 @@ namespace BetterBTD.Tests.Vision;
 public sealed class AutoVisionFrameTests
 {
     [Fact]
+    public void CollectionSearchIdentifiesExpertBonusDespiteGiftOverlay()
+    {
+        using var frame = OpenFixture("collection-results.jpg");
+        var snapshot = AutoVisionFrames.Read(frame);
+        Assert.Equal(GameUiStateId.MapSearch, GameUiStateService.Observe(snapshot, 1, DateTimeOffset.UtcNow).State);
+        Assert.Contains(snapshot.Controls, c => c.Id == "collectionFilter" && c.CanClick);
+        var expert = Assert.Single(snapshot.Controls, c => c.Id == "map" && c.CanClick &&
+            c.Value.GetProperty("tier").GetString() == "Expert" && c.Value.GetProperty("collectionBonus").GetBoolean());
+        Assert.Equal("Infernal", expert.InstanceId);
+    }
+
+    [Theory]
+    [InlineData("collect", GameUiStateId.CollectionEventClaimable, "collect")]
+    [InlineData("ready", GameUiStateId.CollectionEvent, "back play")]
+    [InlineData("sniper", GameUiStateId.TwoChests, "card1")]
+    [InlineData("hover", GameUiStateId.ThreeChests, "card1")]
+    [InlineData("continue", GameUiStateId.ChestOpened, "continue")]
+    [InlineData("insta", GameUiStateId.Reward, "dismiss")]
+    public void CollectionUsesVisibleActionsAndOriginalCardCount(string file, GameUiStateId state, string expected)
+    {
+        using var frame = OpenFixture($"collection-{file}.jpg");
+        var snapshot = AutoVisionFrames.Read(frame);
+        Assert.Equal(state, GameUiStateService.Observe(snapshot, 1, DateTimeOffset.UtcNow).State);
+        Assert.Equal(expected, string.Join(" ", snapshot.Controls.Where(c => c.CanClick).Select(c => c.Id + c.InstanceId)));
+    }
+
+    [Fact]
     public void CoopRewardsExposeOnlyThreeBottomButtons()
     {
         using var frame = OpenFixture("coop-rewards-zh.jpg");

@@ -81,6 +81,15 @@ public sealed class GameUiStateService : IGameUiStateService
         {
             "home" => GameUiStateId.MainMenu,
             "event_race" => GameUiStateId.EventDetails,
+            "collection_event" => vision.Controls.Any(c => c.Id == "collect" && c.CanClick)
+                ? GameUiStateId.CollectionEventClaimable : GameUiStateId.CollectionEvent,
+            "collection_cards" when vision.Controls.Any(c => c.Id == "continue" && c.CanClick) => GameUiStateId.ChestOpened,
+            "collection_cards" => vision.Controls.FirstOrDefault(c => c.Id == "cardCount")?.Value.GetInt32() switch
+            {
+                2 => GameUiStateId.TwoChests,
+                3 => GameUiStateId.ThreeChests,
+                _ => GameUiStateId.Unknown
+            },
             "maps" => vision.Controls.Any(c => c.Id is "closeSearch" or "searchQuery")
                 ? GameUiStateId.MapSearch : GameUiStateId.MapGrid,
             "difficulty" => GameUiStateId.DifficultySelect,

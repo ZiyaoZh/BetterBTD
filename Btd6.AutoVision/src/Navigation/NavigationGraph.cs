@@ -52,6 +52,12 @@ internal sealed class NavigationGraph
         Edge("mail", "back", "home");
         Edge("home", "race", "event_race", EdgeUse.GoalAction);
         Edge("event_race", "back", "home");
+        Edge("home", "collection", "collection_event", EdgeUse.GoalAction);
+        Edge("collection_event", "play", "maps", EdgeUse.GoalAction);
+        Edge("collection_event", "back", "home");
+        Edge("collection_event", "collect", "collection_cards", EdgeUse.GoalAction);
+        Edge("collection_cards", "card", "collection_cards", EdgeUse.GoalAction);
+        Edge("collection_cards", "continue", "collection_event");
         ViaLoading(Edge("event_race", "start", "battle", EdgeUse.GoalAction) with { Interruptions = ["race_intro"] });
         Edge("home", "tv", "bloons_tube", EdgeUse.GoalAction);
         Edge("bloons_tube", "close", "home");
@@ -90,10 +96,11 @@ internal sealed class NavigationGraph
         Return(Edge("heroes", "back", "home", EdgeUse.Route, "maps", "difficulty", "easy", "medium", "hard", "coop_lobby"));
         foreach (var control in new[] { "heroCard", "selectHero", "skinCard" })
             Edge("heroes", control, "heroes", EdgeUse.GoalAction);
-        Edge("maps", "back", "home", EdgeUse.Route, "maps");
+        Edge("maps", "back", "home", EdgeUse.Route, "maps", "collection_event");
         Edge("maps", "search", "maps", EdgeUse.GoalAction);
         Edge("maps", "closeSearch", "maps", EdgeUse.Route);
         Edge("maps", "searchQuery", "maps", EdgeUse.Manual);
+        Edge("maps", "collectionFilter", "maps", EdgeUse.GoalAction);
         Edge("maps", "goldenBloonFilter", "maps", EdgeUse.GoalAction);
         Edge("maps", "monkeyTeamsFilter", "maps", EdgeUse.GoalAction);
         Opens(Edge("maps", "map", "difficulty", EdgeUse.GoalAction), "map_locked_notice");
@@ -206,6 +213,7 @@ internal sealed class NavigationGraph
         Event("battle", "完成目标回合", "victory_stats");
         Event("battle", "竞速完赛", "victory");
         Event("loading", "加载结束", "home");
+        Event("home", "收集活动奖励", "collection_event");
         Event("loading", "加载结束", "battle");
     }
 

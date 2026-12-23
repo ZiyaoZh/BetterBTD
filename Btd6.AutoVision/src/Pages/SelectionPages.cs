@@ -21,7 +21,7 @@ internal sealed class MapsPage() : SelectionPage("maps")
         [Back, ChangeHero, Card, CloseSearch, NextPage, .. Tiers,
             new Button("previousPage", "上一页"), new Button("search", "搜索"),
             SearchQuery, new Button("goldenBloonFilter", "金气球挑战筛选"),
-            new Button("monkeyTeamsFilter", "猴子小队挑战筛选"),
+            new Button("collectionFilter", "收集活动筛选"), new Button("monkeyTeamsFilter", "猴子小队挑战筛选"),
             new Button("friends", "好友"), new Button("community", "社区内容"),
             new Toggle("doubleCash", "双倍现金模式"), new Toggle("fastTrack", "快速路径模式"),
             new Toggle("mods", "模组开关"), new Toggle("talent", "天赋开关")];
