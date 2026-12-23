@@ -542,6 +542,9 @@ public sealed class AutoTaskRuntimeState
 
     public bool TryRecordStageCompletion(GameUiStateId state)
     {
+        if (Request.Kind == AutoTaskKind.Collection && state is not (GameUiStateId.Victory or GameUiStateId.StageSettlement))
+            return false;
+
         if (!_isStageCompletionPending ||
             (Request.LoopStageRunMode == LoopStageRunMode.FreeplayUntilRound
                 ? !IsSuccessfulFreeplayOutcome(this, state)

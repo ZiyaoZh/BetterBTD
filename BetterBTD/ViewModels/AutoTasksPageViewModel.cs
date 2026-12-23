@@ -445,7 +445,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
     }
 
     private static bool IsTaskUnavailable(string key) =>
-        key == AutoTaskKind.Collection.ToKey() || key == AutoTaskKind.Odyssey.ToKey();
+        key == AutoTaskKind.Odyssey.ToKey();
 
     private bool CanToggleTask(AutoTaskConfig? task)
     {
@@ -781,7 +781,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         foreach (var task in Tasks)
         {
             task.Title = _localizationService.T($"Tasks.{task.Key}.Title");
-            task.Description = _localizationService.T(task.Key == AutoTaskKind.Odyssey.ToKey() ? "Tasks.VisionUnavailable" : $"Tasks.{task.Key}.Description");
+            task.Description = _localizationService.T(IsTaskUnavailable(task.Key) ? "Tasks.VisionUnavailable" : $"Tasks.{task.Key}.Description");
             task.TutorialUrl = DocumentationLinks.ForAutoTask(task.Key);
             task.RunningButtonText = task.IsRunning ? _localizationService.T("Tasks.Stop") : _localizationService.T("Tasks.Start");
             task.SubscriptionLabel = ResolveSubscriptionLabel(task.Key);

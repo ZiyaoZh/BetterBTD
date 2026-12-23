@@ -8,6 +8,10 @@ using BetterBTD.Helpers;
 using BetterBTD.Models;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.GameElements;
+using BetterBTD.Models.MyScripts;
+using BetterBTD.Models.ScriptEditor;
+using BetterBTD.Models.ScriptExecution;
+using BetterBTD.Services.MyScripts;
 using BetterBTD.Services.Tasks.AutoTasks;
 using BetterBTD.Services.Tasks.Input;
 using BetterBTD.Tests.TestDoubles;
@@ -174,15 +178,114 @@ public sealed class MapSearchFlowTests
         Assert.Equal(AutoTaskDecisionKind.Wait, (await strategy.DecideNextAsync(state, arrival)).Kind);
     }
 
+    [Fact]
+    public async Task Collection_ReplaysRewardsOneCardPerFreshFrameThenReturnsToMaps()
+    {
+        var targets = new List<string>();
+        var (executor, state, _) = CreateNavigation(AutoTaskKind.Collection,
+            (_, c) => targets.Add(c.Id + c.InstanceId));
+        var strategy = AutoTaskStrategyRegistry.Instance.GetRequiredStrategy(AutoTaskKind.Collection);
+        var reader = new VisionReader();
+        long sequence = 0;
+        foreach (var file in new[] { "collect", "sniper", "insta", "continue", "ready" })
+        {
+            using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Vision", "Fixtures", $"collection-{file}.jpg"));
+            var frame = GameUiStateService.Observe(reader.Read(image), ++sequence, DateTimeOffset.UtcNow.AddSeconds(sequence));
+            Assert.Equal(AutoTaskDecisionKind.Navigate, (await strategy.DecideNextAsync(state, frame)).Kind);
+            Assert.True((await executor.ExecuteAsync(state, frame)).Succeeded);
+            Assert.Equal(AutoTaskDecisionKind.Wait, (await strategy.DecideNextAsync(state, frame)).Kind);
+            await executor.ExecuteAsync(state, frame);
+        }
+        Assert.Equal(["collect", "card1", "dismiss", "continue", "play"], targets);
+        Assert.Equal(0, state.CompletedStageCount);
+    }
+
+    [Theory]
+    [InlineData("simple")]
+    [InlineData("double-cash")]
+    [InlineData("fast-track")]
+    [InlineData("double-cash-fast-track")]
+    public async Task Collection_UsesExpertBonusAndBoundVariantOncePerStage(string variant)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.btd");
+        var targets = new List<string>();
+        var (executor, state, _) = CreateNavigation(AutoTaskKind.Collection, (_, c) => targets.Add(c.InstanceId ?? c.Id), variant);
+        var strategy = AutoTaskStrategyRegistry.Instance.GetRequiredStrategy(AutoTaskKind.Collection);
+        var slot = ManagedScriptSlotIdFactory.CreateCollectionSlotId(variant, GameMapType.Infernal);
+        state.Request.BoundScriptPaths = new() { [slot] = path };
+        using var image = new Bitmap(Path.Combine(AppContext.BaseDirectory, "Vision", "Fixtures", "collection-results.jpg"));
+        var vision = new VisionReader().Read(image);
+        var at = DateTimeOffset.UtcNow.AddSeconds(5);
+        var result = GameUiStateService.Observe(vision, 2, at);
+        var button = Card("dummy") with { Id = "collectionFilter", InstanceId = null };
+        var search = Search(1, at, Card("Infernal"), button);
+        Assert.Equal(AutoTaskDecisionKind.Navigate, (await strategy.DecideNextAsync(state, search)).Kind);
+        await executor.ExecuteAsync(state, search);
+        Assert.Equal(["collectionFilter"], targets);
+        Assert.Equal("Error.AutoTask.Collection.ScriptNotBound", (await strategy.DecideNextAsync(state, result)).FailureMessageKey);
+        try
+        {
+            var document = new ScriptDocument();
+            ScriptDocumentService.Instance.Save(path, document);
+            Assert.Equal("Error.AutoTask.Collection.InvalidScript", (await strategy.DecideNextAsync(state, result)).FailureMessageKey);
+            document.Metadata.Map = nameof(GameMapType.Infernal);
+            document.Metadata.Difficulty = nameof(StageDifficulty.Hard);
+            document.Metadata.Mode = nameof(StageMode.Standard);
+            ScriptDocumentService.Instance.Save(path, document);
+            Assert.Equal(AutoTaskDecisionKind.Navigate, (await strategy.DecideNextAsync(state, result)).Kind);
+            await executor.ExecuteAsync(state, result);
+            state.SetProperty(CollectionAutoTaskStrategy.HeroSelected, true);
+            var mode = GameUiStateService.Observe(new VisionSnapshot("recognized", "hard", null,
+                [button with { Id = "standard" }]), 3, at.AddSeconds(1));
+            await executor.ExecuteAsync(state, mode);
+            Assert.Equal(["collectionFilter", "Infernal", "standard"], targets);
+            var battle = GameUiStateService.Observe(new VisionSnapshot("recognized", "battle", null, []), 4, at.AddSeconds(2));
+            Assert.True(GameUiActionExecutor.HasExpectedStage(state, battle));
+            var start = await strategy.DecideNextAsync(state, battle);
+            Assert.Equal(AutoTaskDecisionKind.StartScriptExecution, start.Kind);
+            Assert.Equal(slot, start.ScriptQuery?.SlotId);
+            Assert.Equal(path, start.ScriptQuery?.PreferredFilePath);
+            Assert.Equal(StageDifficulty.Hard, start.ScriptQuery?.StageTarget?.Difficulty);
+            Assert.Equal(AutoTaskDecisionKind.Wait, (await strategy.DecideNextAsync(state, battle)).Kind);
+            state.RecordScriptExecutionResult(new ScriptExecutionResult
+            {
+                Status = ScriptExecutionStatus.Completed, ExecutedStepCount = 1, LastCompletedStepIndex = 0
+            });
+            Assert.False(state.TryRecordStageCompletion(GameUiStateId.Reward));
+            Assert.False(state.TryRecordStageCompletion(GameUiStateId.ChestOpened));
+            Assert.True(state.TryRecordStageCompletion(GameUiStateId.StageSettlement));
+            Assert.False(state.TryRecordStageCompletion(GameUiStateId.Victory));
+            var home = GameUiStateService.Observe(new VisionSnapshot("recognized", "home", null, []), 5, at.AddSeconds(3));
+            await strategy.DecideNextAsync(state, home);
+            Assert.False(state.TryGetProperty<CollectionAutoTaskStrategy.Stage>(CollectionAutoTaskStrategy.StageKey, out _));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Collection_RejectsAmbiguousLockedOrUnmarkedExpertMaps()
+    {
+        var bonus = JsonSerializer.SerializeToElement(new { tier = "Expert", collectionBonus = true });
+        var card = Card("Infernal") with { Value = bonus };
+        GameUiSnapshot Frame(params VisionControl[] cards) => Search(1, DateTimeOffset.UtcNow, cards);
+        Assert.Null(CollectionAutoTaskStrategy.FindBonusMap(Frame(card, Card("Dark Castle") with { Value = bonus }), out _));
+        Assert.Null(CollectionAutoTaskStrategy.FindBonusMap(Frame(card with { CanClick = false }), out _));
+        Assert.Null(CollectionAutoTaskStrategy.FindBonusMap(Frame(Card("Infernal")), out _));
+        Assert.Null(CollectionAutoTaskStrategy.FindBonusMap(Frame(Card("Logs") with { Value = bonus }), out _));
+    }
+
     private static (GameUiActionExecutor Executor, AutoTaskRuntimeState State, RecordingInputSimulationCommandDispatcher Dispatcher) CreateNavigation(
-        AutoTaskKind kind = AutoTaskKind.LoopStage, Action<GameUiSnapshot, VisionControl>? targetSelected = null)
+        AutoTaskKind kind = AutoTaskKind.LoopStage, Action<GameUiSnapshot, VisionControl>? targetSelected = null, string variant = "")
     {
         var dispatcher = new RecordingInputSimulationCommandDispatcher();
         var input = new ScriptInputSimulationService(new FakeScriptInputSimulationEnvironment(
             new GameWindowInfo((nint)123, "test", new NativeWindowBounds(0, 0, 1920, 1080),
                 new NativeWindowBounds(0, 0, 1920, 1080), 1d)), dispatcher);
         var executor = new GameUiActionExecutor(input);
-        var state = new AutoTaskRuntimeState(new AutoTaskRequest { Kind = kind,
+        var state = new AutoTaskRuntimeState(new AutoTaskRequest { Kind = kind, VariantKey = variant,
             StageTarget = new StageEntryTarget { Map = GameMapType.Logs, Difficulty = StageDifficulty.Easy, Mode = StageMode.Standard } })
         {
             NavigationTargetSelected = targetSelected

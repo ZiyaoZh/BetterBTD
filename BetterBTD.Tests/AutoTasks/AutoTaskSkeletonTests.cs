@@ -685,7 +685,7 @@ public sealed partial class AutoTaskSkeletonTests
         var scriptExecutor = new DelayedCancellationAutoTaskScriptExecutor();
         await using var runtime = CreateRuntimeServices(
             uiStateService,
-            new RecordingGameUiActionExecutor(),
+            CreateCollectionExecutor(),
             new RecordingAutoTaskScriptResolver("collection-stage.json"),
             scriptExecutor);
         var runtimeServices = runtime.Services;
@@ -709,7 +709,7 @@ public sealed partial class AutoTaskSkeletonTests
             },
             cancellationSource.Token);
 
-        runtime.Navigation.Publish(GameUiStateId.InLevel);
+        await EnterCollectionStageAsync(runtime, runner);
         await scriptExecutor.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
         cancellationSource.Cancel();
         try
@@ -778,7 +778,7 @@ public sealed partial class AutoTaskSkeletonTests
 
         await using var runtime = CreateRuntimeServices(
             uiStateService,
-            new RecordingGameUiActionExecutor(),
+            CreateCollectionExecutor(),
             new RecordingAutoTaskScriptResolver("collection-stage.json"),
             scriptExecutor);
         var runtimeServices = runtime.Services;
@@ -802,7 +802,7 @@ public sealed partial class AutoTaskSkeletonTests
                 ScriptOffLevelGracePeriod = TimeSpan.Zero
             });
 
-        runtime.Navigation.Publish(GameUiStateId.InLevel);
+        await EnterCollectionStageAsync(runtime, runner);
         await scriptExecutor.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
         runtime.Navigation.Publish(GameUiStateId.Defeat);
 
@@ -825,7 +825,7 @@ public sealed partial class AutoTaskSkeletonTests
 
         await using var runtime = CreateRuntimeServices(
             uiStateService,
-            new RecordingGameUiActionExecutor(),
+            CreateCollectionExecutor(),
             new RecordingAutoTaskScriptResolver("collection-stage.json"),
             scriptExecutor);
         var runtimeServices = runtime.Services;
@@ -849,7 +849,7 @@ public sealed partial class AutoTaskSkeletonTests
                 ScriptOffLevelGracePeriod = TimeSpan.Zero
             });
 
-        runtime.Navigation.Publish(GameUiStateId.InLevel);
+        await EnterCollectionStageAsync(runtime, runner);
         await scriptExecutor.Started.Task.WaitAsync(TimeSpan.FromSeconds(2));
         runtime.Navigation.Publish(GameUiStateId.StageSettlement);
 
@@ -1471,6 +1471,41 @@ public sealed partial class AutoTaskSkeletonTests
         }
     }
 
+    private static GameUiActionExecutor CreateCollectionExecutor()
+    {
+        var input = new ScriptInputSimulationService(new FakeScriptInputSimulationEnvironment(
+            new GameWindowInfo((nint)123, "test", new NativeWindowBounds(0, 0, 1920, 1080),
+                new NativeWindowBounds(0, 0, 1920, 1080), 1d)), new RecordingInputSimulationCommandDispatcher());
+        return new GameUiActionExecutor(input);
+    }
+
+    private static async Task EnterCollectionStageAsync(TestAutoTaskRuntime runtime, AutoTaskRunner runner)
+    {
+        var session = Assert.IsType<AutoTaskExecutionSession>(runner.CurrentSession);
+        var waitingFrames = new System.Collections.Concurrent.ConcurrentDictionary<DateTimeOffset, byte>();
+        session.ProgressChanged += (_, progress) =>
+        {
+            if (progress is { CurrentActivity: AutoTaskActivityKind.Waiting, LastUiSnapshot.CapturedAt: var observedAt })
+                waitingFrames.TryAdd(observedAt, 0);
+        };
+        var at = DateTimeOffset.UtcNow.AddSeconds(3);
+        var timeout = TimeSpan.FromSeconds(2);
+        var standard = new VisionControl("standard", null, new System.Drawing.Rectangle(20, 20, 20, 20),
+            "available", true, default);
+        runtime.Navigation.Publish(GameUiStateId.EasyModeSelect,
+            new VisionSnapshot("recognized", "easy", null, [standard]), at);
+        await WaitUntilAsync(() => session.GetSnapshot().NavigationTarget?.Id == "standard", timeout);
+
+        var battle = new VisionSnapshot("recognized", "battle", null, []);
+        foreach (int milliseconds in new[] { 100, 500, 900 })
+        {
+            var captured = at.AddMilliseconds(milliseconds);
+            runtime.Navigation.Publish(GameUiStateId.InLevel, battle, captured);
+            await WaitUntilAsync(() => waitingFrames.ContainsKey(captured), timeout);
+        }
+        runtime.Navigation.Publish(GameUiStateId.InLevel, battle, at.AddMilliseconds(1300));
+    }
+
     private sealed class InterruptAwareCollectionStrategy : IAutoTaskStrategy
     {
         public AutoTaskKind Kind => AutoTaskKind.Collection;
@@ -1483,6 +1518,16 @@ public sealed partial class AutoTaskSkeletonTests
             CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
+
+            if (snapshot.State == GameUiStateId.EasyModeSelect)
+            {
+                var query = new AutoTaskScriptQuery { Kind = Kind, StageTarget = state.Request.StageTarget,
+                    PreferredFilePath = state.Request.PreferredScriptPath };
+                state.SetProperty(CollectionAutoTaskStrategy.StageKey,
+                    new CollectionAutoTaskStrategy.Stage(state.Request.StageTarget, HeroType.Quincy, query));
+                state.SetProperty(CollectionAutoTaskStrategy.HeroSelected, true);
+                state.SetProperty("Vision.SelectedMap", state.Request.StageTarget.Map);
+            }
 
             if (state.HasPendingScriptOutcome)
             {

@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Btd6.AutoVision;
 using BetterBTD.Core.AutoTasks.Runtime;
+using BetterBTD.Core.AutoTasks.Strategies;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.GameElements;
 using BetterBTD.Services.Tasks.Input;
@@ -30,7 +31,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
     public static GameUiActionExecutor Instance { get; } = new(ScriptInputSimulationService.Instance);
 
     internal static bool SupportsStageNavigation(AutoTaskKind kind) =>
-        kind is AutoTaskKind.MonkeyXp or AutoTaskKind.LoopStage or AutoTaskKind.BlackBorder or AutoTaskKind.GoldBalloon;
+        kind is AutoTaskKind.Collection or AutoTaskKind.MonkeyXp or AutoTaskKind.LoopStage or AutoTaskKind.BlackBorder or AutoTaskKind.GoldBalloon;
 
     internal static bool IsSharedDismissiblePopup(GameUiSnapshot snapshot) =>
         snapshot.Vision is { Status: "recognized", PopupId: "race_results" or "boss_rush_results" or "boss_results" or "dlc_offer" or "network_error" };
@@ -210,12 +211,29 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         }
 
         if (vision.PageId == "event_race") return Click("back");
+        if (state.Request.Kind == AutoTaskKind.Collection)
+        {
+            if (vision.PageId == "collection_event")
+            {
+                ResetBattleOwnership(state);
+                state.RemoveProperty("Vision.SelectedMap");
+                if (Find("collect") is { } collect) return Apply(collect, "collect");
+                if (Find("play")?.CanClick == true) return Click("play");
+                return Click("back");
+            }
+            if (vision.PageId == "collection_cards")
+            {
+                var card = vision.Controls.FirstOrDefault(c => c.Id == "card" && c.CanClick);
+                return card is null ? Click("continue") : Apply(card, $"card.{card.InstanceId}");
+            }
+        }
         if (snapshot.State == GameUiStateId.MainMenu)
         {
             state.RemoveProperty(RouteKey);
             state.RemoveProperty("Vision.SelectedMap");
             ResetBattleOwnership(state);
-            return Click("play");
+            return Click(state.Request.Kind == AutoTaskKind.Collection && Find("collection")?.CanClick == true
+                ? "collection" : "play");
         }
         if (snapshot.State == GameUiStateId.InLevel)
         {
@@ -234,6 +252,17 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
             if (last?.Screen != screen || !last.Target.StartsWith("map.", StringComparison.Ordinal))
                 state.RemoveProperty("Vision.SelectedMap");
             ResetBattleOwnership(state);
+        }
+
+        if (vision.PageId == "maps" && state.Request.Kind == AutoTaskKind.Collection)
+        {
+            if (snapshot.State != GameUiStateId.MapSearch) return Click("search");
+            var card = CollectionAutoTaskStrategy.FindBonusMap(snapshot, out var map);
+            if (card is null)
+                return Click("collectionFilter");
+            if (target?.Map != map)
+                return Wait("Waiting for the script matching the expert bonus map.");
+            return Apply(card, $"map.{map}", () => state.SetProperty("Vision.SelectedMap", map));
         }
 
         if (vision.PageId == "maps" && state.Request.Kind == AutoTaskKind.GoldBalloon)
@@ -265,7 +294,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
                 return Click("back");
         }
 
-        if (target is null && state.Request.Kind == AutoTaskKind.MonkeyXp)
+        if (target is null && state.Request.Kind is AutoTaskKind.MonkeyXp or AutoTaskKind.Collection)
             return Click(Find("closeSearch")?.CanClick == true ? "closeSearch" : "back");
 
         if (target is null) return Fail("The active task has no resolved stage metadata.");
@@ -417,6 +446,8 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
             return new(loop.Target.Map, loop.Target.Difficulty, loop.Target.Mode, loop.Hero, LoopStageAutoTaskStateKeys.HeroSelected);
         if (state.TryGetProperty<BlackBorderAutoTaskScriptContext>(BlackBorderAutoTaskStateKeys.ResolvedScriptContext, out var black))
             return new(black.Target.Map, black.Target.Difficulty, black.Target.Mode, black.Hero, BlackBorderAutoTaskStateKeys.HeroSelected);
+        if (state.TryGetProperty<CollectionAutoTaskStrategy.Stage>(CollectionAutoTaskStrategy.StageKey, out var collection))
+            return new(collection.Target.Map, collection.Target.Difficulty, collection.Target.Mode, collection.Hero, CollectionAutoTaskStrategy.HeroSelected);
         if (state.TryGetProperty<GoldBalloonAutoTaskScriptContext>(GoldBalloonAutoTaskStateKeys.ResolvedScriptContext, out var gold))
             return new(gold.Map, gold.Difficulty, gold.Mode, gold.Hero, GoldBalloonAutoTaskStateKeys.HeroSelected);
         return null;

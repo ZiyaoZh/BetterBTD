@@ -346,6 +346,8 @@ public sealed class UserFacingErrorService
         return baseKey switch
         {
             "Error.AutoTask.LoopStage.ScriptNotConfigured" or
+            "Error.AutoTask.Collection.ScriptNotBound" or
+            "Error.AutoTask.Collection.InvalidScript" or
             "Error.AutoTask.GoldBalloon.ScriptNotBound" or
             "Error.AutoTask.Race.ScriptNotConfigured" or
             "Error.AutoTask.Odyssey.InsufficientScripts" => ErrorDialogActionKind.OpenTaskScriptConfig,

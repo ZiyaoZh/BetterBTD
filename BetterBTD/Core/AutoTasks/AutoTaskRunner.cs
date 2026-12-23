@@ -845,6 +845,8 @@ public sealed class AutoTaskRunner
         if (snapshot.State is GameUiStateId.MainMenu
             or GameUiStateId.MapGrid
             or GameUiStateId.MapSearch
+            or GameUiStateId.CollectionEvent
+            or GameUiStateId.CollectionEventClaimable
             or GameUiStateId.MapCategorySelect)
         {
             if (ownership != StageBattleOwnershipState.Unlinked)

@@ -123,6 +123,7 @@ public sealed class StageBattleOwnershipFlowTests
     [Theory]
     [InlineData(AutoTaskKind.BlackBorder)]
     [InlineData(AutoTaskKind.GoldBalloon)]
+    [InlineData(AutoTaskKind.Collection)]
     public async Task StageNavigationTasks_StartedInBattle_ExitViaPauseHomeWithoutFailing(AutoTaskKind kind)
     {
         var executor = CreateExecutor();
