@@ -26,7 +26,10 @@ internal sealed class FeaturedInstas
 
     private const double MinMatchScore = 0.55;
     private const double MinScoreMargin = 0.05;
+    private const double FastAcceptScore = 0.78;
+    private const double FastAcceptMargin = 0.12;
     private const double MinGlowRatio = 0.12;
+    private static readonly int[] SearchOffsets = [0, -3, 3];
 
     private readonly int size;
     private readonly int[] validPixelIndices;
@@ -49,8 +52,8 @@ internal sealed class FeaturedInstas
             return null;
 
         int size = file.Size;
-        int badgeMinX = size * 60 / 100;
-        int badgeMaxY = size * 38 / 100;
+        int badgeMinX = size * 56 / 100;
+        int badgeMaxY = size * 40 / 100;
         List<int> valid = [];
         for (int y = 0; y < size; y++)
         for (int x = 0; x < size; x++)
@@ -88,27 +91,56 @@ internal sealed class FeaturedInstas
             var patchRgb = new byte[size * size * 3];
             foreach (var slot in Slots)
             {
-                SampleInnerPatch(pixels, image.Width, image.Height, slot, patchRgb);
-                var query = BuildNormalizedVector(patchRgb, validPixelIndices);
-                if (query is null)
-                    continue;
-
                 double bestScore = -1.0;
                 double secondScore = -1.0;
                 string? bestTower = null;
-                foreach (var template in templates)
+                bool fastAccepted = false;
+
+                foreach (int dy in SearchOffsets)
                 {
-                    double score = Dot(query, template.Vector);
-                    if (score > bestScore)
+                    foreach (int dx in SearchOffsets)
                     {
-                        secondScore = bestScore;
-                        bestScore = score;
-                        bestTower = template.Tower;
+                        SampleInnerPatch(pixels, image.Width, image.Height, slot, dx, dy, patchRgb);
+                        var query = BuildNormalizedVector(patchRgb, validPixelIndices);
+                        if (query is null)
+                            continue;
+
+                        double localBest = -1.0;
+                        double localSecond = -1.0;
+                        string? localTower = null;
+                        foreach (var template in templates)
+                        {
+                            double score = Dot(query, template.Vector);
+                            if (score > localBest)
+                            {
+                                localSecond = localBest;
+                                localBest = score;
+                                localTower = template.Tower;
+                            }
+                            else if (score > localSecond)
+                            {
+                                localSecond = score;
+                            }
+                        }
+
+                        if (localBest > bestScore)
+                        {
+                            bestScore = localBest;
+                            secondScore = localSecond;
+                            bestTower = localTower;
+                        }
+
+                        if (dx == 0 && dy == 0 &&
+                            localBest >= FastAcceptScore &&
+                            localBest - localSecond >= FastAcceptMargin)
+                        {
+                            fastAccepted = true;
+                            break;
+                        }
                     }
-                    else if (score > secondScore)
-                    {
-                        secondScore = score;
-                    }
+
+                    if (fastAccepted)
+                        break;
                 }
 
                 if (bestTower is null || bestScore < MinMatchScore || bestScore - secondScore < MinScoreMargin)
@@ -126,11 +158,11 @@ internal sealed class FeaturedInstas
         return results;
     }
 
-    private unsafe void SampleInnerPatch(BitmapData pixels, int imgW, int imgH, Area slot, byte[] destRgb)
+    private unsafe void SampleInnerPatch(BitmapData pixels, int imgW, int imgH, Area slot, int dx, int dy, byte[] destRgb)
     {
         // Inner card area excluding border (~6px inset on 1920x1080)
-        double left = (slot.X + 6) * (double)imgW / Area.ReferenceWidth;
-        double top = (slot.Y + 6) * (double)imgH / Area.ReferenceHeight;
+        double left = (slot.X + 6 + dx) * (double)imgW / Area.ReferenceWidth;
+        double top = (slot.Y + 6 + dy) * (double)imgH / Area.ReferenceHeight;
         double width = (slot.W - 12) * (double)imgW / Area.ReferenceWidth;
         double height = (slot.H - 12) * (double)imgH / Area.ReferenceHeight;
 

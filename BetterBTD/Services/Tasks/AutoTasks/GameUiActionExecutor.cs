@@ -14,11 +14,15 @@ namespace BetterBTD.Services.Tasks.AutoTasks;
 public sealed class GameUiActionExecutor : IGameUiActionExecutor
 {
     private readonly ScriptInputSimulationService _input;
+    private readonly Func<(bool Enabled, IReadOnlyList<string>? Priority)> _featuredInstaConfigProvider;
     internal const string ResumeUnexpectedPauseKey = "Vision.ResumeUnexpectedPause";
     internal const string BattleOwnershipKey = "Vision.BattleOwnership";
     private const string StartedModeKey = "Vision.StartedMode";
     private const string LastInputKey = "Vision.LastInput";
     private const string RacePaymentKey = "Vision.RacePayment";
+    private const string CollectionFeaturedWaitSinceKey = "Vision.CollectionFeaturedWaitSince";
+    private static readonly TimeSpan FeaturedInstaStabilizeTimeout = TimeSpan.FromMilliseconds(2500);
+    private const int ExpectedFeaturedInstaSlotCount = 4;
     private const string RouteKey = "Vision.BattleRoute";
     private const string HeroScrollKey = "Vision.HeroScroll";
     private const int FullHeroCardHeight = 168;
@@ -28,9 +32,18 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
     private sealed record BattleRoute(GameMapType Map, StageDifficulty Difficulty, StageMode Mode, VisionNavigator Planner);
     private sealed record Target(GameMapType Map, StageDifficulty Difficulty, StageMode Mode, HeroType Hero, string HeroKey);
 
-    internal GameUiActionExecutor(ScriptInputSimulationService input) => _input = input;
+    internal GameUiActionExecutor(
+        ScriptInputSimulationService input,
+        Func<(bool Enabled, IReadOnlyList<string>? Priority)>? featuredInstaConfigProvider = null)
+    {
+        _input = input;
+        _featuredInstaConfigProvider = featuredInstaConfigProvider ?? (() => (false, null));
+    }
 
-    public static GameUiActionExecutor Instance { get; } = new(ScriptInputSimulationService.Instance);
+    public static GameUiActionExecutor Instance { get; } = new(
+        ScriptInputSimulationService.Instance,
+        () => (ConfigurationService.Instance.Current.CollectionFeaturedInstaAutoSelectEnabled,
+            ConfigurationService.Instance.Current.CollectionFeaturedInstaPriority));
 
     internal static bool SupportsStageNavigation(AutoTaskKind kind) =>
         kind is AutoTaskKind.Collection or AutoTaskKind.MonkeyXp or AutoTaskKind.LoopStage or AutoTaskKind.BlackBorder or AutoTaskKind.GoldBalloon;
@@ -222,27 +235,65 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
                 state.RemoveProperty("Vision.SelectedMap");
                 if (Find("collect") is { } collect)
                 {
-                    var cfg = ConfigurationService.Instance.Current;
-                    if (TrySelectFeaturedInstaToClick(
-                            vision.Controls,
-                            cfg.CollectionFeaturedInstaAutoSelectEnabled,
-                            cfg.CollectionFeaturedInstaPriority,
-                            out var featuredCard,
-                            out var featuredActionId))
+                    var (featuredEnabled, featuredPriority) = _featuredInstaConfigProvider();
+                    bool wantsFeaturedSelection = featuredEnabled &&
+                        featuredPriority is { Count: > 0 };
+                    if (wantsFeaturedSelection)
                     {
-                        bool exhaustedAttempts = last is not null &&
-                            last.Screen == screen &&
-                            last.Target == featuredActionId &&
-                            last.State == signature &&
-                            last.Attempts >= 2;
-                        if (!exhaustedAttempts)
-                            return Apply(featuredCard, featuredActionId);
+                        var featuredCount = CountRecognizedFeaturedInstas(vision.Controls);
+                        if (featuredCount < ExpectedFeaturedInstaSlotCount)
+                        {
+                            var hasWaitStart = state.TryGetProperty<DateTimeOffset>(CollectionFeaturedWaitSinceKey, out var recorded);
+                            var waitSince = hasWaitStart ? recorded : snapshot.CapturedAt;
+                            if (!hasWaitStart)
+                            {
+                                state.SetProperty(CollectionFeaturedWaitSinceKey, waitSince);
+                                var collectCenter = new Point(
+                                    collect.Bounds.X + collect.Bounds.Width / 2d,
+                                    collect.Bounds.Y + collect.Bounds.Height / 2d);
+                                _input.MoveMouseToScriptCoordinate(collectCenter);
+                            }
+
+                            if (snapshot.CapturedAt - waitSince < FeaturedInstaStabilizeTimeout)
+                            {
+                                return Wait($"Waiting for all {ExpectedFeaturedInstaSlotCount} Featured Insta cards to stabilize ({featuredCount}/{ExpectedFeaturedInstaSlotCount} recognized).");
+                            }
+                        }
+
+                        if (TrySelectFeaturedInstaToClick(
+                                vision.Controls,
+                                featuredEnabled,
+                                featuredPriority,
+                                out var featuredCard,
+                                out var featuredActionId))
+                        {
+                            bool exhaustedAttempts = last is not null &&
+                                last.Screen == screen &&
+                                last.Target == featuredActionId &&
+                                last.State == signature &&
+                                last.Attempts >= 2;
+                            if (!exhaustedAttempts)
+                            {
+                                // Reset stabilization timer so we wait for the clicked card's new selected state
+                                // to pass temporal stabilization instead of acting on an intermediate 3-card frame.
+                                state.RemoveProperty(CollectionFeaturedWaitSinceKey);
+                                var collectCenter = new Point(
+                                    collect.Bounds.X + collect.Bounds.Width / 2d,
+                                    collect.Bounds.Y + collect.Bounds.Height / 2d);
+                                return Apply(featuredCard, featuredActionId,
+                                    () => _input.MoveMouseToScriptCoordinate(collectCenter));
+                            }
+                        }
                     }
+
+                    state.RemoveProperty(CollectionFeaturedWaitSinceKey);
                     return Apply(collect, "collect");
                 }
+                state.RemoveProperty(CollectionFeaturedWaitSinceKey);
                 if (Find("play")?.CanClick == true) return Click("play");
                 return Click("back");
             }
+            state.RemoveProperty(CollectionFeaturedWaitSinceKey);
             if (vision.PageId == "collection_cards")
             {
                 var card = vision.Controls.FirstOrDefault(c => c.Id == "card" && c.CanClick);
@@ -499,6 +550,14 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         }
 
         return false;
+    }
+
+    internal static int CountRecognizedFeaturedInstas(IReadOnlyList<VisionControl> controls)
+    {
+        return controls.Count(c =>
+            c.Id == "featuredInsta" &&
+            c.CanClick &&
+            !string.IsNullOrWhiteSpace(c.InstanceId));
     }
 
     internal static bool TrySelectFeaturedInstaToClick(
