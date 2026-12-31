@@ -118,6 +118,7 @@ internal sealed class Recognizer
     private static readonly int[] LevelBackdropLeft = new Area(520, 430, 76, 76).Offsets();
     private static readonly int[] LevelBackdropRight = new Area(1324, 430, 76, 76).Offsets();
     private readonly MapSelection maps;
+    private readonly FeaturedInstas? featuredInstas;
     private readonly CoopRecognition coop;
     private readonly Profile[] heroProfiles;
     private readonly Dictionary<string, byte[]> heroTitles;
@@ -196,6 +197,7 @@ internal sealed class Recognizer
         playerLevelUp = profiles.First(p => p.Definition.Key == "player_level_up");
         maps = new MapSelection(Path.Combine(Path.GetDirectoryName(configPath)!, "map-catalog.json"));
         coop = new CoopRecognition(Path.Combine(Path.GetDirectoryName(configPath)!, "coop.json"));
+        featuredInstas = FeaturedInstas.TryLoad(Path.Combine(Path.GetDirectoryName(configPath)!, "featured-instas.json"));
         mapProfiles = profiles.Where(p => p.Definition.Key is "maps" or "map_search" or "map_search_results")
             .ToDictionary(p => p.Definition.Key);
         var mapProfile = mapProfiles["maps"];
@@ -239,7 +241,7 @@ internal sealed class Recognizer
                 new("弹窗正文", new(515, 510, 890, 145), null),
                 new("OK", new(840, 714, 236, 88), null)
             ], "battle_tutorial");
-        if (CollectionEvent.Read(bitmap) is { } collection)
+        if (CollectionEvent.Read(bitmap, featuredInstas) is { } collection)
             return collection;
         if (MonkeyInventoryPage.Read(bitmap) is { } monkeys)
             return monkeys;

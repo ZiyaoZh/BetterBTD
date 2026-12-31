@@ -49,6 +49,20 @@ internal sealed class CollectionCard() : Button("card", "翻卡")
     protected override string InstanceId(VisualControl visual) => visual.Label[Label.Length..];
 }
 
+internal sealed class FeaturedInstaCard() : Button("featuredInsta", "精选Insta:")
+{
+    public override bool Repeated => true;
+    public override Type ValueType => typeof(bool);
+    public override bool Matches(VisualControl visual) => visual.Label.StartsWith(Label, StringComparison.Ordinal);
+    protected override string InstanceId(VisualControl visual) => visual.Label[Label.Length..];
+    protected override object? ReadValue(VisualControl visual) => visual.State switch
+    {
+        "已选中" => true,
+        "未选中" => false,
+        _ => null
+    };
+}
+
 internal sealed class TextLabel(string id, string label) : GameControl(id, label, false)
 {
     public override string Kind => "label";

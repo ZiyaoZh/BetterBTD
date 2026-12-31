@@ -17,10 +17,10 @@ internal sealed class CollectionEvent(Bitmap image)
     private static bool Pine(Color c) => c.G is > 35 and < 115 && c.G > c.R + 12 && c.G > c.B + 12;
     private static bool Green(Color c) => c.G > 165 && c.G > c.R + 60 && c.B < 80;
 
-    public static Detection? Read(Bitmap image)
+    public static Detection? Read(Bitmap image, FeaturedInstas? featuredInstas = null)
     {
         var screen = new CollectionEvent(image);
-        return screen.ReadPage() ?? screen.ReadCards() ?? screen.ReadInsta();
+        return screen.ReadPage(featuredInstas) ?? screen.ReadCards() ?? screen.ReadInsta();
     }
 
     // Share battle reward handling, including the optional skip-all button.
@@ -67,8 +67,11 @@ internal sealed class CollectionEvent(Bitmap image)
                 !HasCaption(x))
                 controls.Add(new($"翻卡{i}", new(x * 3 / 2 - 75, 459, 150, 150), null));
         }
-        if (controls.Count == 1 && Count(570, 642, 35, 30, Green) > 175 &&
-            Count(675, 642, 35, 30, Green) > 175 && Count(610, 640, 60, 36, White) > 45)
+        if (controls.Count == 1 &&
+            Count(566, 632, 148, 50, Green) > 650 &&
+            Count(570, 636, 140, 10, Green) > 140 &&
+            Count(570, 670, 140, 10, Green) > 120 &&
+            Count(610, 640, 60, 36, White) > 45)
             controls.Add(new("继续", new(828, 942, 264, 96), null));
         return new("collection_cards", "收集开箱", controls.ToArray());
     }
@@ -90,7 +93,7 @@ internal sealed class CollectionEvent(Bitmap image)
     internal static bool Red(Color c) => c.R > 100 && c.R > c.G * 2 && c.R > c.B * 2;
     private static bool Cyan(Color c) => c.B > 185 && c.G > 135 && c.R < 100;
 
-    private Detection? ReadPage()
+    private Detection? ReadPage(FeaturedInstas? featuredInstas)
     {
         if (!Gold(Pixel(490, 40)) || !Gold(Pixel(785, 40)) ||
             Count(500, 18, 280, 12, Gold) < 680 ||
@@ -110,9 +113,16 @@ internal sealed class CollectionEvent(Bitmap image)
             controls.Add(new("返回", new(34, 14, 86, 86), null));
         if (Count(1160, 590, 80, 72, Green) > 480 && Count(1184, 604, 40, 50, White) > 165)
             controls.Add(new("开始", new(1712, 850, 182, 180), null));
-        if (Count(570, 435, 36, 30, Green) > 185 && Count(673, 435, 36, 30, Green) > 185 &&
+        // English "COLLECT" is wider than Chinese "收集", covering part of the left/right green wings.
+        if (Count(566, 424, 148, 50, Green) > 650 &&
+            Count(570, 424, 140, 14, Green) > 180 &&
+            Count(570, 462, 140, 14, Green) > 120 &&
             Count(610, 433, 60, 34, White) > 50)
+        {
             controls.Add(new("收集", new(834, 627, 250, 94), null));
+            if (featuredInstas is not null)
+                controls.AddRange(featuredInstas.ReadControls(image));
+        }
         return new("collection_event", "收集活动", controls.ToArray());
     }
 }
