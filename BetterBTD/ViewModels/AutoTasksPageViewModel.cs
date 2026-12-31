@@ -76,6 +76,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
     private readonly Dictionary<string, TaskRuntimeWindowViewModel> _runtimeViewModelsByTaskKey = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, TextFileEditorWindow> _textEditorWindowsByKey = new(StringComparer.OrdinalIgnoreCase);
     private CollectionScriptBindingWindow? _collectionScriptBindingWindow;
+    private FeaturedInstaPriorityWindow? _featuredInstaPriorityWindow;
     private readonly Dictionary<AutoTaskKind, GoldBalloonScriptBindingWindow> _mapScriptBindingWindows = [];
     private BlackBorderScriptBindingWindow? _blackBorderScriptBindingWindow;
     private bool _isImportingAssets;
@@ -152,6 +153,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         ToggleTaskCommand = new RelayCommand<AutoTaskConfig?>(ToggleTask, CanToggleTask);
         OpenTutorialCommand = new RelayCommand<AutoTaskConfig?>(OpenTutorial);
         OpenTaskScriptConfigCommand = new RelayCommand<AutoTaskConfig?>(OpenTaskScriptConfig);
+        OpenFeaturedInstaConfigCommand = new RelayCommand<AutoTaskConfig?>(OpenFeaturedInstaConfig);
         ExportSubscriptionCommand = new RelayCommand<AutoTaskConfig?>(ExportSubscription);
         ImportSubscriptionPackageCommand = new AsyncRelayCommand(ImportSubscriptionPackageAsync, CanImportAssets);
         ImportSingleScriptCommand = new AsyncRelayCommand(ImportSingleScriptAsync, CanImportAssets);
@@ -183,6 +185,8 @@ public sealed class AutoTasksPageViewModel : ObservableObject
     public IRelayCommand<AutoTaskConfig?> OpenTutorialCommand { get; }
 
     public IRelayCommand<AutoTaskConfig?> OpenTaskScriptConfigCommand { get; }
+
+    public IRelayCommand<AutoTaskConfig?> OpenFeaturedInstaConfigCommand { get; }
 
     public IRelayCommand<AutoTaskConfig?> ExportSubscriptionCommand { get; }
 
@@ -217,6 +221,10 @@ public sealed class AutoTasksPageViewModel : ObservableObject
     public string CollectionOptionLabel => _localizationService.T("Tasks.CollectionOptionLabel");
 
     public string CollectionOptionDescription => _localizationService.T("Tasks.CollectionOptionDescription");
+
+    public string FeaturedInstaLabel => _localizationService.T("Tasks.FeaturedInsta.Label");
+
+    public string FeaturedInstaButtonText => _localizationService.T("Tasks.FeaturedInsta.Button");
 
     public string BlackBorderCategoryLabel => _localizationService.T("Tasks.BlackBorderCategoryLabel");
 
@@ -289,6 +297,7 @@ public sealed class AutoTasksPageViewModel : ObservableObject
             Key = AutoTaskKind.Collection.ToKey(),
             ShowStageTargetConfiguration = false,
             ShowCollectionVariantConfiguration = true,
+            ShowCollectionFeaturedInstaConfiguration = true,
             ShowScriptConfiguration = true,
             ShowCollectionSubscriptionActions = true
         };
@@ -840,6 +849,9 @@ public sealed class AutoTasksPageViewModel : ObservableObject
         OnPropertyChanged(nameof(OperationIntervalDescription));
         OnPropertyChanged(nameof(CollectionOptionLabel));
         OnPropertyChanged(nameof(CollectionOptionDescription));
+        OnPropertyChanged(nameof(FeaturedInstaLabel));
+        OnPropertyChanged(nameof(FeaturedInstaButtonText));
+        RefreshFeaturedInstaSummaries();
         OnPropertyChanged(nameof(BlackBorderCategoryLabel));
         OnPropertyChanged(nameof(BlackBorderCategoryDescription));
         OnPropertyChanged(nameof(MapLabel));
@@ -1618,6 +1630,111 @@ public sealed class AutoTasksPageViewModel : ObservableObject
             ShowExceptionDialog("Tasks.Dialog.StartFailed.Title", ex, "Error.AutoTask.StartFailed.Message", "Error.AutoTask.StartFailed.Guidance");
             return null;
         }
+    }
+
+    private void RefreshFeaturedInstaSummaries()
+    {
+        var summary = BuildFeaturedInstaSummary();
+        foreach (var task in Tasks.Where(t => t.ShowCollectionFeaturedInstaConfiguration))
+        {
+            task.FeaturedInstaSummary = summary;
+        }
+    }
+
+    private string BuildFeaturedInstaSummary()
+    {
+        var cfg = _configurationService.Current;
+        if (!cfg.CollectionFeaturedInstaAutoSelectEnabled)
+        {
+            return _localizationService.T("Tasks.FeaturedInsta.Summary.Disabled");
+        }
+
+        var priority = cfg.CollectionFeaturedInstaPriority ?? [];
+        if (priority.Count == 0)
+        {
+            return _localizationService.T("Tasks.FeaturedInsta.Summary.Empty");
+        }
+
+        var names = new List<string>();
+        foreach (var raw in priority)
+        {
+            if (Enum.TryParse<MonkeyTowerType>(raw, ignoreCase: true, out var tower))
+            {
+                names.Add(GameElementCatalog.GetMonkeyTowerDisplayName(tower));
+            }
+        }
+
+        if (names.Count == 0)
+        {
+            return _localizationService.T("Tasks.FeaturedInsta.Summary.Empty");
+        }
+
+        const int maxPreview = 5;
+        var preview = string.Join(" > ", names.Take(maxPreview));
+        if (names.Count > maxPreview)
+        {
+            preview = string.Format(_localizationService.T("Tasks.FeaturedInsta.Summary.More"), preview, names.Count);
+        }
+
+        return string.Format(_localizationService.T("Tasks.FeaturedInsta.Summary.Active"), preview);
+    }
+
+    private void OpenFeaturedInstaConfig(AutoTaskConfig? task)
+    {
+        if (_featuredInstaPriorityWindow is not null)
+        {
+            RunOnUiThread(() =>
+            {
+                if (!_featuredInstaPriorityWindow.IsVisible)
+                {
+                    _featuredInstaPriorityWindow.Show();
+                }
+
+                _featuredInstaPriorityWindow.Activate();
+            });
+            return;
+        }
+
+        try
+        {
+            var viewModel = new FeaturedInstaPriorityWindowViewModel(
+                _localizationService,
+                _configurationService,
+                () => _featuredInstaPriorityWindow?.Close(),
+                RefreshFeaturedInstaSummaries);
+            var window = new FeaturedInstaPriorityWindow(viewModel);
+            var owner = Application.Current?.Windows
+                .OfType<Window>()
+                .FirstOrDefault(x => x.IsActive)
+                ?? Application.Current?.MainWindow;
+            if (owner is not null && !ReferenceEquals(owner, window))
+            {
+                window.Owner = owner;
+            }
+
+            window.Closed += OnFeaturedInstaPriorityWindowClosed;
+            _featuredInstaPriorityWindow = window;
+
+            RunOnUiThread(() =>
+            {
+                window.Show();
+                window.Activate();
+            });
+        }
+        catch (Exception ex)
+        {
+            ShowExceptionDialog("Tasks.Dialog.ScriptConfigOpenFailed.Title", ex);
+        }
+    }
+
+    private void OnFeaturedInstaPriorityWindowClosed(object? sender, EventArgs e)
+    {
+        if (sender is FeaturedInstaPriorityWindow window)
+        {
+            window.Closed -= OnFeaturedInstaPriorityWindowClosed;
+        }
+
+        _featuredInstaPriorityWindow = null;
     }
 
     private void OpenCollectionScriptConfig(AutoTaskConfig task)

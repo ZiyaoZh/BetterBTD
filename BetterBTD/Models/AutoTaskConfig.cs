@@ -34,6 +34,12 @@ public partial class AutoTaskConfig : ObservableObject
     private bool _showCollectionVariantConfiguration;
 
     [ObservableProperty]
+    private bool _showCollectionFeaturedInstaConfiguration;
+
+    [ObservableProperty]
+    private string _featuredInstaSummary = string.Empty;
+
+    [ObservableProperty]
     private bool _showBlackBorderVariantConfiguration;
 
     [ObservableProperty]

@@ -1,9 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Btd6.AutoVision;
 using BetterBTD.Core.AutoTasks.Runtime;
 using BetterBTD.Core.AutoTasks.Strategies;
 using BetterBTD.Models.AutoTasks;
 using BetterBTD.Models.GameElements;
+using BetterBTD.Services.Settings;
 using BetterBTD.Services.Tasks.Input;
 using Point = System.Windows.Point;
 
@@ -83,6 +85,7 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
         {
             "maps" => GoldBalloonFilterAttempt.CardSignature(vision) + "/" + snapshot.State,
             "heroes" => string.Join("|", vision.Controls.Select(c => $"{c.Id}.{c.InstanceId}.{c.Value}.{c.Bounds.Y}")),
+            "collection_event" => string.Join("|", vision.Controls.Select(c => $"{c.Id}.{c.InstanceId}.{c.Value}")),
             _ => screen
         };
 
@@ -217,7 +220,26 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
             {
                 ResetBattleOwnership(state);
                 state.RemoveProperty("Vision.SelectedMap");
-                if (Find("collect") is { } collect) return Apply(collect, "collect");
+                if (Find("collect") is { } collect)
+                {
+                    var cfg = ConfigurationService.Instance.Current;
+                    if (TrySelectFeaturedInstaToClick(
+                            vision.Controls,
+                            cfg.CollectionFeaturedInstaAutoSelectEnabled,
+                            cfg.CollectionFeaturedInstaPriority,
+                            out var featuredCard,
+                            out var featuredActionId))
+                    {
+                        bool exhaustedAttempts = last is not null &&
+                            last.Screen == screen &&
+                            last.Target == featuredActionId &&
+                            last.State == signature &&
+                            last.Attempts >= 2;
+                        if (!exhaustedAttempts)
+                            return Apply(featuredCard, featuredActionId);
+                    }
+                    return Apply(collect, "collect");
+                }
                 if (Find("play")?.CanClick == true) return Click("play");
                 return Click("back");
             }
@@ -473,6 +495,44 @@ public sealed class GameUiActionExecutor : IGameUiActionExecutor
             !string.Equals(listPosition, "top", StringComparison.Ordinal))
         {
             direction = 1;
+            return true;
+        }
+
+        return false;
+    }
+
+    internal static bool TrySelectFeaturedInstaToClick(
+        IReadOnlyList<VisionControl> controls,
+        bool autoSelectEnabled,
+        IReadOnlyList<string>? priority,
+        [NotNullWhen(true)] out VisionControl? selectedControl,
+        out string actionId)
+    {
+        selectedControl = null;
+        actionId = string.Empty;
+
+        if (!autoSelectEnabled || priority is null || priority.Count == 0 || controls.Count == 0)
+            return false;
+
+        var cards = controls.Where(c => c.Id == "featuredInsta" && c.CanClick && !string.IsNullOrWhiteSpace(c.InstanceId)).ToArray();
+        if (cards.Length == 0)
+            return false;
+
+        foreach (var towerName in priority)
+        {
+            if (string.IsNullOrWhiteSpace(towerName))
+                continue;
+
+            var match = cards.FirstOrDefault(c =>
+                string.Equals(c.InstanceId, towerName, StringComparison.OrdinalIgnoreCase));
+            if (match is null)
+                continue;
+
+            if (match.Value.ValueKind == JsonValueKind.True)
+                return false;
+
+            selectedControl = match;
+            actionId = $"featuredInsta.{match.InstanceId}";
             return true;
         }
 

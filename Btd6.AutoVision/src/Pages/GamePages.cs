@@ -21,7 +21,7 @@ internal static class GamePages
             new BasicPage("mail", new Button("back", "返回"), new Button("redeem", "兑换代码")),
             new BasicPage("collection_cards", new Counter("cardCount", "卡片数量"), new CollectionCard(),
                 new Button("continue", "继续")),
-            new BasicPage("collection_event", new Button("back", "返回"), new Button("collect", "收集"), new Button("play", "开始")),
+            new BasicPage("collection_event", new Button("back", "返回"), new Button("collect", "收集"), new Button("play", "开始"), new FeaturedInstaCard()),
             new BasicPage("event_race", new Button("back", "返回"), new Button("start", "竞速！"),
                 new Button("leaderboard", "积分榜"), new Button("racePass", "赛事通行证"),
                 new TextLabel("entryStatus", "竞速入场状态")),

@@ -5,6 +5,7 @@ using System.Text.Json;
 using BetterBTD.Core.ScriptExecution.Humanization;
 using BetterBTD.Models;
 using BetterBTD.Models.AutoTasks;
+using BetterBTD.Models.GameElements;
 using BetterBTD.Models.ScriptExecution;
 using BetterBTD.Services.ChildSession;
 
@@ -100,6 +101,8 @@ public sealed class ConfigurationService : ObservableObject
         Current.AutoTaskStuckUiTimeoutSeconds = NormalizeAutoTaskStuckTimeoutSeconds(
             configuration.AutoTaskStuckUiTimeoutSeconds);
         Current.AutoTaskPreScriptSettingsCheckEnabled = configuration.AutoTaskPreScriptSettingsCheckEnabled;
+        Current.CollectionFeaturedInstaAutoSelectEnabled = configuration.CollectionFeaturedInstaAutoSelectEnabled;
+        Current.CollectionFeaturedInstaPriority = NormalizeFeaturedInstaPriority(configuration.CollectionFeaturedInstaPriority);
         Current.KeyBindings = configuration.KeyBindings ?? Current.KeyBindings;
         Current.KeyBindings ??= new BetterBTD.Core.Config.KeyBindingsConfig();
 
@@ -148,6 +151,15 @@ public sealed class ConfigurationService : ObservableObject
         Save(Current);
     }
 
+    public void SaveCollectionFeaturedInstaSettings(bool enabled, IEnumerable<MonkeyTowerType> priority)
+    {
+        ArgumentNullException.ThrowIfNull(priority);
+
+        Current.CollectionFeaturedInstaAutoSelectEnabled = enabled;
+        Current.CollectionFeaturedInstaPriority = NormalizeFeaturedInstaPriority(priority.Select(t => t.ToString()));
+        Save(Current);
+    }
+
     public AutoTaskExecutionOptions GetAutoTaskExecutionOptions()
     {
         return new AutoTaskExecutionOptions
@@ -193,6 +205,8 @@ public sealed class ConfigurationService : ObservableObject
                 config.AutoTaskMaxConsecutiveNavigationFailures);
             config.AutoTaskStuckUiTimeoutSeconds = NormalizeAutoTaskStuckTimeoutSeconds(
                 config.AutoTaskStuckUiTimeoutSeconds);
+            config.CollectionFeaturedInstaPriority = NormalizeFeaturedInstaPriority(
+                config.CollectionFeaturedInstaPriority);
             return config;
         }
         catch (Exception ex) when (ex is IOException or JsonException)
@@ -248,6 +262,33 @@ public sealed class ConfigurationService : ObservableObject
     private static string NormalizeGameInstallPath(string? installPath)
     {
         return installPath?.Trim() ?? string.Empty;
+    }
+
+    internal static List<string> NormalizeFeaturedInstaPriority(IEnumerable<string>? priority)
+    {
+        if (priority is null)
+        {
+            return [];
+        }
+
+        var normalized = new List<string>();
+        var seen = new HashSet<MonkeyTowerType>();
+        foreach (var raw in priority)
+        {
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            if (Enum.TryParse<MonkeyTowerType>(raw.Trim(), ignoreCase: true, out var tower) &&
+                Enum.IsDefined(tower) &&
+                seen.Add(tower))
+            {
+                normalized.Add(tower.ToString());
+            }
+        }
+
+        return normalized;
     }
 }
 

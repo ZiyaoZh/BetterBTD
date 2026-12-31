@@ -55,5 +55,9 @@ public sealed class AppConfiguration
 
     public bool AutoTaskPreScriptSettingsCheckEnabled { get; set; } = true;
 
+    public bool CollectionFeaturedInstaAutoSelectEnabled { get; set; }
+
+    public List<string> CollectionFeaturedInstaPriority { get; set; } = [];
+
     public KeyBindingsConfig KeyBindings { get; set; } = new();
 }
